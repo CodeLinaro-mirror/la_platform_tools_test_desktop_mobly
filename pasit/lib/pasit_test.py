@@ -17,8 +17,10 @@
 import types
 from typing import Any
 
+from mobly import asserts
 from mobly import base_test
 
+from pasit.lib import dut_state_manager
 from pasit.lib import pasit_device
 from pasit.lib.passport import passport_host
 from chromiumos.test.lab.api import pasit_host_pb2
@@ -29,24 +31,32 @@ class PasitTestClass(base_test.BaseTestClass):
 
   DEVICE_TYPE_STORAGE = pasit_host_pb2.PasitHost.Device.Type.STORAGE
   DEVICE_TYPE_CAMERA = pasit_host_pb2.PasitHost.Device.Type.CAMERA
+  DEVICE_TYPE_MONITOR = pasit_host_pb2.PasitHost.Device.Type.MONITOR
 
   dut: pasit_device.PasitDevice
+  requires_device_type: pasit_host_pb2.PasitHost.Device.Type = None
 
   def setup_class(self):
-    """Handle PASIT specific setup for the test.
-
-    Create PasitDevice controller for the DUT, Passport controller for Passport
-    host.
-    """
-    self.dut = pasit_device.create(self)
-
+    """Setup steps before any test is executed."""
     self.passport_host = self._create_passport_controller()
+    asserts.abort_class_if(
+        self.requires_device_type
+        and not self.passport_host.is_device_type_present(
+            self.requires_device_type
+        ),
+        'Device type '
+        f'{pasit_host_pb2.PasitHost.Device.Type.Name(self.requires_device_type)}'
+        ' not found in topology.',
+    )
+    self.dut = pasit_device.create(self)
     self.passport_host.reset()
 
   def teardown_test(self):
-    """Any PASIT specific teardown steps."""
+    """Teardown steps after each test is executed."""
     # ensure that the passport switches are disabled after the test
     self.passport_host.reset()
+    if self.dut.power_on_if_offline():
+      asserts.fail('DUT is offline after test.')
 
   def create(self, module: types.ModuleType) -> Any:
     """Create a component utility instance for the test Mobly controller.
@@ -74,3 +84,13 @@ class PasitTestClass(base_test.BaseTestClass):
           'No PassportHost found for controller config:'
           f' {self.controller_configs}'
       )
+
+  def _requires_servo(
+      self,
+      dut_state: dut_state_manager.PowerState,
+  ) -> bool:
+    """Returns True if servo is required for the dut to enter the given state."""
+    return dut_state in [
+        dut_state_manager.PowerState.OFF,
+        dut_state_manager.PowerState.SUSPEND,
+    ]
