@@ -14,23 +14,16 @@
 
 """Base test class for PASIT Mobly tests."""
 
-import enum
 import types
 from typing import Any
 
 from mobly import asserts
 from mobly import base_test
 
+from pasit.lib import dut_state_manager
 from pasit.lib import pasit_device
 from pasit.lib.passport import passport_host
 from chromiumos.test.lab.api import pasit_host_pb2
-
-
-@enum.unique
-class DutState(enum.Enum):
-  POWER_ON = 'on'
-  POWER_OFF = 'off'
-  SUSPEND = 'suspended'
 
 
 class PasitTestClass(base_test.BaseTestClass):
@@ -41,13 +34,21 @@ class PasitTestClass(base_test.BaseTestClass):
   DEVICE_TYPE_MONITOR = pasit_host_pb2.PasitHost.Device.Type.MONITOR
 
   dut: pasit_device.PasitDevice
-  requires_servo: bool = False
+  requires_device_type: pasit_host_pb2.PasitHost.Device.Type = None
 
   def setup_class(self):
     """Setup steps before any test is executed."""
-    self.dut = pasit_device.create(self, self.requires_servo)
-
     self.passport_host = self._create_passport_controller()
+    asserts.abort_class_if(
+        self.requires_device_type
+        and not self.passport_host.is_device_type_present(
+            self.requires_device_type
+        ),
+        'Device type '
+        f'{pasit_host_pb2.PasitHost.Device.Type.Name(self.requires_device_type)}'
+        ' not found in topology.',
+    )
+    self.dut = pasit_device.create(self)
     self.passport_host.reset()
 
   def teardown_test(self):
@@ -83,3 +84,13 @@ class PasitTestClass(base_test.BaseTestClass):
           'No PassportHost found for controller config:'
           f' {self.controller_configs}'
       )
+
+  def _requires_servo(
+      self,
+      dut_state: dut_state_manager.PowerState,
+  ) -> bool:
+    """Returns True if servo is required for the dut to enter the given state."""
+    return dut_state in [
+        dut_state_manager.PowerState.OFF,
+        dut_state_manager.PowerState.SUSPEND,
+    ]
