@@ -22,15 +22,28 @@ from mobly.controllers import android_device
 from mobly.controllers.android_device_lib import adb
 from mobly.controllers.android_device_lib import apk_utils
 from mobly.controllers.android_device_lib import snippet_client_v2
+from snippet_uiautomator import uiautomator
 
-from pasit.lib import pasit_utils
 from pasit.lib.base import base_pasit_device
+from pasit.lib.utils import retry
 import os
 import sys
 
 
 class AndroidDeviceError(Exception):
   """Error when trying performing an action on an Android device."""
+
+
+class UnexpectedActivePackageError(Exception):
+  """Error when the active package is not the expected package."""
+
+  def __init__(self, expected_package: str, actual_package: str):
+    super().__init__(
+        f'Expected package {expected_package} to be active, but'
+        f' {actual_package} is active.'
+    )
+    self.expected_package = expected_package
+    self.actual_package = actual_package
 
 
 class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
@@ -44,10 +57,16 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   BOOT_COMPLETION_TIMEOUT_SECONDS = 3 * 60
   OFFLINE_TIMEOUT_SECONDS = 5
 
+  LOGIN_SCREEN_PACKAGE_NAME = 'com.google.android.desktop.identity.login'
+  LAUNCHER_PACKAGE_NAME = 'com.google.android.apps.nexuslauncher'
   # snippet apk is in same directory as this mobly executable
   SNIPPET_APK_PATH = os.path.join(
       os.path.dirname(os.path.abspath(sys.argv[0])),
       'mobly-bundled-snippets.apk',
+  )
+  UIAUTOMATOR_APK_PATH = os.path.join(
+      os.path.dirname(os.path.abspath(sys.argv[0])),
+      'snippet-uiautomator.apk',
   )
 
   def __init__(self, controller: android_device.AndroidDevice, servo_uri: str):
@@ -55,10 +74,10 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._test_settings()
     self._install_mbs()
     self._load_mbs()
+    self._register_uiautomator()
     self.controller.root_adb()
     self._skip_oobe()
-    # Bypass the login screen.
-    self._switch_user(self.LOGGED_IN_USER_ID)
+    self._bypass_login_screen()
 
   def _test_settings(self):
     # settings are same settings set by tradefed for GoogleDeviceSetup
@@ -95,6 +114,10 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
 
   def reboot(self):
     self.controller.reboot()
+    self._bypass_login_screen()
+
+  def _bypass_login_screen(self):
+    self._switch_user(self.LOGGED_IN_USER_ID)
 
   def power_on(self):
     self._request_power_on()
@@ -109,26 +132,23 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self.controller.root_adb()
     logging.debug('Starting services...')
     self.controller.services.start_all()
+    self._bypass_login_screen()
 
   def power_off(self):
     logging.debug('Stopping services...')
     self.controller.services.stop_all()
     self._request_power_off()
     logging.debug('Waiting for device to power off...')
-    try:
-      self._wait_for_device_offline()
-    except AndroidDeviceError as e:
-      raise AndroidDeviceError('DUT failed to power off.') from e
+    if not self._wait_for_device_offline():
+      raise AndroidDeviceError('DUT failed to power off.')
 
   def suspend(self):
     logging.debug('Stopping services...')
     self.controller.services.stop_all()
     self.controller.adb.shell(['cmd', 'power', 'sleep'])
     logging.debug('Waiting for device to suspend...')
-    try:
-      self._wait_for_device_offline()
-    except AndroidDeviceError as e:
-      raise AndroidDeviceError('DUT failed to suspend.') from e
+    if not self._wait_for_device_offline():
+      raise AndroidDeviceError('DUT failed to suspend.')
 
   def is_device_online(self, timeout: int) -> bool:
     try:
@@ -141,8 +161,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
         logging.debug('Device detected as offline.')
         return False
       raise AndroidDeviceError(
-          'Unexpected error while checking if device is offline, assuming'
-          ' device is online.'
+          'Unexpected error while checking if device is offline.'
       ) from e
     return True
 
@@ -153,6 +172,16 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
         self.controller,
         self.SNIPPET_APK_PATH,
         user_id=self.LOGIN_SCREEN_USER_ID,
+    )
+
+  def _register_uiautomator(self):
+    """Installs UI Automator."""
+    snippet = uiautomator.Snippet()
+    snippet.file_path = str(self.UIAUTOMATOR_APK_PATH)
+    self.controller.services.register(
+        uiautomator.ANDROID_SERVICE_NAME,
+        uiautomator.UiAutomatorService,
+        configs=uiautomator.UiAutomatorConfigs(snippet=snippet),
     )
 
   def _load_mbs(self):
@@ -180,34 +209,53 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
 
   def _switch_user(self, user_id: int):
     """Switches the user on the device."""
+    if user_id == self.controller.adb.current_user_id:
+      logging.debug('Device is already logged in as user %s.', user_id)
+      return
+    if user_id == self.LOGGED_IN_USER_ID:
+      # if switching to the logged in user ensure that login screen is shown
+      # before attempting to switch users
+      retry.retry(
+          lambda: self._ui_active_package_is(self.LOGIN_SCREEN_PACKAGE_NAME),
+          max_tries=10,
+          exceptions=(UnexpectedActivePackageError,),
+      )
     self.controller.adb.shell(['am', 'switch-user', str(user_id)])
+    # wait for the launcher to be active before proceeding
+    retry.retry(
+        lambda: self._ui_active_package_is(self.LAUNCHER_PACKAGE_NAME),
+        max_tries=10,
+        exceptions=(UnexpectedActivePackageError,),
+    )
+    # ensure that the user switch was successful
+    if user_id != self.controller.adb.current_user_id:
+      raise AndroidDeviceError(
+          f'Failed to switch user to {user_id}, current user is'
+          f' {self.controller.adb.current_user_id}.'
+      )
+
+  def _ui_active_package_is(self, expected_package: str):
+    """Checks if the active package is the expected package."""
+    if self.controller.ui.package_name != expected_package:
+      raise UnexpectedActivePackageError(
+          expected_package, self.controller.ui.package_name
+      )
 
   def _wait_for_device_offline(
       self, interval: int = 2, max_retries: int = 10
-  ) -> None:
-    """Waits for the device to be offline."""
-    pasit_utils.retry_function(
-        self.controller.log,
-        self._expect_device_offline,
-        max_tries=max_retries,
-        delay_seconds=interval,
-        exceptions=(AndroidDeviceError,),
-    )
+  ) -> bool:
+    """Waits for the device to be offline.
 
-  def _expect_device_offline(self) -> None:
-    """Checks if the device is offline.
-
-    If the device is offline, it is not adb detectable and an exception is
-    raised.
+    Args:
+      interval: The interval between retries.
+      max_retries: The maximum number of retries.
 
     Returns:
-      None if the device is online.
-
-    Raises:
-      AndroidDeviceError: If the device is still detectable as online.
+      True if the device is offline, False if the device is online.
     """
-
-    if self.is_device_online(self.OFFLINE_TIMEOUT_SECONDS):
-      raise AndroidDeviceError(
-          'Device is still adb detectable. Waiting for device offline complete.'
-      )
+    return retry.retry(
+        lambda: not self.is_device_online(self.OFFLINE_TIMEOUT_SECONDS),
+        until=lambda is_offline: is_offline,
+        max_tries=max_retries,
+        delay_seconds=interval,
+    )
