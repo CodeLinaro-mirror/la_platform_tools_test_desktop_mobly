@@ -18,12 +18,12 @@ import collections
 import logging
 import time
 
+from chromiumos.test.lab.api.passport import video_tester_service_pb2
 from display.utils import compliance_tests_manager
 from display.utils import edid_datum
 from display.utils import edids_list
 from lib.pasit.passport import passport_host
 from lib.pasit.passport import passport_video_service_client
-from chromiumos.test.lab.api.passport import video_tester_service_pb2
 
 
 PassportBaseError = passport_host.PassportBaseError
@@ -76,15 +76,70 @@ class UcdManager:
     if not self._vsc.set_role_for_video_tester(self.EXPECTED_SUPPORTED_ROLE):
       raise PassportBaseError("Failed to set role for video tester.")
 
-  def create_and_plug_new_displays(
+  def set_total_displays_count(
+      self,
+      total_display_count: int,
+      displays_edids: list[edid_datum.EdidDatum] =UCD_DEFAULT_EDIDS,
+  ):
+    """Sets the total number of displays to be simulated by the UCD and plugs them into the DUT.
+
+    This function configures the UCD to simulate a specific number of displays
+    and plugs them into the DUT. It does not wait for the displays to be
+    detected or turned on.
+
+    Args:
+      total_display_count: The total number of displays to simulate.
+      displays_edids: A list of EDIDs for each display.
+
+    Raises:
+      PassportBaseError: If the number of EDIDs does not match the number of
+      displays, or if the number of requested displays is greater than the
+      maximum supported.
+    """
+    self._vsc.perform_attach_operation(False)
+
+    if (len(displays_edids) < total_display_count):
+      raise PassportBaseError(
+          f"The number of provided EDIDs {len(displays_edids)} is less than "
+          f"the number of requested displays {total_display_count}."
+      )
+
+    if total_display_count > self.MAX_SUPPORTED_DISPLAY_COUNT:
+      raise PassportBaseError(
+          f"The number of requested displays {total_display_count} is greater "
+          "than the maximum supported (4)."
+      )
+
+    enable_mst = bool(total_display_count > 1)
+    if not self._vsc.set_dp_link_capabilities(
+        mst=enable_mst,
+        ss_sbm=enable_mst,
+        mst_sink_count=total_display_count
+    ):
+      raise PassportBaseError("Failed to set DP link capabilities.")
+
+    for i in range(total_display_count):
+      if not self._vsc.load_edid_at_stream(
+          edid=displays_edids[i].to_bytes(), id_stream=i
+      ):
+        raise PassportBaseError(
+            "Failed to load EDID at stream %d" % i
+        )
+
+    if not self._vsc.perform_attach_operation(True):
+      raise PassportBaseError("Failed to attach to the DUT.")
+
+  def plug_additional_displays_to_active_displays(
       self,
       additional_display_count: int,
       displays_edids: list[edid_datum.EdidDatum] | None = None,
   ):
     """Configures new displays simulated through UCD, then plugs them into the DUT by sending an HPD pulse.
 
-    It adds the number of displays to the total number of displays already
-    connected to the DUT.
+    This function adds a specified number of displays to the existing
+    configuration, which means that it appends new displays to the current
+    active displays. It then plugs them into the DUT and waits for them to be
+    detected and turned on.
 
     If `displays_edids` is provided, it will be used to configure the new
     displays. Otherwise, the default EDIDs will be used.
@@ -93,12 +148,13 @@ class UcdManager:
     provided EDIDs.
 
     Args:
-      additional_display_count: The number of displays to initialize.
+      additional_display_count: The number of displays to add.
       displays_edids: A list of EDIDs for each display.
 
     Raises:
       PassportBaseError: If the number of EDIDs does not match the number of
-      displays.
+      displays, or if the number of requested displays is greater than the
+      maximum supported.
     """
     if (
         displays_edids is not None
@@ -113,12 +169,10 @@ class UcdManager:
     total_expected_display_count = (
         current_connected_displays_count + additional_display_count
     )
-    logging.info(
-        "Total expected display count: %d", total_expected_display_count
-    )
     if total_expected_display_count > self.MAX_SUPPORTED_DISPLAY_COUNT:
       raise PassportBaseError(
-          "The number of displays is greater than the maximum supported (4)."
+          f"The number of requested displays {total_expected_display_count} is "
+          "greater than the maximum supported (4)."
       )
 
     # If no EDIDs are provided, use the default EDIDs, starting from after the
@@ -129,9 +183,11 @@ class UcdManager:
           current_connected_displays_count:total_expected_display_count
       ]
 
+    enable_mst = bool(total_expected_display_count > 1)
     if not self._vsc.set_dp_link_capabilities(
-        # Set MST to always be true. No downsides.
-        mst=True, mst_sink_count=total_expected_display_count
+        mst=enable_mst,
+        ss_sbm=enable_mst,
+        mst_sink_count=total_expected_display_count
     ):
       raise PassportBaseError("Failed to set DP link capabilities.")
 
@@ -248,23 +304,33 @@ class UcdManager:
       raise PassportBaseError("No displays are currently configured.")
 
     total_expected_display_count = configured_displays_count - 1
+    enable_mst = bool(total_expected_display_count > 1)
     if not self._vsc.set_dp_link_capabilities(
-        mst=bool(total_expected_display_count > 0),
-        mst_sink_count=configured_displays_count - 1,
+        mst=enable_mst,
+        ss_sbm=enable_mst,
+        mst_sink_count=total_expected_display_count,
     ):
       raise PassportBaseError("Failed to set DP link capabilities.")
 
-    if not self._vsc.send_hpd_pulse():
-      raise PassportBaseError(
-          "Failed to send HPD pulse on"
-          " destroy_the_most_recently_attached_display."
-      )
+    if total_expected_display_count > 0:
+      if not self._vsc.send_hpd_pulse():
+        raise PassportBaseError(
+            "Failed to send HPD pulse on"
+            " destroy_the_most_recently_attached_display."
+        )
+    else:
+      if not self._vsc.perform_attach_operation(False):
+        raise PassportBaseError("Failed to detach from the DUT.")
 
   def unplug_and_destroy_all_displays(self):
     """Unplug all the displays and destroy them."""
     self.toggle_displays_plug_state(False)
-    if not self._vsc.set_dp_link_capabilities(mst=False):
+    if not self._vsc.set_dp_link_capabilities(
+        mst=False, ss_sbm=False, mst_sink_count=0
+    ):
       raise PassportBaseError("Failed to set DP link capabilities.")
+    if not self._vsc.perform_attach_operation(False):
+      raise PassportBaseError("Failed to detach from the DUT.")
 
   def reset_ucd_displays_state_to_default(self):
     """Resets the displays state."""
