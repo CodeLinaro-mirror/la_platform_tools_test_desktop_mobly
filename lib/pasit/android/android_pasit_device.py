@@ -16,18 +16,17 @@
 
 from collections.abc import Iterable
 import logging
+import os
+import sys
 import time
 
+from lib.pasit.base import base_pasit_device
 from mobly.controllers import android_device
 from mobly.controllers.android_device_lib import adb
 from mobly.controllers.android_device_lib import apk_utils
 from mobly.controllers.android_device_lib import snippet_client_v2
 from snippet_uiautomator import uiautomator
-
-from lib.pasit.base import base_pasit_device
 from utils import retry
-import os
-import sys
 
 
 class AndroidDeviceError(Exception):
@@ -72,12 +71,22 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   def __init__(self, controller: android_device.AndroidDevice, servo_uri: str):
     super().__init__(controller, servo_uri)
     self._test_settings()
+    # uninstall apks to avoid INSTALL_FAILED_UPDATE_INCOMPATIBLE errors
+    self.uninstall_apks()
     self._install_mbs()
     self._load_mbs()
     self._register_uiautomator()
     self.controller.root_adb()
     self._skip_oobe()
     self._bypass_login_screen()
+
+  def __del__(self):
+    # clean up after testing to avoid INSTALL_FAILED_UPDATE_INCOMPATIBLE errors
+    self.uninstall_apks()
+
+  def uninstall_apks(self):
+    apk_utils.uninstall(self.controller, android_device.MBS_PACKAGE)
+    apk_utils.uninstall(self.controller, uiautomator.UIAUTOMATOR_PACKAGE_NAME)
 
   def _test_settings(self):
     # settings are same settings set by tradefed for GoogleDeviceSetup
@@ -167,7 +176,6 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
 
   def _install_mbs(self):
     """Installs Mobly Bundled Snippets."""
-    apk_utils.uninstall(self.controller, android_device.MBS_PACKAGE)
     apk_utils.install(
         self.controller,
         self.SNIPPET_APK_PATH,
@@ -202,8 +210,8 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       if self.FOUR_CORNER_EXIT_ACTION_ERROR in str(e.stderr):
         # The four corner exit action will not run if the device is already
         # logged in or if the device is not rooted.
-        self.controller.log.info('Ignoring failure to skip OOBE/Setup Wizard.')
-        self.controller.log.info(e)
+        self.controller.log.debug('Ignoring failure to skip OOBE/Setup Wizard.')
+        self.controller.log.debug(e)
       else:
         raise e
 
@@ -236,7 +244,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
 
   def _ui_active_package_is(self, expected_package: str):
     """Checks if the active package is the expected package."""
-    if self.controller.ui.package_name != expected_package:
+    if not self.controller.ui(pkg=expected_package):
       raise UnexpectedActivePackageError(
           expected_package, self.controller.ui.package_name
       )
