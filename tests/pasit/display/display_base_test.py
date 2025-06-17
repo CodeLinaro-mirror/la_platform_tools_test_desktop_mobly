@@ -15,16 +15,46 @@
 """Base test for PASIT display tests."""
 
 import logging
+from typing import Optional
 
 from lib.pasit import pasit_display
 from lib.pasit import pasit_test
+from lib.utils import image
+from lib.utils import retry
 from mobly import asserts
 from mobly import records
-from utils import retry
+from mobly import signals
 
 
 class DisplayBaseTest(pasit_test.PasitTestClass):
   """Base test for PASIT display tests."""
+
+  HSV_MASKS_PASIT = {
+    image.NamedColor.RED.name: image.HSVMask(
+        image.HSV(h=330, s=0.5, v=0.55),
+        image.HSV(h=20, s=1.0, v=1.0),
+    ),
+    image.NamedColor.GREEN.name: image.HSVMask(
+        image.HSV(h=95, s=0.5, v=0.55),
+        image.HSV(h=165, s=1.0, v=1.0),
+    ),
+    image.NamedColor.BLUE.name: image.HSVMask(
+        image.HSV(h=220, s=0.5, v=0.55),
+        image.HSV(h=260, s=1.0, v=1.0),
+    ),
+  }
+
+  # The minimum percentage of pixels that must match for a color to be
+  # considered a match, we set this to a low value because glare on the display
+  # can cause a lot of pixels to be washed out and close to white rather than
+  # the expected color.
+  MATCH_PERCENTAGE_THRESHOLD = 40.0
+
+  _COLORS = [
+      image.NamedColor.RED,
+      image.NamedColor.GREEN,
+      image.NamedColor.BLUE,
+  ]
 
   display: pasit_display.PasitDisplay
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_MONITOR
@@ -36,6 +66,11 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     """
     super().setup_class()
     self.display = self.create(pasit_display)
+
+  def on_fail(self, record: records.TestResultRecord) -> None:
+    """Called on test failure."""
+    self._capture_display_images('on_fail')
+    super().on_fail(record)
 
   def _plug_in_external_display(self):
     """Emulate external display plug in using passport."""
@@ -83,7 +118,194 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
           f'{image_prefix}_camera{camera}',
       )
 
-  def on_fail(self, record: records.TestResultRecord) -> None:
-    """Called on test failure."""
-    self._capture_display_images('on_fail')
-    super().on_fail(record)
+  def _open_rgb_images_on_displays(self) -> dict[str, image.Color]:
+    """Opens RGB images on the displays.
+
+    Returns:
+      A dictionary of display ID to color.
+
+    Raises:
+      signals.TestError: If there are too many displays detected.
+    """
+    display_ids = self.display.get_display_ids()
+    if len(display_ids) > len(self._COLORS):
+      raise signals.TestError(
+          'Too many displays detected. Expected at most'
+          f' {len(self._COLORS)} displays, but got {len(display_ids)}.'
+      )
+
+    display_id_to_color = dict(
+        zip(display_ids, [color.value for color in self._COLORS])
+    )
+    for display_id, color in display_id_to_color.items():
+      self.dut.show_color_on_display(color, display_id)
+    return display_id_to_color
+
+  def _map_displays_to_cameras(self) -> dict[str, str]:
+    """Maps the camera to the display.
+
+    Returns:
+      A dictionary of display ID to camera ID.
+
+    Raises:
+      signals.TestError: If not all displays have a camera detected.
+    """
+    logging.info('Mapping displays to cameras')
+    display_id_to_color = self._open_rgb_images_on_displays()
+    self.dut.get_screenshots(self.log_path, 'map_displays_to_cameras')
+
+    hsv_match_percentages = {
+        camera_id: self.passport_host.analyze_hsv(
+            camera_id,
+            self.HSV_MASKS_PASIT,
+            self.log_path,
+            f'map_displays_to_cameras{camera_id}',
+        )
+        for camera_id in self.passport_host.get_cameras()
+    }
+    logging.debug('HSV match percentages: %s', hsv_match_percentages)
+    self.dut.clean_color_on_display()
+
+    display_id_to_camera_id = dict()
+    for camera_id, hsv_match_percentages in hsv_match_percentages.items():
+      matched_color = self._get_matched_color(hsv_match_percentages)
+      if matched_color is None:
+        # Camera didn't match any color or is not properly aligned so skip it
+        # since we associated it with any display.
+        continue
+      matched_display_id = None
+      for display_id, color in display_id_to_color.items():
+        if color == matched_color.value:
+          matched_display_id = display_id
+          break
+      if matched_display_id is None:
+        raise signals.TestError(
+            f'Camera {camera_id} matched color {matched_color} but no display'
+            ' matched it. Most likely incorrect testbed setup, or test logic'
+            ' error.'
+        )
+      logging.info(
+          'Camera %s matched color %s  on display %s with %.1f%% of pixels'
+          ' matching',
+          camera_id,
+          matched_color.name,
+          matched_display_id,
+          hsv_match_percentages[matched_color.name],
+      )
+      # store the association between the matched display id and the camera id
+      display_id_to_camera_id[matched_display_id] = camera_id
+    logging.debug('Display id to camera id: %s', display_id_to_camera_id)
+    if len(display_id_to_camera_id) != len(display_id_to_color):
+      raise signals.TestError(
+          'Not all displays have a camera associated with them. '
+          'Check that cameras are aligned and displays are functioning.'
+          f'Expected {len(display_id_to_color)} displays, but got'
+          f' {len(display_id_to_camera_id)}.'
+      )
+    return display_id_to_camera_id
+
+  def _get_matched_color(
+    self, hsv_match_percentages: dict[str, float],
+  ) -> Optional[image.NamedColor]:
+    """Verifies that the display captured the expected color."""
+    # handle the case where are hsv percentage values are 0 since protobuf
+    # optimizes out the 0 values we end up with an empty dict.
+    if not hsv_match_percentages:
+      logging.debug('HSV match percentages are empty')
+      return None
+    match_color = max(
+        hsv_match_percentages,
+        key=hsv_match_percentages.get,
+    )
+    match_percentage = hsv_match_percentages[match_color]
+    if match_percentage < self.MATCH_PERCENTAGE_THRESHOLD:
+      logging.debug(
+          'Did not match any color, max match percentage is %s:%.2f',
+          match_color,
+          match_percentage,
+      )
+      return None
+    match_color = image.NamedColor[match_color]
+    return match_color
+
+  def _verify_captured_color(
+      self,
+      camera_id: str,
+      expected_color: image.Color,
+      camera_capture_name: str,
+      failure_message: str,
+  ):
+    """Verifies that the camera captured the expected color.
+
+    Fails the test if the verification fails.
+
+    Args:
+      camera_id: The camera ID to use for the verification.
+      expected_color: The expected color to verify.
+      camera_capture_name: Prefix for the image name to use for the capture.
+      failure_message: The message to use for the assertion if the verification
+        fails.
+    """
+    hsv_match_percentages = self.passport_host.analyze_hsv(
+        camera_id,
+        self.HSV_MASKS_PASIT,
+        self.log_path,
+        f'{camera_capture_name}_from_camera{camera_id}',
+    )
+    logging.debug('Verifying HSV match percentages: %s', hsv_match_percentages)
+    match_color = self._get_matched_color(hsv_match_percentages)
+    logging.info(
+        'Camera %s detected color %s with display color %s',
+        camera_id,
+        expected_color,
+        match_color,
+    )
+    asserts.assert_is_not_none(match_color, failure_message)
+    asserts.assert_equal(
+        match_color.value,
+        expected_color,
+        failure_message,
+    )
+
+  def _get_internal_display_id(self) -> str:
+    """Returns the internal display ID.
+
+    This function assumes that there is only one display plugged in.
+
+    Raises:
+      signals.TestError: If the DUT has more than one display plugged in.
+    """
+    display_ids = self.display.get_display_ids()
+    if len(display_ids) > 1:
+      raise signals.TestError(
+          'This method should be called when there is only one display'
+          ' plugged in.'
+      )
+    return display_ids[0]
+
+  def _get_external_display_id(self, internal_display_id: str) -> str:
+    """Returns the external display ID.
+
+    This function assumes that there is only one external display plugged in.
+
+    Raises:
+      signals.TestError: If the DUT does not have exactly one external display.
+    """
+    display_ids = self.display.get_display_ids()
+    if len(display_ids) != 2:
+      raise signals.TestError(
+          'This method should be called when there is exactly one external'
+          ' display plugged in.'
+      )
+    external_display_ids = [
+        display_id
+        for display_id in display_ids
+        if display_id != internal_display_id
+    ]
+    if len(external_display_ids) != 1:
+      raise signals.TestError(
+          'Unexpected number of external displays found'
+          f' {len(external_display_ids)}.'
+      )
+
+    return external_display_ids[0]
