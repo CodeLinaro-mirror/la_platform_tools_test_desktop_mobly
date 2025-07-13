@@ -17,6 +17,34 @@ package {
 }
 
 python_library_host {
+    name: "py-display-painter",
+    srcs: [
+        "*/*display_painter.py",
+        "*display_painter.py",
+    ],
+    exclude_srcs: ["passport/*"],
+    libs: [
+        "mobly",
+    ],
+    pkg_path: "lib/pasit",
+}
+
+python_library_host {
+    name: "py-display-helper",
+    srcs: [
+        "display_helper.py",
+    ],
+    libs: [
+        "mobly",
+        "py-pasit-display",
+        "py-display-painter",
+        "py-passport",
+        "py-desktop-utils",
+    ],
+    pkg_path: "lib/pasit",
+}
+
+python_library_host {
     name: "py-pasit-camera",
     srcs: [
         "*/*camera.py",

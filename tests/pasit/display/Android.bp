@@ -35,6 +35,8 @@ python_test_host {
     libs: [
         "py-pasit-display",
         "py-pasit-file",
+        "py-display-painter",
+        "py-display-helper",
     ],
     pkg_path: "pasit/display",
 }
