@@ -14,6 +14,9 @@
 
 """Base class for UTC-274 tests that sets tester state between tests."""
 
+import logging
+
+from lib.mobly.typec import typec_android_device
 from lib.pasit.passport import passport_host
 from lib.pasit.passport import passport_usb_service_client as usb
 from mobly import base_test
@@ -40,14 +43,18 @@ class UtcBaseTest(base_test.BaseTestClass):
 
     # Open the first detected tester
     testers = self.utc.get_usb_testers()
-    self.utc.open_usb_tester(testers.testers[0].id)
+    try:
+      self.utc.open_usb_tester(testers.testers[0].id)
+    except IndexError as e:
+      logging.error(f"Failed to open UTC-274. {len(testers.testers)} testers detected.")
+      raise e
 
     # Set the tester's initial state.
     self._set_usb_tester_default_state()
 
     # Register android device.
     self.ads = self.register_controller(android_device)
-    self.dut = self.ads[0]
+    self.dut = typec_android_device.TypecAndroidDevice(self.ads[0])
 
   def teardown_test(self):
     # Reset the tester's state.
