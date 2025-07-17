@@ -33,10 +33,6 @@ _TEST_ARGUMENTS: tuple[tuple[dut_state_manager.PowerState, ...], ...] = (
 class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that unplugs an external display when DUT is in different states."""
 
-  def teardown_test(self):
-    self.painter.clean_color_on_display()
-    super().teardown_test()
-
   def pre_run(self):
     """Generate tests for each test case."""
     self.generate_tests(
@@ -103,7 +99,7 @@ class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
     self._verify_display_count(2, 'after external display replug')
 
     logging.info('Verify background color is now back on external display')
-    self.dut.get_screenshots(self.log_path, 'external_display_red_after_replug')
+    self._capture_screenshots('external_display_red_after_replug')
     self._verify_captured_color(
         display_id_to_camera_id[external_display_id],
         image.NamedColor.RED.value,
