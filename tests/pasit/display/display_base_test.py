@@ -23,7 +23,7 @@ from lib.pasit import pasit_test
 from lib.utils import image
 from lib.utils import retry
 from mobly import asserts
-from mobly import records
+from mobly import signals
 
 
 class DisplayBaseTest(pasit_test.PasitTestClass):
@@ -48,15 +48,6 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         self.painter,
         self.log_path,
     )
-
-  def on_fail(self, record: records.TestResultRecord) -> None:
-    """Called on test failure."""
-    self.passport_host.capture_images_from_all_cameras(
-        self.current_test_info.output_path,
-        'on_fail',
-        self.helper.camera_exposure_time_us,
-    )
-    super().on_fail(record)
 
   def _plug_in_external_display(self):
     """Emulate external display plug in using passport."""
@@ -113,4 +104,14 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         match_color.value if match_color else None,
         expected_color,
         failure_message,
+    )
+
+  def _map_displays_to_cameras_with_retries(self) -> dict[str, str]:
+    """Maps the displays to cameras with retry every 10 seconds."""
+    # TODO: b/431215234 - Remove the retry once the bug is fixed.
+    return retry.retry(
+        self.helper.map_displays_to_cameras,
+        max_tries=3,
+        delay_seconds=10,
+        exceptions=(signals.TestError,),
     )
