@@ -42,12 +42,25 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     super().setup_class()
     self.display = self.create(pasit_display)
     self.painter = self.create(display_painter)
+
+  def setup_test(self):
+    """Handle the setup for the test."""
+    super().setup_test()
     self.helper = display_helper.DisplayHelper(
         self.passport_host,
         self.display,
         self.painter,
-        self.log_path,
+        self.current_test_info.output_path,
     )
+
+  def teardown_test(self):
+    self.painter.clean_color_on_display()
+    super().teardown_test()
+
+  def teardown_class(self):
+    """Handle the teardown for the class."""
+    self.painter.cleanup()
+    super().teardown_class()
 
   def _plug_in_external_display(self):
     """Emulate external display plug in using passport."""

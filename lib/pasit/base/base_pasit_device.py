@@ -21,6 +21,7 @@ from typing import Any
 
 from lib.utils import servo_client
 
+
 class ShellError(Exception):
   """Raised when a shell command fails.
 
@@ -58,7 +59,9 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     controller: Mobly controller instance for the tested device.
   """
 
-  def __init__(self, controller: Any, servo: servo_client.ServoBase=None):
+  def __init__(
+      self, controller: Any, servo: servo_client.ServoBase | None = None
+  ):
     """Initializes the PasitDevice.
 
     Args:
@@ -122,6 +125,7 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
 
     Args:
       wakeup_timeout_seconds: The timeout in seconds to wake up the device in.
+
     Raises:
       Implementation specific exceptions, if the device fails to suspend or
       fails to reconnect after wakeup_timeout_seconds of suspend.
@@ -154,7 +158,7 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     return self._servo is not None
 
   @abc.abstractmethod
-  def get_screenshots(self, output_path: str, file_name_prefix: str):
+  def capture_screenshots(self, output_path: str, file_name_prefix: str):
     """Takes a screenshot of all the displays and saves it to the output path.
 
     Args:
@@ -162,6 +166,11 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
       file_name_prefix: The prefix of the file name to use for the screenshots.
         The display ID will be appended to the file name.
     """
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def get_screenshots_path(self) -> str:
+    """Returns the path to the screenshots directory on the device."""
     raise NotImplementedError
 
   def _request_power_on(self):
