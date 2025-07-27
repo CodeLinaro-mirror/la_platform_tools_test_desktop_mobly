@@ -24,6 +24,7 @@ from lib.pasit.passport import passport_host
 from mobly import asserts
 from mobly import base_test
 from mobly import records
+from mobly import signals
 
 
 def get_device_type_name(
@@ -77,10 +78,7 @@ class PasitTestClass(base_test.BaseTestClass):
       self.passport_host.capture_images_from_all_cameras(
           self.current_test_info.output_path, 'on_fail'
       )
-    if hasattr(self, 'dut'):
-      self.dut.get_screenshots(
-          self.current_test_info.output_path, 'on_fail_screenshot'
-      )
+    self._capture_screenshots('on_fail_screenshot')
     super().on_fail(record)
 
   def create(self, module: types.ModuleType) -> Any:
@@ -98,14 +96,16 @@ class PasitTestClass(base_test.BaseTestClass):
     for controller_type, func in module.registry.items():
       if controller_type == type(controller):
         return func(controller)
-    raise ValueError(f'Unknown controller type: {type(controller).__name__}')
+    raise signals.TestError(
+        f'Unknown controller type: {type(controller).__name__}'
+    )
 
   def _create_passport_controller(self) -> passport_host.PassportHost:
     """Create passport host controller from the testbed configuration."""
     if 'PassportHost' in self.controller_configs:
       return self.register_controller(passport_host)[0]
     else:
-      raise ValueError(
+      raise signals.TestError(
           'No PassportHost found for controller config:'
           f' {self.controller_configs}'
       )
@@ -119,3 +119,10 @@ class PasitTestClass(base_test.BaseTestClass):
         and not self.dut.is_servo_configured(),
         'Test requires servo and servo is not configured.',
     )
+
+  def _capture_screenshots(self, name_prefix: str):
+    """Capture screenshots and save them to the test output directory."""
+    if hasattr(self, 'dut'):
+      self.dut.capture_screenshots(
+          self.current_test_info.output_path, name_prefix
+      )

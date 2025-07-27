@@ -144,6 +144,7 @@ class PassportHost:
     self._connect_to_service()
     self._parse_topology()
     self._validate_topology_switches()
+    self._activate_usb_testers()
 
   def _ensure_passport_connected(self):
     """Ensures the Passport API Service is connected."""
@@ -214,6 +215,37 @@ class PassportHost:
               f'Switch {device.id} is not connected, but is in the topology.'
           )
 
+  def _activate_usb_testers(self):
+    """
+      Acivate the topology usb tester.
+
+      Raises:
+        PassportConfigError: if there are more than 1 usb tester in the topology
+          or if the tester was in the open state.
+        PassportConfigError: if there is a tester specified in the topology but it
+          is not controlled by the current instance of passport host.
+    """
+    topology_ids = [
+        device.id
+        for device in self.topology.devices
+        if device.type == pasit_host_pb2.PasitHost.Device.Type.USB_TESTER
+    ]
+    if len(topology_ids) > 1:
+      raise errors.PassportConfigError(
+        f'More than 1 usb tester found, found {len(topology_ids)} testers.'
+      )
+    if len(topology_ids) == 0:
+      logging.info('No USB testers are used in the topology.')
+      return
+    topology_id = topology_ids[0]
+    passport_testers = self.usb_tester_client.get_usb_testers()
+    passport_ids = [tester.id for tester in passport_testers.testers]
+    if topology_id not in passport_ids:
+      raise errors.PassportConfigError(
+        f'Topology tester {topology_id} is not controlled by passport host.'
+    )
+    self.usb_tester_client.open_usb_tester(topology_id)
+
   def _connections_to_device_by_type(
       self, device_type: pasit_host_pb2.PasitHost.Device.Type
   ) -> MutableSequence[pasit_host_pb2.PasitHost.Connection]:
@@ -223,6 +255,17 @@ class PassportHost:
         'Passport was unable to find any connections to any devices of type:'
         f' {pasit_host_pb2.PasitHost.Device.Type.Name(device_type)} in the'
         ' topology.',
+    )
+    return self._connections_in_path(devices)
+
+  def _connections_to_device_by_id(
+      self, device_id: str
+  ) -> MutableSequence[pasit_host_pb2.PasitHost.Connection]:
+    """Returns the path to the device with the given device ID."""
+    devices = self._path_to_device(
+        lambda device: device.id == device_id,
+        'Passport was unable to find any connections to any devices with ID:'
+        f' {device_id} in the topology.',
     )
     return self._connections_in_path(devices)
 
@@ -284,17 +327,28 @@ class PassportHost:
     except errors.DevicePathNotFoundError:
       return False
 
+  def _set_device_enabled_state_by_id(
+      self, device_id: str, enable: bool
+  ) -> None:
+    """Activates or deactivates the device with the given device ID."""
+    connections = self._connections_to_device_by_id(device_id)
+    self._set_device_enabled_state_by_path(connections, enable)
+
   def _set_device_enabled_state_by_type(
       self, device_type: pasit_host_pb2.PasitHost.Device.Type, enable: bool
   ) -> None:
     """Activates or deactivates the device with the given device type."""
-    self._ensure_passport_connected()
     connections = self._connections_to_device_by_type(device_type)
+    self._set_device_enabled_state_by_path(connections, enable)
+
+  def _set_device_enabled_state_by_path(
+      self, connections: MutableSequence[Any], enable: bool
+  ) -> None:
+    """Activates or deactivates the device with the given connection path."""
+    self._ensure_passport_connected()
     device_path = [connection.parent_id for connection in connections]
     self.log.info(
-        f'{"Activating" if enable else "Deactivating"} device by type:'
-        f' {pasit_host_pb2.PasitHost.Device.Type.Name(device_type)}, path to'
-        f' device: {device_path}',
+        f'{"Activating" if enable else "Deactivating"}:  path: {device_path}',
     )
     for connection in connections:
       device_id = connection.parent_id
@@ -339,7 +393,7 @@ class PassportHost:
     if self._switch_client:
       self._switch_client.reset_all_switches()
     if self.usb_tester_client and self.usb_tester_client.is_open():
-      self.usb_tester_client.replug_usb_tester()
+      self.usb_tester_client.replug()
     if self._ip_power_clients.get('dock'):
       self._ip_power_clients['dock'].set_ip_power_state(ip_power.PowerState.OFF)
 
@@ -386,6 +440,26 @@ class PassportHost:
       PassportSwitchError: If the Passport was unable to set the switch state.
     """
     self._set_device_enabled_state_by_type(device_type, False)
+
+  def activate_device_by_id(self, device_id: str) -> None:
+    """Activates the device with the given device ID.
+
+    Args:
+      device_id: The device ID to activate.
+    Raises:
+      PassportSwitchError: If the Passport was unable to set the switch state.
+    """
+    self._set_device_enabled_state_by_id(device_id, True)
+
+  def deactivate_device_by_id(self, device_id: str) -> None:
+    """Deactivates the device with the given device ID.
+
+    Args:
+      device_id: The device ID to deactivate.
+    Raises:
+      PassportSwitchError: If the Passport was unable to set the switch state.
+    """
+    self._set_device_enabled_state_by_id(device_id, False)
 
   def get_switch_ids(self) -> MutableSequence[str]:
     """Returns the switch IDs connected to the PassportHost.
