@@ -84,6 +84,16 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         expected_count,
         f'Display count is not {expected_count} {event_to_log}.',
     )
+    asserts.assert_equal(
+        retry.retry(
+            lambda: len(self.display.get_display_ids()),
+            until=lambda ids_count: ids_count == expected_count,
+            max_tries=10,
+            delay_seconds=2,
+        ),
+        expected_count,
+        f'Display IDs count is not {expected_count} {event_to_log}.',
+    )
 
   def _verify_captured_color(
       self,
@@ -109,8 +119,8 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     logging.info(
         'Camera %s detected color %s with display color %s',
         camera_id,
+        match_color.name if match_color else 'None',
         expected_color,
-        match_color,
     )
     asserts.assert_is_not_none(match_color, failure_message)
     asserts.assert_equal(
