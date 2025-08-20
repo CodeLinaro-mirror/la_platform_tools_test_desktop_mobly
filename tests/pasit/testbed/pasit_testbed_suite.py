@@ -17,12 +17,12 @@
 from mobly import base_suite
 from mobly import config_parser
 from mobly import suite_runner
-from pasit.testbed_smoke import pasit_peripheral_test
-from pasit.testbed_smoke import pasit_servo_test
-from pasit.testbed_smoke import passport_host_test
+from pasit.testbed import pasit_peripheral_test
+from pasit.testbed import pasit_servo_test
+from pasit.testbed import passport_host_test
 
 
-class PasitTestbedSmokeSuite(base_suite.BaseSuite):
+class PasitTestbedSuite(base_suite.BaseSuite):
   """A suite of tests that exercise PASIT testebed.
 
   This suite is designed to run a collection of PASIT smoke tests,
@@ -43,6 +43,7 @@ class PasitTestbedSmokeSuite(base_suite.BaseSuite):
 
 def main() -> None:
   suite_runner.run_suite_class()
+
 
 if __name__ == '__main__':
   main()

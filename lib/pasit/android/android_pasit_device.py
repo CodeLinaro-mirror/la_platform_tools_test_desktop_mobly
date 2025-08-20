@@ -35,6 +35,18 @@ class AndroidDeviceError(Exception):
   """Error when trying performing an action on an Android device."""
 
 
+class UnexpectedActivePackageError(Exception):
+  """Error when the active package is not the expected package."""
+
+  def __init__(self, expected_package: str, actual_package: str):
+    super().__init__(
+        f'Expected package {expected_package} to be active, but'
+        f' {actual_package} is active.'
+    )
+    self.expected_package = expected_package
+    self.actual_package = actual_package
+
+
 class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   """AndroidPasitDevice handles the setup of an Android device for PASIT testing."""
 
@@ -46,6 +58,8 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   BOOT_COMPLETION_TIMEOUT_SECONDS = 3 * 60
   OFFLINE_TIMEOUT_SECONDS = 5
 
+  LOGIN_SCREEN_PACKAGE_NAME = 'com.google.android.desktop.identity.login'
+  LAUNCHER_PACKAGE_NAME = 'com.google.android.apps.nexuslauncher'
   DEFAULT_RETRY_INTERVAL_SECONDS = 2
   DEFAULT_MAX_RETRIES_OFFLINE = 10
   # add 10 seconds to the total sleep time to account for the time it takes
@@ -55,6 +69,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   )
 
   SCREENSHOTS_PATH = '/data/media/10/Pictures/Screenshots/'
+  TMP_DIR = '/data/local/tmp/'
 
   # snippet apk is in same directory as this mobly executable
   SNIPPET_APK_PATH = os.path.join(
@@ -72,20 +87,18 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       servo: servo_client.ServoBase,
   ):
     super().__init__(controller, servo)
+    # must bypass setup wizard before switch to login screen user
+    self.controller.root_adb()
+    self._skip_oobe()
     # for consistency across all runs
     # and to make sure that mbs is installed under the login screen user
     self._switch_to_login_screen_user()
-
     self._test_settings()
-
     # uninstall apks to avoid INSTALL_FAILED_UPDATE_INCOMPATIBLE errors
     self.uninstall_apks()
-
     self._install_mbs()
     self._load_mbs()
     self._register_uiautomator()
-    self.controller.root_adb()
-    self._skip_oobe()
     self._bypass_login_screen()
 
   def cleanup(self):
@@ -151,6 +164,17 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self.controller.root_adb()
     self._start_services()
     self._bypass_login_screen()
+    # if device was previously suspended ensure that the wakelocks are restored
+    self._set_wakup_timeout(0)
+
+  def wakeup(self):
+    self._request_power_on()
+    # TODO: b/414995167 - better way to reduce falkiness
+    time.sleep(2)
+    self.controller.wait_for_boot_completion(
+        timeout=self.BOOT_COMPLETION_TIMEOUT_SECONDS
+    )
+    self._start_services()
     # if device was previously suspended ensure that the wakelocks are restored
     self._set_wakup_timeout(0)
 
@@ -242,6 +266,9 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   def get_screenshots_path(self) -> str:
     return self.SCREENSHOTS_PATH
 
+  def get_temp_dir(self) -> str:
+    return self.TMP_DIR
+
   def _install_mbs(self):
     """Installs Mobly Bundled Snippets."""
     apk_utils.install(
@@ -296,11 +323,25 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       logging.debug('Device is already logged in as user %s.', user_id)
       return
     self.controller.adb.shell(['am', 'switch-user', '-w', str(user_id)])
+    if user_id == self.LOGGED_IN_USER_ID:
+      # wait for the launcher to be active before proceeding
+      retry.retry(
+          lambda: self._ui_active_package_is(self.LAUNCHER_PACKAGE_NAME),
+          max_tries=10,
+          exceptions=(UnexpectedActivePackageError,),
+      )
     # ensure that the user switch was successful
     if user_id != self.controller.adb.current_user_id:
       raise AndroidDeviceError(
           f'Failed to switch user to {user_id}, current user is'
           f' {self.controller.adb.current_user_id}.'
+      )
+
+  def _ui_active_package_is(self, expected_package: str):
+    """Checks if the active package is the expected package."""
+    if not self.controller.ui(pkg=expected_package):
+      raise UnexpectedActivePackageError(
+          expected_package, self.controller.ui.package_name
       )
 
   def _wait_for_device_offline(
