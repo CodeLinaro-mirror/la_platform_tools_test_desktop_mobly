@@ -15,40 +15,13 @@
 """AndroidPasitDisplay handles display operations for PASIT testing on Android devices."""
 
 
-import logging
-import re
+from lib.pasit.android import dumpsys_display_parser
+from lib.pasit.android import dumpsys_surfaceflinger_parser
 from lib.pasit.base import base_pasit_display
 
 DisplayId = base_pasit_display.BasePasitDisplay.DisplayId
 DisplayResolution = base_pasit_display.BasePasitDisplay.DisplayResolution
 InfoNotFoundError = base_pasit_display.BasePasitDisplay.InfoNotFoundError
-
-
-class AndroidDisplayId(DisplayId):
-  """AndroidDisplayId is a DisplayId for Android devices."""
-
-  _unique_id: str
-
-  def __new__(cls, display_id: str, unique_id: str):
-    obj = DisplayId.__new__(cls, display_id)
-    obj._unique_id = unique_id
-    return obj
-
-  @property
-  def unique_id(self) -> str:
-    return self._unique_id
-
-  def __eq__(self, other):
-    return self.id == other.id and self._unique_id == other._unique_id
-
-  def __ne__(self, other):
-    return self.id != other.id or self._unique_id != other._unique_id
-
-  def __repr__(self):
-    return f'{self.id}({self._unique_id})'
-
-  def __hash__(self):
-    return hash((self.id, self._unique_id))
 
 
 class AndroidPasitDisplay(base_pasit_display.BasePasitDisplay):
@@ -73,47 +46,40 @@ class AndroidPasitDisplay(base_pasit_display.BasePasitDisplay):
     return display_count
 
   def get_display_ids(self) -> list[DisplayId]:
-    return self._get_display_ids_from_dumpsys_display()
+    return dumpsys_display_parser.DumpsysDisplayParser(
+        self.controller
+    ).get_display_ids()
 
   def get_display_resolution(
       self, display_id: DisplayId | None = None
-  ) -> DisplayResolution:
-    # ..., real 1920 x 1200, largest app 1920 x 1200, smallest app 1920 x 1200
-    display_info_line = self._get_display_info_line(display_id)
-    resolution_match = re.search(r'real (\d+) x (\d+)', display_info_line)
-    if not resolution_match:
-      raise InfoNotFoundError(
-          f'Failed to get display resolution for display id "{display_id}".'
-      )
-
-    width = int(resolution_match.group(1))
-    height = int(resolution_match.group(2))
-    return DisplayResolution(width, height)
+  ) -> (str, DisplayResolution):
+    display_id = self._get_internal_display_id_if_empty(display_id)
+    return dumpsys_surfaceflinger_parser.DumpsysSurfaceFlingerParser(
+        self.controller
+    ).get_display_resolution(display_id)
 
   def get_supported_display_resolutions(
       self, display_id: DisplayId | None = None
   ) -> dict[str, DisplayResolution]:
-    # supportedModes [{id=3, width=1920, height=1080, fps=60.0, vsync=60.0,
-    # synthetic=false, alternativeRefreshRates=[], supportedHdrTypes=[]}, ...]
-    display_info_line = self._get_display_info_line(display_id)
-    supported_modes_match = re.search(
-        r'supportedModes \[((\{.*?\})+)\]', display_info_line
-    )
-    if not supported_modes_match:
-      raise InfoNotFoundError(
-          'Failed to get supported display resolutions for display id'
-          f' "{display_id}".'
-      )
+    display_id = self._get_internal_display_id_if_empty(display_id)
+    return dumpsys_surfaceflinger_parser.DumpsysSurfaceFlingerParser(
+        self.controller
+    ).get_supported_display_resolutions(display_id)
 
-    supported_modes = supported_modes_match.group(1)
-    logging.debug('supportedModes: %s', supported_modes)
-    matches = re.findall(
-        r'id=(\d+),.*?width=(\d+),.*?height=(\d+)', supported_modes
-    )
-    return {
-        match[0]: DisplayResolution(int(match[1]), int(match[2]))
-        for match in matches
-    }
+  def set_display_resolution(
+      self,
+      display_mode_id: str,
+      display_id: DisplayId | None = None,
+  ):
+    display_id = self._get_internal_display_id_if_empty(display_id)
+    self.controller.adb.shell([
+        'service',
+        'call',
+        'SurfaceFlinger',
+        '1035',
+        f'i32 {display_mode_id}',
+        f'i64 {display_id.unique_id}',
+    ])
 
   def set_night_light_enabled(self, enabled: bool):
     self.controller.adb.shell([
@@ -167,78 +133,35 @@ class AndroidPasitDisplay(base_pasit_display.BasePasitDisplay):
           f'Failed to parse night_display_color_temperature: {output}'
       ) from None
 
-  def _get_dumpsys_display_lines(self) -> list[str]:
-    return (
-        self.controller.adb.shell(['dumpsys', 'display']).decode().splitlines()
-    )
-
-  def _get_base_display_info_from_dumpsys_display(
-      self, dumpsys_display_lines: list[str]
-  ) -> list[str]:
-    # example line:
-    # mBaseDisplayInfo=DisplayInfo{"Built-in Screen", displayId 0...
-    return [
-        line for line in dumpsys_display_lines if 'mBaseDisplayInfo' in line
-    ]
-
-  def _get_display_ids_from_dumpsys_display(self) -> list[DisplayId]:
-    """Returns the display IDs from dumpsys display."""
-
-    display_ids = []
-    dumpsys_display_lines = self._get_dumpsys_display_lines()
-
-    # get display ids from base display info
-    for (
-        base_display_info_line
-    ) in self._get_base_display_info_from_dumpsys_display(
-        dumpsys_display_lines
-    ):
-      display_id = self._get_display_id_from_display_info_line(
-          base_display_info_line
-      )
-      display_ids.append(display_id)
-
-    return display_ids
-
-  def _get_display_id_from_display_info_line(
-      self, display_info_line: str
+  def _get_internal_display_id_if_empty(
+      self, display_id: DisplayId | None = None
   ) -> DisplayId:
-    matchId = re.search(r'displayId (\d+)', display_info_line)
-    matchUniqueId = re.search(r'uniqueId \"local:(\d+)\"', display_info_line)
-    if matchId and matchUniqueId:
-      return AndroidDisplayId(
-          display_id=matchId.group(1), unique_id=matchUniqueId.group(1)
-      )
-    else:
-      raise ValueError(
-          'Failed to get display id from display info line:'
-          f' {display_info_line}'
-      )
+    if not display_id:
+      return dumpsys_display_parser.DumpsysDisplayParser(
+          self.controller
+      ).get_internal_display_id()
+    return display_id
 
-  def _get_display_info_line(self, display_id: DisplayId | None = None) -> str:
-    """Returns the display info line for the given display ID.
+  def set_mirror_mode(self, enabled: bool):
+    self.controller.adb.shell([
+        'settings',
+        'put',
+        'secure',
+        'mirror_built_in_display',
+        '1' if enabled else '0',
+    ])
 
-    Args:
-      display_id: The display ID to get the info line for. If not specified, the
-        info line for the built-in display will be returned.
-
-    Returns:
-      The display info line for the given display ID. Example line:
-      mBaseDisplayInfo=DisplayInfo{"Built-in Screen", displayId 0, ...
-    """
-    dumpsys_display_lines = self._get_dumpsys_display_lines()
-    display_info_lines = self._get_base_display_info_from_dumpsys_display(
-        dumpsys_display_lines
+  def get_mirror_mode(self) -> bool:
+    # mirror_built_in_display is 1 if mirror mode is enabled, 0 otherwise.
+    return (
+        self.controller.adb.shell([
+            'settings',
+            'get',
+            'secure',
+            'mirror_built_in_display',
+        ])
+        .decode('utf-8')
+        .strip()
+        .lower()
+        .startswith('1')
     )
-    display_id_match = (
-        f'displayId {display_id}' if display_id else 'Built-in Screen'
-    )
-    display_info_lines = [
-        line for line in display_info_lines if display_id_match in line
-    ]
-    if len(display_info_lines) != 1:
-      raise ValueError(
-          f'Expected 1 display info line for {display_id_match}, but got'
-          f' {len(display_info_lines)}'
-      )
-    return display_info_lines[0]
