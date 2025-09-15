@@ -14,7 +14,7 @@
 
 """Controller for interacting with PASIT testbed via a Passport API Host."""
 
-from collections.abc import Callable, MutableSequence, Sequence
+from collections.abc import Callable, MutableSequence
 import logging
 import os
 import time
@@ -84,7 +84,7 @@ class PassportHost:
       passport_video_service_client.PassportVideoServiceClient | None
   ) = None
   _switch_client: passport_switch_service_client.PassportSwitchServiceClient
-  hid_client: hid_service_client.PassportHIDServiceClient | None = None
+  hid_client: hid_service_client.PassportHIDServiceClient
   _dut_id = None
   _devices: dict[str, pasit_host_pb2.PasitHost.Device] = {}
   _connections: dict[
@@ -167,6 +167,8 @@ class PassportHost:
 
   def _parse_topology(self):
     """Parses the topology and stores the devices and connections."""
+    self._devices = {}
+    self._connections = {}
     for device in self.topology.devices:
       self._devices[device.id] = device
       if device.type == pasit_host_pb2.PasitHost.Device.Type.DUT:
@@ -206,7 +208,6 @@ class PassportHost:
 
   def _setup_ip_power_clients(self):
     """Sets up the IP power clients."""
-    dock_device_id = ''
     for device in self.topology.devices:
       if device.rpm.present:
         if not device.rpm.type == rpm_pb2.RPMType.RPM_TYPE_IP9850:
@@ -223,31 +224,6 @@ class PassportHost:
               f'IP power client for device {device.id}  at {endpoint} is not'
               ' online',
           )
-      if device.type == pasit_host_pb2.PasitHost.Device.Type.DOCKING_STATION:
-        dock_device_id = device.id
-
-    if not self._ip_power_clients and dock_device_id:
-      # If no IP power clients are used in the topology, try to use known
-      # defaults.
-      # TODO: b/401048925 - remove this once the proto changes are complete
-      # and the IP power switch is set in the topology. For now,
-      # try the default IP and localhost:8080 for port forward dev testing
-      # ignoring the error if both fail.
-      logging.debug(
-          'No IP power clients are used in the topology falling back to try'
-          ' known defaults.'
-      )
-      dock_power = _get_dock_power('192.168.231.110', '1')
-      if dock_power is None:
-        dock_power = _get_dock_power('localhost:8080', '1')
-      if dock_power is not None:
-        logging.debug(
-            'Using IP power switch %s:%s for %s.',
-            dock_power.power_unit_endpoint,
-            dock_power.power_unit_outlet,
-            dock_device_id,
-        )
-        self._ip_power_clients[dock_device_id] = dock_power
 
   def _activate_usb_testers(self):
     """Acivate the topology usb tester.
@@ -314,39 +290,48 @@ class PassportHost:
       tag: str | None,
       error_message: str,
   ) -> MutableSequence[str]:
-    """Returns the path to the device that matches the given function."""
-    current_path = []
-    stack = [self._dut_id]
-    visited: dict[str, bool] = {self._dut_id: True}
-    children: dict[str, int] = {}
+    """Returns the first found path to the device that matches the given function."""
+    paths = self._paths_to_device(target_device_fn, tag)
+    if not paths:
+      raise errors.DevicePathNotFoundError(error_message)
+    return paths[0]
 
-    while stack:
-      current = stack.pop()
-      current_path.append(current)
+  def _paths_to_device(
+      self,
+      target_device_fn: Callable[[pasit_host_pb2.PasitHost.Device], bool],
+      tag: str | None,
+  ) -> MutableSequence[MutableSequence[str]]:
+    """Returns all paths to the device(s) that match the given function/tag."""
+    paths: list[list[str]] = []
 
-      if target_device_fn(self._devices[current]):
-        return current_path
+    # Helper function to perform the recursive search
+    def find_paths_recursive(current_node_id: str, current_path: list[str]):
+      # Check if the current node is a target
+      if target_device_fn(self._devices[current_node_id]):
+        # Add a copy of the found path to our results
+        paths.append(list(current_path))
 
-      for node in self._connections[current]:
-        if visited.get(node.child_id, False):
+      # Explore neighbors sorting by child ids to ensure deterministic results
+      for connection in sorted(
+          self._connections.get(current_node_id, []),
+          key=lambda connection: connection.child_id,
+      ):
+        child_id = connection.child_id
+        # 1. Check for tag match
+        if tag and tag not in connection.tags:
           continue
-        if tag and tag not in node.tags:
+        # 2. Prevent cycles by ensuring we don't revisit a node in the current path
+        if child_id in current_path:
           continue
-        stack.append(node.child_id)
-        visited[node.child_id] = True
-        children.setdefault(current, 0)
-        children[current] += 1
+        # 3. Recurse with the updated path
+        find_paths_recursive(child_id, current_path + [child_id])
 
-      while len(current_path) > 1 and children.get(current, 0) == 0:
-        current_path.pop()
-        current = current_path[-1]
-        children.setdefault(current, 0)
-        children[current] -= 1
-
-    raise errors.DevicePathNotFoundError(error_message)
+    # Start the search from the root DUT
+    find_paths_recursive(self._dut_id, [self._dut_id])
+    return paths
 
   def _connections_in_path(
-      self, path: Sequence[str]
+      self, path: MutableSequence[str]
   ) -> MutableSequence[pasit_host_pb2.PasitHost.Connection]:
     """Returns the connections in the given path."""
     connections = []
@@ -385,6 +370,37 @@ class PassportHost:
     return len([
         device for device in self.topology.devices if device.type == device_type
     ])
+
+  def get_device_ids_by_type(
+      self,
+      device_type: pasit_host_pb2.PasitHost.Device.Type,
+  ) -> list[str]:
+    """Returns the device IDs of the given type in the topology."""
+    return [
+        device.id
+        for device in self.topology.devices
+        if device.type == device_type
+    ]
+
+  def get_paths_by_type(
+      self,
+      device_type: pasit_host_pb2.PasitHost.Device.Type,
+      tag: str | None,
+  ) -> MutableSequence[MutableSequence[str]]:
+    """Returns all paths of devices of the given type in the topology.
+
+    Args:
+      device_type: The device type to check.
+      tag: Optional tag to filter the device path by, will only consider paths
+        where every connection in the path has this tag.
+
+    Returns:
+      A list of paths of devices of the given type in the topology.
+    """
+    return self._paths_to_device(
+        lambda device: device.type == device_type,
+        tag,
+    )
 
   def _set_device_enabled_state_by_id(
       self,
@@ -563,6 +579,10 @@ class PassportHost:
     resp = self._camera_client.get_cameras()
     return [camera.id for camera in resp.cameras]
 
+  def get_device_by_id(self, device_id: str) -> pasit_host_pb2.PasitHost.Device:
+    """Returns the device with the given device ID."""
+    return self._devices[device_id]
+
   def capture_image(
       self,
       camera_id: str,
@@ -690,7 +710,7 @@ class PassportHost:
     resp = self._camera_client.analyze_hsv(camera_id, masks, exposure_time_us)
     if image_name_suffix and log_dir:
       self._save_image(resp.frame, log_dir, image_name_suffix)
-    return {key: value for key, value in resp.percentage_matched.items()}
+    return {entry.key: entry.value for entry in resp.percentage_matched}
 
   def _save_image(
       self, image_bytes: bytes, log_dir: str, image_name_suffix: str
