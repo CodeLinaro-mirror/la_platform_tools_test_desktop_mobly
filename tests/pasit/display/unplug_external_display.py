@@ -16,6 +16,7 @@
 
 import logging
 
+from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.utils import image
 from mobly import test_runner
@@ -29,7 +30,7 @@ _TEST_ARGUMENTS: tuple[tuple[dut_state_manager.PowerState, ...], ...] = (
     (dut_state_manager.PowerState.SUSPEND,),
 )
 
-
+@DesktopTest(cujs=['b/379291743', 'b/379290750'])
 class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that unplugs an external display when DUT is in different states."""
 
@@ -76,7 +77,7 @@ class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
         display_id_to_camera_id[external_display_id],
         image.NamedColor.RED,
         'external_display_red',
-        'External display should have red color.',
+        'Red background was not detected on the external display.',
     )
 
     with dut_state_manager.EnterStateAndReturnToPowerOn(
@@ -93,7 +94,8 @@ class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
         display_id_to_camera_id[internal_display_id],
         image.NamedColor.RED,
         'internal_display_red',
-        'Internal display should have red color.',
+        'Red background did not move to the internal display after the'
+        ' external display was unplugged.',
     )
     # Replug the external display and verify the color moves back.
     logging.info('Replugging external display.')
@@ -105,7 +107,8 @@ class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
         display_id_to_camera_id[external_display_id],
         image.NamedColor.RED,
         'external_display_red_after_replug',
-        'External display should have red color after replug.',
+        'Red background did not move back to the external display after it was'
+        ' plugged back in.',
     )
 
 
