@@ -23,6 +23,8 @@ from lib.pasit import pasit_device
 from lib.pasit.passport import passport_host
 from mobly import asserts
 from mobly import base_test
+from mobly import records
+from mobly import signals
 
 
 def get_device_type_name(
@@ -48,11 +50,12 @@ class PasitTestClass(base_test.BaseTestClass):
 
   def setup_class(self):
     """Setup steps before any test is executed."""
+    super().setup_class()
     self.passport_host = self._create_passport_controller()
     asserts.abort_class_if(
         self.requires_device_type
         and not self.passport_host.is_device_type_present(
-            self.requires_device_type
+            self.requires_device_type, None
         ),
         'Device type '
         f'{get_device_type_name(self.requires_device_type)}'
@@ -67,6 +70,22 @@ class PasitTestClass(base_test.BaseTestClass):
     self.passport_host.reset()
     if self.dut.power_on_if_offline():
       asserts.fail('DUT is offline after test.')
+    super().teardown_test()
+
+  def teardown_class(self):
+    """Teardown steps after all tests are executed."""
+    if hasattr(self, 'dut'):
+      self.dut.cleanup()
+    super().teardown_class()
+
+  def on_fail(self, record: records.TestResultRecord):
+    """Called on test failure."""
+    if hasattr(self, 'pasport_host'):
+      self.passport_host.capture_images_from_all_cameras(
+          self.current_test_info.output_path, 'on_fail'
+      )
+    self._capture_screenshots('on_fail_screenshot')
+    super().on_fail(record)
 
   def create(self, module: types.ModuleType) -> Any:
     """Create a component utility instance for the test Mobly controller.
@@ -83,14 +102,16 @@ class PasitTestClass(base_test.BaseTestClass):
     for controller_type, func in module.registry.items():
       if controller_type == type(controller):
         return func(controller)
-    raise ValueError(f'Unknown controller type: {type(controller).__name__}')
+    raise signals.TestError(
+        f'Unknown controller type: {type(controller).__name__}'
+    )
 
   def _create_passport_controller(self) -> passport_host.PassportHost:
     """Create passport host controller from the testbed configuration."""
     if 'PassportHost' in self.controller_configs:
       return self.register_controller(passport_host)[0]
     else:
-      raise ValueError(
+      raise signals.TestError(
           'No PassportHost found for controller config:'
           f' {self.controller_configs}'
       )
@@ -104,3 +125,10 @@ class PasitTestClass(base_test.BaseTestClass):
         and not self.dut.is_servo_configured(),
         'Test requires servo and servo is not configured.',
     )
+
+  def _capture_screenshots(self, name_prefix: str):
+    """Capture screenshots and save them to the test output directory."""
+    if hasattr(self, 'dut'):
+      self.dut.capture_screenshots(
+          self.current_test_info.output_path, name_prefix
+      )

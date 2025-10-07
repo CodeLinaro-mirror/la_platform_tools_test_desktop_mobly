@@ -19,8 +19,9 @@ from collections.abc import Iterable
 import logging
 from typing import Any
 
-from lib.utils import image
 from lib.utils import servo_client
+
+DEFAULT_WAIT_FOR_DEVICE_ONLINE_TIMEOUT_SECONDS = 120
 
 
 class ShellError(Exception):
@@ -49,12 +50,12 @@ class ShellError(Exception):
     self.device_uri = device_uri
 
 
-class ServoConnectionError(Exception):
-  """Error when trying to connect to Servo."""
-
-
 class ServoNotConfiguredError(Exception):
   """Error when Servo is not configured."""
+
+
+class DeviceNotOnlineError(Exception):
+  """Error when device is not online."""
 
 
 class BasePasitDevice(metaclass=abc.ABCMeta):
@@ -64,27 +65,22 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     controller: Mobly controller instance for the tested device.
   """
 
-  def __init__(self, controller: Any, servo_uri: str):
+  def __init__(
+      self, controller: Any, servo: servo_client.ServoBase | None = None
+  ):
     """Initializes the PasitDevice.
 
     Args:
       controller: The controller to use for the PASIT device.
-      servo_uri: The URI of Servo. If not empty, the device will be able to
-        power cycle.
-
-    Raises:
-      ServoConnectionError: If failed to connect to Servo.
+      servo: The client to use to interact with the servo.
     """
     self.controller = controller
-    self._servo: servo_client.ServoClient = None
+    self._servo = servo
 
-    if servo_uri:
-      try:
-        self._servo = servo_client.ServoClient(servo_uri)
-      except Exception as e:
-        raise ServoConnectionError(
-            f'Test setup error, failed to connect to Servo at {servo_uri}: {e}'
-        ) from e
+  @abc.abstractmethod
+  def cleanup(self):
+    """Cleans up the device after testing."""
+    raise NotImplementedError
 
   @abc.abstractmethod
   def shell(self, params: Iterable[str]) -> bytes:
@@ -118,6 +114,18 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
+  def wait_for_device_online(self, timeout: int):
+    """Waits for the device to be online with a specific timeout.
+
+    Args:
+      timeout: The timeout in seconds to wait for the device to be online.
+
+    Raises:
+      DeviceNotOnlineError: If the device is not online after the timeout.
+    """
+    raise NotImplementedError
+
+  @abc.abstractmethod
   def suspend(self):
     """Suspends the device and waits for it to be offline.
 
@@ -131,6 +139,17 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
+  def wakeup(self):
+    """Wakes up the device from suspend and waits for it to be online.
+
+    Will also ensure that the device is logged in after waking up.
+
+    Raises:
+      Implementation specific exceptions, if the device fails to wake up.
+    """
+    raise NotImplementedError
+
+  @abc.abstractmethod
   def suspend_with_wakeup_timer(self, wakeup_timeout_seconds: int):
     """Suspends the device with optional wakup_timeout in seconds.
 
@@ -140,6 +159,7 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
 
     Args:
       wakeup_timeout_seconds: The timeout in seconds to wake up the device in.
+
     Raises:
       Implementation specific exceptions, if the device fails to suspend or
       fails to reconnect after wakeup_timeout_seconds of suspend.
@@ -152,7 +172,7 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   def power_on_if_offline(self, timeout: int = 5) -> bool:
-    """Powers on the device if it is offline.
+    """Performs a cold reset on the device to attempt to reconnect it.
 
     Args:
       timeout: The timeout in seconds to wait for the device to be online.
@@ -162,8 +182,14 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     """
     if not self.is_device_online(timeout):
       if self._servo:
-        logging.debug('Device is offline, powering on...')
-        self.power_on()
+        logging.debug('Device is offline, performing cold reset...')
+        self._servo.cold_reset()
+        try:
+          self.wait_for_device_online(
+              DEFAULT_WAIT_FOR_DEVICE_ONLINE_TIMEOUT_SECONDS
+          )
+        except DeviceNotOnlineError:
+          logging.error('Device is still offline after cold reset.')
       return True
     return False
 
@@ -172,7 +198,7 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     return self._servo is not None
 
   @abc.abstractmethod
-  def get_screenshots(self, output_path: str, file_name_prefix: str):
+  def capture_screenshots(self, output_path: str, file_name_prefix: str):
     """Takes a screenshot of all the displays and saves it to the output path.
 
     Args:
@@ -183,33 +209,13 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
-  def show_color_on_display(self, color: image.Color, display_id: str = ''):
-    """Shows the given color on the display.
-
-    Usage:
-    Example 1: Show red color on default display.
-      self.show_color_on_display(image.Color(255, 0, 0, 255))
-
-    Example 2: Show red color on all displays.
-      display = self.create(pasit_display)
-      display_ids = display.get_display_ids()
-      for display_id in display_ids:
-        self.show_color_on_display(image.NamedColor.RED.value, display_id)
-
-    Args:
-      color: The color to show on the display.
-      display_id: The display ID to show the color on. Display ID can be
-        obtained from PasitDisplay via get_display_ids(). If empty, the color
-        will be shown on the default display.
-    """
+  def get_screenshots_path(self) -> str:
+    """Returns the path to the screenshots directory on the device."""
     raise NotImplementedError
 
   @abc.abstractmethod
-  def clean_color_on_display(self):
-    """Cleans the color on the display.
-
-    Must be called as part of the cleanup/teardown of the test.
-    """
+  def get_temp_dir(self) -> str:
+    """Returns the temporary directory on the device."""
     raise NotImplementedError
 
   def _request_power_on(self):

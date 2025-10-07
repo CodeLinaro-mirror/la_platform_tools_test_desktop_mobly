@@ -50,9 +50,10 @@ class UcdBaseTest(pasit_test.PasitTestClass):
         "Servo is not configured.")
     # Set the UCD.
     self._ucd_manager = ucd_manager.UcdManager.connect_to_ucd(
-        self.passport_host.video_tester_client
+        self.passport_host.video_tester_client,
+        self.dut,
     )
-    self._ucd_manager.reset_ucd_displays_state_to_default()
+    self._ucd_manager.unplug_and_destroy_all_displays()
     # Set the max number of displays that can be tested.
     max_crtc_on_dut = modetest_helper.get_crtcs_count(self.dut)
     theoritical_max_connected_displays = max_crtc_on_dut - 1  # 1 is used by eDP
@@ -61,16 +62,34 @@ class UcdBaseTest(pasit_test.PasitTestClass):
     )
     logging.info(f"max_tested_displays: {self.max_tested_displays}")
     asserts.assert_greater(
-        self.max_tested_displays, 0,
-        "No displays are supported by the system.",
+        self.max_tested_displays,
+        0,
+        "No displays are supported by the system: max_crtc_on_dut:"
+        f" {max_crtc_on_dut}, max_supported_displays:"
+        f" {self._ucd_manager.max_supported_displays}",
     )
 
   def teardown_test(self):
-    self._ucd_manager.reset_ucd_displays_state_to_default()
-    if self.dut.is_servo_configured():
-      self.dut.power_on_if_offline()
+    try:
+      # When we finish the test, ;et's check that the most basic functionalities are working.
+      # If they're not, let's reset our system so we can start fresh after.
+      self._perform_sanity_check()
+      logging.debug("Sanity check passed.")
+    except PassportBaseError:
+      logging.info("Sanity check failed.")
+      # If we fail, either the DUT or the UCD are having trouble.
+      # Let's reconnect the UCD and reboot the DUT.
+      self._ucd_manager.disconnect_ucd()
+      self.dut.reboot()
+      self._ucd_manager = ucd_manager.UcdManager.connect_to_ucd(
+          self.passport_host.video_tester_client,
+          self.dut,
+      )
+      # After a reboot, unplug everything (unplugging might have failed earlier).
+      self._ucd_manager.unplug_and_destroy_all_displays()
 
   def teardown_class(self):
+    self._ucd_manager.reset_ucd_displays_state_to_default()
     self._ucd_manager.disconnect_ucd()
     self.dut.reboot()
 
@@ -132,12 +151,14 @@ class UcdBaseTest(pasit_test.PasitTestClass):
     screenshot_raw = image.process_bmp_img_to_raw(screenshot_bmp)
 
     timestamp = int(time.time())
+
     if color:
       filename = f"display_{display_index}_{color}_{timestamp}_raw.bmp"
       if not image.check_rgb_image_matches_color(screenshot_raw, color):
         self._save_screenshot(screenshot_bmp, filename)
         raise ValueError(f"Screenshot for display {display_index} does not match the expected color {color}. Saved to {filename}.")
       logging.info(f"Screenshot for display {display_index} matches the expected color {color}.")
+
     else:
       filename = f"display_{display_index}_{timestamp}_raw.bmp"
       if not image.is_rgb_image_not_black(screenshot_raw):
@@ -157,3 +178,10 @@ class UcdBaseTest(pasit_test.PasitTestClass):
 
     with open(filepath, "wb") as f:
       f.write(data)
+
+  def _perform_sanity_check(self):
+    """Performs a sanity check on the DUT and UCD."""
+    logging.debug("performing sanity check..")
+    self._ucd_manager.unplug_and_destroy_all_displays()
+    self._ucd_manager.plug_additional_displays_to_active_displays(1)
+    self._ucd_manager.unplug_and_destroy_all_displays()

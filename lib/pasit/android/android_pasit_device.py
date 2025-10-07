@@ -16,51 +16,28 @@
 
 from collections.abc import Iterable
 import logging
-import os
-import sys
 import threading
 import time
 
+from lib.pasit.android import snippet_tools
+from lib.pasit.android import user_session_tools
 from lib.pasit.base import base_pasit_device
-from lib.utils import image
 from lib.utils import retry
-from mobly import signals
+from lib.utils import servo_client
 from mobly.controllers import android_device
 from mobly.controllers.android_device_lib import adb
-from mobly.controllers.android_device_lib import apk_utils
-from mobly.controllers.android_device_lib import snippet_client_v2
-from snippet_uiautomator import uiautomator
 
 
 class AndroidDeviceError(Exception):
   """Error when trying performing an action on an Android device."""
 
 
-class UnexpectedActivePackageError(Exception):
-  """Error when the active package is not the expected package."""
-
-  def __init__(self, expected_package: str, actual_package: str):
-    super().__init__(
-        f'Expected package {expected_package} to be active, but'
-        f' {actual_package} is active.'
-    )
-    self.expected_package = expected_package
-    self.actual_package = actual_package
-
-
 class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   """AndroidPasitDevice handles the setup of an Android device for PASIT testing."""
 
-  FOUR_CORNER_EXIT_ACTION_ERROR = (
-      'Activity not started, unable to resolve Intent'
-  )
-  LOGGED_IN_USER_ID = 10
-  LOGIN_SCREEN_USER_ID = 0
   BOOT_COMPLETION_TIMEOUT_SECONDS = 3 * 60
   OFFLINE_TIMEOUT_SECONDS = 5
 
-  LOGIN_SCREEN_PACKAGE_NAME = 'com.google.android.desktop.identity.login'
-  LAUNCHER_PACKAGE_NAME = 'com.google.android.apps.nexuslauncher'
   DEFAULT_RETRY_INTERVAL_SECONDS = 2
   DEFAULT_MAX_RETRIES_OFFLINE = 10
   # add 10 seconds to the total sleep time to account for the time it takes
@@ -69,52 +46,35 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       DEFAULT_RETRY_INTERVAL_SECONDS * DEFAULT_MAX_RETRIES_OFFLINE + 10
   )
 
-  # snippet apk is in same directory as this mobly executable
-  SNIPPET_APK_PATH = os.path.join(
-      os.path.dirname(os.path.abspath(sys.argv[0])),
-      'mobly-bundled-snippets.apk',
-  )
-  UIAUTOMATOR_APK_PATH = os.path.join(
-      os.path.dirname(os.path.abspath(sys.argv[0])),
-      'snippet-uiautomator.apk',
-  )
+  SCREENSHOTS_PATH = '/data/media/10/Pictures/Screenshots/'
+  TMP_DIR = '/data/local/tmp/'
 
-  # ColorFillTestApp is used to display a color on the screen
-  COLOR_FILL_TEST_APP_PACKAGE_NAME = 'com.google.android.colorfilltestapp'
-  COLOR_FILL_TEST_APP_APK_PATH = os.path.join(
-      os.path.dirname(os.path.abspath(sys.argv[0])),
-      'ColorFillTest.apk',
-  )
-  COLOR_FILL_TEST_APP_ACTIVITY_NAME = (
-      'com.google.android.colorfilltestapp/.MainActivity'
-  )
-  COLOR_FILL_TEST_APP_WINDOW_DESCRIPTION = 'Color Fill Test'
+  def __init__(
+      self,
+      controller: android_device.AndroidDevice,
+      servo: servo_client.ServoBase,
+  ):
+    super().__init__(controller, servo)
+    self.snippets = snippet_tools.SnippetTools(self.controller)
+    self.user_session = user_session_tools.UserSessionTools(self.controller)
 
-  def __init__(self, controller: android_device.AndroidDevice, servo_uri: str):
-    super().__init__(controller, servo_uri)
-    self._colorfillapp_installed = False
-
+    # must bypass setup wizard before switch to login screen user
+    self.controller.root_adb()
+    self.user_session.skip_oobe()
+    # for consistency across all runs
+    # and to make sure that mbs is installed under the login screen user
+    self.user_session.switch_to_login_screen_user()
     self._test_settings()
     # uninstall apks to avoid INSTALL_FAILED_UPDATE_INCOMPATIBLE errors
-    self.uninstall_apks()
-    self._install_mbs()
-    self._load_mbs()
-    self._register_uiautomator()
-    self.controller.root_adb()
-    self._skip_oobe()
+    self.snippets.uninstall_all()
+    self.snippets.install_and_load_mbs(user_session_tools.LOGIN_SCREEN_USER_ID)
+    self.snippets.register_uiautomator()
     self._bypass_login_screen()
 
-  def __del__(self):
+  def cleanup(self):
+    self._stop_services()
     # clean up after testing to avoid INSTALL_FAILED_UPDATE_INCOMPATIBLE errors
-    self.uninstall_apks()
-    if self._colorfillapp_installed:
-      apk_utils.uninstall(
-          self.controller, self.COLOR_FILL_TEST_APP_PACKAGE_NAME
-      )
-
-  def uninstall_apks(self):
-    apk_utils.uninstall(self.controller, android_device.MBS_PACKAGE)
-    apk_utils.uninstall(self.controller, uiautomator.UIAUTOMATOR_PACKAGE_NAME)
+    self.snippets.uninstall_all()
 
   def _test_settings(self):
     # settings are same settings set by tradefed for GoogleDeviceSetup
@@ -152,22 +112,31 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._bypass_login_screen()
 
   def _bypass_login_screen(self):
-    self._switch_user(self.LOGGED_IN_USER_ID)
+    self.user_session.switch_to_logged_in_user()
 
   def power_on(self):
     self._request_power_on()
     # TODO: b/414995167 - better way to reduce falkiness
     time.sleep(2)
-    self.controller.wait_for_boot_completion(
-        timeout=self.BOOT_COMPLETION_TIMEOUT_SECONDS
-    )
+    self.wait_for_device_online(self.BOOT_COMPLETION_TIMEOUT_SECONDS)
+    # for consistency across all runs, switch to the login screen user first
+    # and to make sure that mbs is installed under the login screen user
+    self.user_session.switch_to_login_screen_user()
     # need to re-install mbs after power cycle because the stop() for the mbs
     # service uninstalls the mbs apk.
-    self._install_mbs()
+    self.snippets.install_mbs(user_session_tools.LOGIN_SCREEN_USER_ID)
     self.controller.root_adb()
-    logging.debug('Starting services...')
-    self.controller.services.start_all()
+    self._start_services()
     self._bypass_login_screen()
+    # if device was previously suspended ensure that the wakelocks are restored
+    self._set_wakup_timeout(0)
+
+  def wakeup(self):
+    self._request_power_on()
+    # TODO: b/414995167 - better way to reduce falkiness
+    time.sleep(2)
+    self.wait_for_device_online(self.BOOT_COMPLETION_TIMEOUT_SECONDS)
+    self._start_services()
     # if device was previously suspended ensure that the wakelocks are restored
     self._set_wakup_timeout(0)
 
@@ -212,26 +181,31 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._suspend()
 
     wakeup_timer.join()
-    self.controller.wait_for_boot_completion(
-        timeout=self.BOOT_COMPLETION_TIMEOUT_SECONDS
-    )
-    logging.debug('Starting services...')
-    self.controller.services.start_all()
+    self.wait_for_device_online(self.BOOT_COMPLETION_TIMEOUT_SECONDS)
+    self._start_services()
+
+  def wait_for_device_online(self, timeout=BOOT_COMPLETION_TIMEOUT_SECONDS):
+    try:
+      self.controller.wait_for_boot_completion(timeout=timeout)
+    except android_device.DeviceError as e:
+      raise base_pasit_device.DeviceNotOnlineError(
+          f'Device not online after timeout {timeout} seconds.'
+      ) from e
 
   def suspend(self):
     self._stop_services()
     self._suspend()
+
+  def _start_services(self):
+    logging.debug('Current user: %s', self.controller.adb.current_user_id)
+    logging.debug('Starting services...')
+    self.controller.services.start_all()
 
   def _stop_services(self):
     logging.debug('Stopping services...')
     self.controller.services.stop_all()
 
   def _suspend(self):
-    # temporary test if the kernel wake lock is held
-    logging.debug(
-        'Held kernel wake lock: %s',
-        self.controller.adb.shell(['cat', '/sys/power/wake_lock']),
-    )
     self.controller.adb.shell(['cmd', 'power', 'sleep', '--disable-wakelocks'])
     logging.debug('Waiting for device to suspend...')
     if not self._wait_for_device_offline():
@@ -252,150 +226,16 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       ) from e
     return True
 
-  def get_screenshots(self, output_path: str, file_name_prefix: str):
+  def capture_screenshots(self, output_path: str, file_name_prefix: str):
     self.controller.take_screenshot(
         output_path, file_name_prefix, all_displays=True
     )
 
-  def show_color_on_display(self, color: image.Color, display_id: str = ''):
-    # make sure the color fill test app is installed once to prevent
-    # closing previously opened windows
-    if not self._colorfillapp_installed:
-      apk_utils.install(
-          self.controller,
-          self.COLOR_FILL_TEST_APP_APK_PATH,
-          params=['-t'],
-      )
-      self._colorfillapp_installed = True
+  def get_screenshots_path(self) -> str:
+    return self.SCREENSHOTS_PATH
 
-    # set screen brightness to max to ensure color is visible
-    self._set_screen_brightness(255)
-
-    window_count_before = self._get_color_fill_test_app_window_count()
-    self.controller.adb.shell(
-        [
-            'am',
-            'start',
-            '-n',
-            self.COLOR_FILL_TEST_APP_ACTIVITY_NAME,
-            '-a',
-            'android.intent.activity.MAIN',
-            '-e',
-            'color',
-            repr(color),
-        ]
-        + (['--display', display_id] if display_id else [])
-    )
-
-    window_count_after = retry.retry(
-        lambda: self._get_color_fill_test_app_window_count(),
-        until=lambda window_count: window_count == window_count_before + 1,
-        max_tries=10,
-        delay_seconds=1,
-    )
-    if window_count_after <= window_count_before:
-      raise signals.TestError(
-          'Failed to show color on display. Color fill test app window count'
-          f' did not increase by 1. Before: {window_count_before}, After:'
-          f' {window_count_after}'
-      )
-    # maximize the window that shows custom background color
-    self._maximize_color_fill_test_app_window()
-
-  def clean_color_on_display(self):
-    window_count_before = self._get_color_fill_test_app_window_count()
-    self.controller.adb.shell([
-        'am',
-        'force-stop',
-        self.COLOR_FILL_TEST_APP_PACKAGE_NAME,
-    ])
-    window_count_after = retry.retry(
-        lambda: self._get_color_fill_test_app_window_count(),
-        until=lambda window_count: window_count == 0,
-        max_tries=10,
-        delay_seconds=1,
-    )
-    if window_count_after != 0:
-      raise signals.TestError(
-          'Failed to clean color on display. Color fill test app window count'
-          f' did not become 0. Before: {window_count_before}, After:'
-          f' {window_count_after}'
-      )
-
-  def _install_mbs(self):
-    """Installs Mobly Bundled Snippets."""
-    apk_utils.install(
-        self.controller,
-        self.SNIPPET_APK_PATH,
-        user_id=self.LOGIN_SCREEN_USER_ID,
-    )
-
-  def _register_uiautomator(self):
-    """Installs UI Automator."""
-    snippet = uiautomator.Snippet()
-    snippet.file_path = str(self.UIAUTOMATOR_APK_PATH)
-    self.controller.services.register(
-        uiautomator.ANDROID_SERVICE_NAME,
-        uiautomator.UiAutomatorService,
-        configs=uiautomator.UiAutomatorConfigs(snippet=snippet),
-    )
-
-  def _load_mbs(self):
-    self.controller.load_snippet(
-        'mbs',
-        android_device.MBS_PACKAGE,
-        config=snippet_client_v2.Config(user_id=self.LOGIN_SCREEN_USER_ID),
-    )
-
-  def _skip_oobe(self):
-    """Skips the OOBE flow."""
-    # Skip OOBE/Setup Wizard - go/skip-oobe
-    try:
-      self.controller.adb.shell(
-          ['am', 'start', '-a', 'com.android.setupwizard.FOUR_CORNER_EXIT']
-      )
-    except adb.AdbError as e:
-      if self.FOUR_CORNER_EXIT_ACTION_ERROR in str(e.stderr):
-        # The four corner exit action will not run if the device is already
-        # logged in or if the device is not rooted.
-        self.controller.log.debug('Ignoring failure to skip OOBE/Setup Wizard.')
-        self.controller.log.debug(e)
-      else:
-        raise e
-
-  def _switch_user(self, user_id: int):
-    """Switches the user on the device."""
-    if user_id == self.controller.adb.current_user_id:
-      logging.debug('Device is already logged in as user %s.', user_id)
-      return
-    if user_id == self.LOGGED_IN_USER_ID:
-      # if switching to the logged in user ensure that login screen is shown
-      # before attempting to switch users
-      retry.retry(
-          lambda: self._ui_active_package_is(self.LOGIN_SCREEN_PACKAGE_NAME),
-          max_tries=10,
-          exceptions=(UnexpectedActivePackageError,),
-      )
-    self.controller.adb.shell(['am', 'switch-user', str(user_id)])
-    # wait for the launcher to be active before proceeding
-    retry.retry(
-        lambda: self._ui_active_package_is(self.LAUNCHER_PACKAGE_NAME),
-        max_tries=10,
-        exceptions=(UnexpectedActivePackageError,),
-    )
-    # ensure that the user switch was successful
-    if user_id != self.controller.adb.current_user_id:
-      raise AndroidDeviceError(
-          f'Failed to switch user to {user_id}, current user is'
-          f' {self.controller.adb.current_user_id}.'
-      )
-
-  def _ui_active_package_is(self, expected_package: str):
-    """Checks if the active package is the expected package."""
-    if not self.controller.ui(pkg=expected_package):
-      raise UnexpectedActivePackageError(
-          expected_package, self.controller.ui.package_name
-      )
+  def get_temp_dir(self) -> str:
+    return self.TMP_DIR
 
   def _wait_for_device_offline(
       self,
@@ -417,26 +257,6 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
         max_tries=max_retries,
         delay_seconds=interval,
     )
-
-  def _set_screen_brightness(self, brightness: int):
-    """Sets the screen brightness. Max brightness is 255."""
-    self.controller.adb.shell(
-        ['settings', 'put', 'system', 'screen_brightness', str(brightness)]
-    )
-
-  def _get_color_fill_test_app_window_count(self) -> int:
-    """Returns the number of windows that show custom background color."""
-    return self.controller.ui(
-        desc=(
-            f'{self.COLOR_FILL_TEST_APP_WINDOW_DESCRIPTION} (Desktop windowing)'
-        )
-    ).count
-
-  def _maximize_color_fill_test_app_window(self):
-    """Maximizes the window that shows custom background color."""
-    self.controller.ui(
-        desc=f'Maximize {self.COLOR_FILL_TEST_APP_WINDOW_DESCRIPTION}'
-    ).click()
 
   def _adb_shell_as_user(self, user_id: int | str, cmd: list[str]) -> bytes:
     """Runs adb as the specified user."""

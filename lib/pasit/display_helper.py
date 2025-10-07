@@ -1,0 +1,383 @@
+# Copyright 2025 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Helper class for display testing tools for PASIT tests."""
+
+import enum
+import logging
+
+from lib.pasit import color_capturer
+from lib.pasit import display_painter
+from lib.pasit import pasit_display
+from lib.pasit.passport import passport_host
+from lib.utils import image
+from lib.utils import retry
+
+
+class UnexpectedDisplayCountError(Exception):
+  """Error when the number of displays detected is unexpected."""
+
+
+class MapDisplaysToCamerasError(Exception):
+  """Error when mapping displays to cameras fails."""
+
+
+class DisplayPaths(enum.Enum):
+  """Enum for the different display paths."""
+
+  DOCK = 'DOCK'
+  DOCKLESS = 'DOCKLESS'
+  DAISY_CHAIN = 'DAISY_CHAIN'
+
+
+class DisplayHelper:
+  """Helper class for display testing tools for PASIT tests.
+
+  Attributes:
+    passport: The passport host to use for the display tools.
+    display: The display to use for the display tools.
+    painter: The painter to use for the display tools.
+    log_path: The log path to use for the display tools.
+  """
+
+  _COLORS = [
+      image.NamedColor.RED,
+      image.NamedColor.GREEN,
+      image.NamedColor.BLUE,
+  ]
+
+  DISPLAY_TOPOLOGY_TAGS = [
+      'DISPLAY_TOPOLOGY',
+      'DISPLAY_TOPOLOGY_WITH_EDID',
+  ]
+
+  passport: passport_host.PassportHost
+  display: pasit_display.PasitDisplay
+  painter: display_painter.DisplayPainter
+  log_path: str
+
+  def __init__(
+      self,
+      passport: passport_host.PassportHost,
+      display: pasit_display.PasitDisplay,
+      painter: display_painter.DisplayPainter,
+      log_path: str,
+  ):
+    """Initializes the display tools.
+
+    Args:
+      passport: The passport host to use for the display tools.
+      display: The display to use for the display tools.
+      painter: The painter to use for the display tools.
+      log_path: The log path to use for the display tools.
+    """
+    self.passport = passport
+    self.display = display
+    self.painter = painter
+    self.log_path = log_path
+
+  def get_internal_display_id(self) -> str:
+    """Returns the internal display ID.
+
+    This function assumes that there is only one display plugged in.
+
+    Raises:
+      UnexpectedDisplayCountError: If the DUT has more than one display plugged
+      in.
+    """
+    display_ids = retry.retry(
+        self.display.get_display_ids,
+        until=lambda display_ids: len(display_ids) == 1,
+        max_tries=10,
+        delay_seconds=2,
+    )
+    if len(display_ids) > 1:
+      raise UnexpectedDisplayCountError(
+          'This method should be called when there is only one display'
+          ' plugged in.'
+      )
+    logging.debug('Internal display id: %s', display_ids[0])
+    return display_ids[0]
+
+  def get_external_display_id(self, internal_display_id: str) -> str:
+    """Returns the external display ID.
+
+    This function assumes that there is only one external display plugged in.
+
+    Raises:
+      UnexpectedDisplayCountError: If the DUT does not have exactly one external
+      display.
+    """
+    display_ids = retry.retry(
+        self.display.get_display_ids,
+        until=lambda display_ids: len(display_ids) == 2,
+        max_tries=10,
+        delay_seconds=2,
+    )
+    if len(display_ids) != 2:
+      raise UnexpectedDisplayCountError(
+          'This method should be called when there is exactly one external'
+          ' display plugged in.'
+      )
+    external_display_ids = [
+        display_id
+        for display_id in display_ids
+        if display_id != internal_display_id
+    ]
+    if len(external_display_ids) != 1:
+      raise UnexpectedDisplayCountError(
+          'Unexpected number of external displays found'
+          f' {len(external_display_ids)}.'
+      )
+    logging.debug('External display id: %s', external_display_ids[0])
+    return external_display_ids[0]
+
+  def map_displays_to_cameras(self) -> dict[str, str]:
+    """Maps the displays to cameras.
+
+    This sets up the rgb images on the displays and then tries to match the
+    camera captured color to the display color using HSV analysis.  It will try
+    multiple exposure times if the camera doesn't match any color.
+
+    Returns:
+      A dictionary of display ID to camera ID.
+
+    Raises:
+      MapDisplaysToCamerasError: If mapping fails.
+    """
+    logging.info('Mapping displays to cameras')
+    display_id_to_color = self._open_rgb_images_on_displays()
+    mapping_result = {}
+
+    for camera_id in self.passport.get_cameras():
+      display_id = self._try_match_display_to_camera(
+          camera_id, display_id_to_color
+      )
+
+      if not display_id:
+        logging.warning(
+            'Camera %s did not match any display. Skipping.', camera_id
+        )
+        continue
+
+      if display_id in mapping_result:
+        logging.warning(
+            'Camera %s matched display id %s, but it is already mapped to'
+            ' camera id %s',
+            camera_id,
+            display_id,
+            mapping_result[display_id],
+        )
+        continue
+
+      logging.info(
+          'Camera %s matched display id %s',
+          camera_id,
+          display_id,
+      )
+      mapping_result[display_id] = camera_id
+
+    self.painter.clean_color_on_display()
+
+    if len(mapping_result) != len(display_id_to_color):
+      logging.warning(
+          'Displays %s did not match any camera.',
+          [
+              display_id
+              for display_id in display_id_to_color
+              if display_id not in mapping_result
+          ],
+      )
+      raise MapDisplaysToCamerasError(
+          'Failed to map displays to cameras. Check that cameras are aligned'
+          ' and displays are functioning.'
+      )
+
+    logging.debug('Mapping result: %s', mapping_result)
+    return mapping_result
+
+  def get_display_testing_camera_id(self, display_id: str) -> str:
+    """Returns an ID for the camera that is pointed at the given display.
+
+    Perform the mapping of displays to cameras. Any color displayed before
+    calling this function will be overwritten.
+
+    Args:
+      display_id: The display ID to get the camera ID for.
+
+    Raises:
+      ValueError: If the display ID is not valid.
+
+    Returns:
+      The camera ID for the given display ID.
+    """
+    display_id_to_camera_id = self.map_displays_to_cameras()
+    if display_id not in display_id_to_camera_id:
+      raise ValueError(f'Display ID {display_id} is not valid.')
+    return display_id_to_camera_id[display_id]
+
+  def try_match_color(
+      self,
+      camera_id: str,
+      color: image.NamedColor,
+      camera_capture_prefix: str = '',
+  ) -> bool:
+    """Returns the color captured from the camera.
+
+    Args:
+      camera_id: The camera ID to get the color from.
+      color: The color to match.
+      camera_capture_prefix: The prefix to use for the camera capture.
+
+    Returns:
+      True if the color is matched, False otherwise.
+    """
+    # return the first matched color that is not None, or None if no color is
+    # matched.
+    last_matched_color = None
+    for matched_color in self._get_color_iterator(
+        camera_id, camera_capture_prefix
+    ):
+      if matched_color and matched_color == color:
+        return True
+      last_matched_color = matched_color
+    logging.info(
+        'Camera %s did not match color %s. Last matched color: %s',
+        camera_id,
+        color.name,
+        last_matched_color,
+    )
+    return False
+
+  def _open_rgb_images_on_displays(self) -> dict[str, image.NamedColor]:
+    """Opens RGB images on the displays.
+
+    Returns:
+      A dictionary of display ID to color.
+
+    Raises:
+      UnexpectedDisplayCountError: If there are too many displays detected.
+    """
+    display_ids = self.display.get_display_ids()
+    if len(display_ids) > len(self._COLORS):
+      raise UnexpectedDisplayCountError(
+          'Too many displays detected. Expected at most'
+          f' {len(self._COLORS)} displays, but got {len(display_ids)}.'
+      )
+
+    display_id_to_color = dict(zip(display_ids, self._COLORS))
+    for display_id, color in display_id_to_color.items():
+      self.painter.show_color_on_display(color.value, display_id)
+    return display_id_to_color
+
+  def _try_match_display_to_camera(
+      self,
+      camera_id: str,
+      display_id_to_color: dict[str, image.NamedColor],
+  ) -> str | None:
+    """Tries to map a display to a camera.
+
+    Matches the color displayed on the display to the color captured from the
+    camera using HSV analysis:
+    - iterates through the exposure times using binary search,
+    - for each exposure time, captures an image from the camera,
+    - and uses the data from the passport HSV analysis to find a matched color,
+    - then finds a display that rendered the matched color.
+
+    Args:
+      camera_id: The camera ID to use for the mapping.
+      display_id_to_color: A dictionary of display ID to color rendered on this
+        display.
+
+    Returns:
+      A display ID that matched the camera. If mapping fails returns None.
+    """
+
+    # return the first matched display, or None if no display is matched.
+    for matched_color in self._get_color_iterator(
+        camera_id, 'match_display_to_camera'
+    ):
+      matched_display_id = self._get_matched_display_id(
+          matched_color, display_id_to_color
+      )
+      if matched_display_id:
+        return matched_display_id
+
+  def _get_color_iterator(
+      self,
+      camera_id: str,
+      camera_capture_prefix: str = '',
+  ) -> color_capturer.MatchedColorIterator:
+    """Returns an iterator for the color captured from the camera.
+
+    Iterates through the exposure times using binary search, for each exposure
+    time, captures an image from the camera, and uses the data from the passport
+    HSV analysis to find a matched color. Yields image.NamedColor.
+    """
+    return color_capturer.MatchedColorIterator(
+        self.passport,
+        camera_id,
+        self.log_path,
+        min_exposure=0,
+        max_exposure=50000,
+        camera_capture_prefix=camera_capture_prefix,
+    )
+
+  def _get_matched_display_id(
+      self,
+      matched_color: image.NamedColor | None,
+      display_id_to_color: dict[str, image.NamedColor],
+  ) -> str | None:
+    """Returns the display ID that matches the color captured from the camera.
+
+    Args:
+      matched_color: The color captured from the camera.
+      display_id_to_color: A dictionary of display ID to the color that is
+        displayed on the display.
+
+    Returns:
+      The display ID that matches the color captured from the camera, or None if
+      no display matches the color.
+    """
+    if matched_color is None:
+      return None
+
+    matched_display_ids = [
+        display_id
+        for display_id, color in display_id_to_color.items()
+        if color == matched_color
+    ]
+
+    if len(matched_display_ids) > 1:
+      logging.debug(
+          'Camera matched color %s but multiple displays matched it: %s.',
+          matched_color.name,
+          matched_display_ids,
+      )
+      return None
+
+    if not matched_display_ids:
+      logging.debug(
+          'Camera matched color %s but no display matched it.',
+          matched_color.name,
+      )
+      return None
+
+    matched_display_id = matched_display_ids[0]
+    logging.debug(
+        'Camera captured color %s that matched display %s.',
+        matched_color.name,
+        matched_display_id,
+    )
+    return matched_display_id

@@ -47,7 +47,9 @@ python_test_host {
     libs: [
         "DesktopPASITCameraTests",
         "DesktopPASITDisplayTests",
-        "DesktopPASITSmokeTests",
+        "DesktopPASITHIDTests",
+        "DesktopPASITComponentTests",
+        "DesktopPASITTestbedTests",
         "DesktopPASITStorageTests",
     ],
 }

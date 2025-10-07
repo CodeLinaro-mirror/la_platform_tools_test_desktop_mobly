@@ -20,6 +20,7 @@ import os
 from typing import Any
 
 from chromiumos.test.lab.api import pasit_host_pb2
+from chromiumos.test.lab.api import rpm_pb2
 from google.protobuf import json_format
 from lib.pasit.passport import errors
 from lib.pasit.passport import hid_service_client
@@ -100,20 +101,6 @@ class PassportHost:
             )
         },
     )
-    # TODO: b/401048925 - remove this once the proto changes are complete
-    # and the IP power switch is set in the topology. For now,
-    # try the default IP and localhost:8080 for port forward dev testing
-    # ignoring the error if both fail.
-    dock_power = _get_dock_power('192.168.1.110', '1')
-    if dock_power is None:
-      dock_power = _get_dock_power('localhost:8080', '1')
-    if dock_power is not None:
-      logging.info(
-          'Using IP power switch %s:%s for dock.',
-          dock_power.power_unit_endpoint,
-          dock_power.power_unit_outlet,
-      )
-      self._ip_power_clients['dock'] = dock_power
 
     topology = self._config.get('host_topology', None)
     if topology is None:
@@ -144,6 +131,8 @@ class PassportHost:
     self._connect_to_service()
     self._parse_topology()
     self._validate_topology_switches()
+    self._activate_usb_testers()
+    self._setup_ip_power_clients()
 
   def _ensure_passport_connected(self):
     """Ensures the Passport API Service is connected."""
@@ -214,21 +203,114 @@ class PassportHost:
               f'Switch {device.id} is not connected, but is in the topology.'
           )
 
+  def _setup_ip_power_clients(self):
+    """Sets up the IP power clients."""
+    dock_device_id = ''
+    for device in self.topology.devices:
+      if device.rpm.present:
+        if not device.rpm.type == rpm_pb2.RPMType.RPM_TYPE_IP9850:
+          raise errors.PassportConfigError('Only IP9850 RPMs are supported.')
+        logging.info('Setting up IP power client for: %s', device.id)
+        endpoint = f'{device.rpm.power_unit_hostname.address}'
+        if device.rpm.power_unit_hostname.port:
+          endpoint = f'{endpoint}:{device.rpm.power_unit_hostname.port}'
+        self._ip_power_clients[device.id] = ip_9850.IP9850(
+            endpoint, device.rpm.power_unit_outlet
+        )
+        if not self._ip_power_clients[device.id].is_online():
+          raise errors.PassportRPMError(
+              f'IP power client for device {device.id}  at {endpoint} is not'
+              ' online',
+          )
+      if device.type == pasit_host_pb2.PasitHost.Device.Type.DOCKING_STATION:
+        dock_device_id = device.id
+
+    if not self._ip_power_clients and dock_device_id:
+      # If no IP power clients are used in the topology, try to use known
+      # defaults.
+      # TODO: b/401048925 - remove this once the proto changes are complete
+      # and the IP power switch is set in the topology. For now,
+      # try the default IP and localhost:8080 for port forward dev testing
+      # ignoring the error if both fail.
+      logging.debug(
+          'No IP power clients are used in the topology falling back to try'
+          ' known defaults.'
+      )
+      dock_power = _get_dock_power('192.168.231.110', '1')
+      if dock_power is None:
+        dock_power = _get_dock_power('localhost:8080', '1')
+      if dock_power is not None:
+        logging.debug(
+            'Using IP power switch %s:%s for %s.',
+            dock_power.power_unit_endpoint,
+            dock_power.power_unit_outlet,
+            dock_device_id,
+        )
+        self._ip_power_clients[dock_device_id] = dock_power
+
+  def _activate_usb_testers(self):
+    """Acivate the topology usb tester.
+
+    Raises:
+      PassportConfigError: if there are more than 1 usb tester in the topology
+        or if the tester was in the open state.
+      PassportConfigError: if there is a tester specified in the topology but it
+        is not controlled by the current instance of passport host.
+    """
+    topology_ids = [
+        device.id
+        for device in self.topology.devices
+        if device.type == pasit_host_pb2.PasitHost.Device.Type.USB_TESTER
+    ]
+    if len(topology_ids) > 1:
+      raise errors.PassportConfigError(
+          f'More than 1 usb tester found, found {len(topology_ids)} testers.'
+      )
+    if len(topology_ids) == 0:
+      logging.info('No USB testers are used in the topology.')
+      return
+    topology_id = topology_ids[0]
+    passport_testers = self.usb_tester_client.get_usb_testers()
+    passport_ids = [tester.id for tester in passport_testers.testers]
+    if topology_id not in passport_ids:
+      raise errors.PassportConfigError(
+          f'Topology tester {topology_id} is not controlled by passport host.'
+      )
+    self.usb_tester_client.open_usb_tester(topology_id)
+
   def _connections_to_device_by_type(
-      self, device_type: pasit_host_pb2.PasitHost.Device.Type
+      self,
+      device_type: pasit_host_pb2.PasitHost.Device.Type,
+      tag: str | None,
   ) -> MutableSequence[pasit_host_pb2.PasitHost.Connection]:
     """Returns the path to the device with the given device type."""
     devices = self._path_to_device(
         lambda device: device.type == device_type,
+        tag,
         'Passport was unable to find any connections to any devices of type:'
         f' {pasit_host_pb2.PasitHost.Device.Type.Name(device_type)} in the'
         ' topology.',
     )
     return self._connections_in_path(devices)
 
+  def _connections_to_device_by_id(
+      self,
+      device_id: str,
+      tag: str | None,
+  ) -> MutableSequence[pasit_host_pb2.PasitHost.Connection]:
+    """Returns the path to the device with the given device ID."""
+    devices = self._path_to_device(
+        lambda device: device.id == device_id,
+        tag,
+        'Passport was unable to find any connections to any devices with ID:'
+        f' {device_id} in the topology.',
+    )
+    return self._connections_in_path(devices)
+
   def _path_to_device(
       self,
       target_device_fn: Callable[[pasit_host_pb2.PasitHost.Device], bool],
+      tag: str | None,
       error_message: str,
   ) -> MutableSequence[str]:
     """Returns the path to the device that matches the given function."""
@@ -246,6 +328,8 @@ class PassportHost:
 
       for node in self._connections[current]:
         if visited.get(node.child_id, False):
+          continue
+        if tag and tag not in node.tags:
           continue
         stack.append(node.child_id)
         visited[node.child_id] = True
@@ -275,26 +359,51 @@ class PassportHost:
     return connections
 
   def is_device_type_present(
-      self, device_type: pasit_host_pb2.PasitHost.Device.Type
+      self,
+      device_type: pasit_host_pb2.PasitHost.Device.Type,
+      tag: str | None,
   ) -> bool:
-    """Returns True if the device type is present in the topology."""
+    """Returns True if the device type is present in the topology.
+
+    Args:
+      device_type: The device type to check.
+      tag: Optional tag to filter the device path by, will only consider paths
+        where every connection in the path has this tag.
+    """
     try:
-      self._connections_to_device_by_type(device_type)
+      self._connections_to_device_by_type(device_type, tag)
       return True
     except errors.DevicePathNotFoundError:
       return False
 
+  def _set_device_enabled_state_by_id(
+      self,
+      device_id: str,
+      enable: bool,
+      tag: str | None,
+  ) -> None:
+    """Activates or deactivates the device with the given device ID."""
+    connections = self._connections_to_device_by_id(device_id, tag)
+    self._set_device_enabled_state_by_path(connections, enable)
+
   def _set_device_enabled_state_by_type(
-      self, device_type: pasit_host_pb2.PasitHost.Device.Type, enable: bool
+      self,
+      device_type: pasit_host_pb2.PasitHost.Device.Type,
+      enable: bool,
+      tag: str | None,
   ) -> None:
     """Activates or deactivates the device with the given device type."""
+    connections = self._connections_to_device_by_type(device_type, tag)
+    self._set_device_enabled_state_by_path(connections, enable)
+
+  def _set_device_enabled_state_by_path(
+      self, connections: MutableSequence[Any], enable: bool
+  ) -> None:
+    """Activates or deactivates the device with the given connection path."""
     self._ensure_passport_connected()
-    connections = self._connections_to_device_by_type(device_type)
     device_path = [connection.parent_id for connection in connections]
     self.log.info(
-        f'{"Activating" if enable else "Deactivating"} device by type:'
-        f' {pasit_host_pb2.PasitHost.Device.Type.Name(device_type)}, path to'
-        f' device: {device_path}',
+        f'{"Activating" if enable else "Deactivating"}:  path: {device_path}',
     )
     for connection in connections:
       device_id = connection.parent_id
@@ -313,14 +422,10 @@ class PassportHost:
           self._switch_client.enable_switch(device_id, port_id)
         else:
           self._switch_client.disable_switch(device_id, port_id)
-      elif (
-          self._devices[device_id].type
-          == pasit_host_pb2.PasitHost.Device.Type.DOCKING_STATION
-      ):
-        if self._ip_power_clients.get('dock'):
-          self._ip_power_clients['dock'].set_ip_power_state(
-              ip_power.PowerState.from_bool(enable)
-          )
+      if self._ip_power_clients.get(device_id):
+        self._ip_power_clients[device_id].set_ip_power_state(
+            ip_power.PowerState.from_bool(enable)
+        )
 
   @property
   def address(self) -> str:
@@ -339,9 +444,9 @@ class PassportHost:
     if self._switch_client:
       self._switch_client.reset_all_switches()
     if self.usb_tester_client and self.usb_tester_client.is_open():
-      self.usb_tester_client.replug_usb_tester()
-    if self._ip_power_clients.get('dock'):
-      self._ip_power_clients['dock'].set_ip_power_state(ip_power.PowerState.OFF)
+      self.usb_tester_client.replug()
+    for ip_power_client in self._ip_power_clients.values():
+      ip_power_client.set_ip_power_state(ip_power.PowerState.OFF)
 
   def teardown(self):
     """Tears down the PassportHost."""
@@ -354,12 +459,16 @@ class PassportHost:
       self.usb_tester_client = None
 
   def activate_device_by_type(
-      self, device_type: pasit_host_pb2.PasitHost.Device.Type
+      self,
+      device_type: pasit_host_pb2.PasitHost.Device.Type,
+      tag: str | None = None,
   ) -> None:
     """Activates the device with the given device type.
 
     Args:
       device_type: The device type to activate.
+      tag: Optional tag to filter the device path by, will only consider paths
+        where every connection in the path has this tag.
 
     Raises:
       DevicePathNotFoundError: If the Passport was unable to find the device
@@ -368,15 +477,19 @@ class PassportHost:
         switch state.
       PassportSwitchError: If the Passport was unable to set the switch state.
     """
-    self._set_device_enabled_state_by_type(device_type, True)
+    self._set_device_enabled_state_by_type(device_type, True, tag)
 
   def deactivate_device_by_type(
-      self, device_type: pasit_host_pb2.PasitHost.Device.Type
+      self,
+      device_type: pasit_host_pb2.PasitHost.Device.Type,
+      tag: str | None = None,
   ) -> None:
     """Deactivates the device with the given device type.
 
     Args:
       device_type: The device type to deactivate.
+      tag: Optional tag to filter the device path by, will only consider paths
+        where every connection in the path has this tag.
 
     Raises:
       DevicePathNotFoundError: If the Passport was unable to find the device
@@ -385,7 +498,37 @@ class PassportHost:
         switch state.
       PassportSwitchError: If the Passport was unable to set the switch state.
     """
-    self._set_device_enabled_state_by_type(device_type, False)
+    self._set_device_enabled_state_by_type(device_type, False, tag)
+
+  def activate_device_by_id(
+      self, device_id: str, tag: str | None = None
+  ) -> None:
+    """Activates the device with the given device ID.
+
+    Args:
+      device_id: The device ID to activate.
+      tag: Optional tag to filter the device path by, will only consider paths
+        where every connection in the path has this tag.
+
+    Raises:
+      PassportSwitchError: If the Passport was unable to set the switch state.
+    """
+    self._set_device_enabled_state_by_id(device_id, True, tag)
+
+  def deactivate_device_by_id(
+      self, device_id: str, tag: str | None = None
+  ) -> None:
+    """Deactivates the device with the given device ID.
+
+    Args:
+      device_id: The device ID to deactivate.
+      tag: Optional tag to filter the device path by, will only consider paths
+        where every connection in the path has this tag.
+
+    Raises:
+      PassportSwitchError: If the Passport was unable to set the switch state.
+    """
+    self._set_device_enabled_state_by_id(device_id, False, tag)
 
   def get_switch_ids(self) -> MutableSequence[str]:
     """Returns the switch IDs connected to the PassportHost.
@@ -433,6 +576,37 @@ class PassportHost:
     self.get_average_pixel(
         camera_id, log_dir, image_name_prefix, exposure_time_us
     )
+
+  def capture_images_from_all_cameras(
+      self,
+      output_path: str,
+      image_prefix: str,
+      camera_exposure_time_us: int = 0,
+  ):
+    """Captures an image from each camera connected to the PassportHost.
+
+    Args:
+      output_path: The directory to save the images to.
+      image_prefix: The prefix for the image file names. The actual image name
+        will be {image_prefix}_camera{camera_id}.
+      camera_exposure_time_us: The exposure time in microseconds to use for the
+        camera. If 0, the auto exposure setting will be used.
+    """
+    for camera in self.get_cameras():
+      logging.debug(
+          'Capturing display image from %s camera %s to directory %s with'
+          ' exposure time %d us',
+          image_prefix,
+          camera,
+          output_path,
+          camera_exposure_time_us,
+      )
+      self.capture_image(
+          camera,
+          output_path,
+          f'{image_prefix}_camera{camera}',
+          camera_exposure_time_us,
+      )
 
   def get_average_pixel(
       self,
@@ -500,10 +674,7 @@ class PassportHost:
     resp = self._camera_client.analyze_hsv(camera_id, masks, exposure_time_us)
     if image_name_prefix and log_dir:
       self._save_image(resp.frame, log_dir, image_name_prefix)
-    ret = {}
-    for name, percentage in resp.percentage_matched.items():
-      ret[name] = percentage
-    return ret
+    return {key: value for key, value in resp.percentage_matched.items()}
 
   def _save_image(
       self, image_bytes: bytes, log_dir: str, image_name_prefix: str

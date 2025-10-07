@@ -17,6 +17,34 @@ package {
 }
 
 python_library_host {
+    name: "py-display-painter",
+    srcs: [
+        "*/*display_painter.py",
+        "*display_painter.py",
+    ],
+    exclude_srcs: ["passport/*"],
+    libs: [
+        "mobly",
+    ],
+    pkg_path: "lib/pasit",
+}
+
+python_library_host {
+    name: "py-display-helper",
+    srcs: [
+        "display_helper.py",
+        "color_capturer.py",
+    ],
+    libs: [
+        "mobly",
+        "py-pasit-display",
+        "py-display-painter",
+        "py-passport",
+    ],
+    pkg_path: "lib/pasit",
+}
+
+python_library_host {
     name: "py-pasit-camera",
     srcs: [
         "*/*camera.py",
@@ -35,6 +63,8 @@ python_library_host {
         "*/*device.py",
         "*device.py",
         "dut_state_manager.py",
+        "android/snippet_tools.py",
+        "android/user_session_tools.py",
     ],
     exclude_srcs: ["passport/*"],
     libs: [
@@ -63,6 +93,19 @@ python_library_host {
     srcs: [
         "*/*file.py",
         "*file.py",
+    ],
+    exclude_srcs: ["passport/*"],
+    libs: [
+        "mobly",
+    ],
+    pkg_path: "lib/pasit",
+}
+
+python_library_host {
+    name: "py-pasit-hid",
+    srcs: [
+        "*/*hid.py",
+        "*hid.py",
     ],
     exclude_srcs: ["passport/*"],
     libs: [
@@ -105,11 +148,13 @@ python_library_host {
 python_library_host {
     name: "py-passport",
     srcs: ["passport/*.py"],
+    exclude_srcs: ["passport/*_test.py"],
     libs: [
         "py-grpcio",
         "libprotobuf-python",
         "mobly",
         "py-chromiumos-config-passport",
+        "py-desktop-utils",
     ],
     pkg_path: "lib/pasit",
 }
@@ -123,10 +168,13 @@ python_test_host {
         unit_test: true,
     },
     libs: [
+        "py-display-helper",
+        "py-display-painter",
         "py-pasit-camera",
         "py-pasit-device",
         "py-pasit-display",
         "py-pasit-file",
+        "py-pasit-hid",
         "py-pasit-storage",
         "py-pasit-test",
         "py-passport",

@@ -17,8 +17,12 @@
 from collections.abc import Iterable, MutableSequence
 import logging
 
+from lib.pasit import display_helper
+from lib.pasit import display_painter
 from lib.pasit import pasit_camera
+from lib.pasit import pasit_display
 from lib.pasit import pasit_test
+from lib.utils import image
 from lib.utils import retry
 from mobly import asserts
 from mobly import signals
@@ -30,20 +34,36 @@ class CameraBaseTest(pasit_test.PasitTestClass):
   camera: pasit_camera.PasitCamera
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_CAMERA
 
+  helper: display_helper.DisplayHelper
+  painter: display_painter.DisplayPainter
+  display: pasit_display.PasitDisplay
+
   def setup_class(self):
     """Handle the setup for the test."""
     super().setup_class()
     self.camera = self.create(pasit_camera)
+    self.display = self.create(pasit_display)
+    self.painter = self.create(display_painter)
+
+  def setup_test(self):
+    """Handle the setup for the test."""
+    super().setup_test()
+    self.helper = display_helper.DisplayHelper(
+        self.passport_host,
+        self.display,
+        self.painter,
+        self.current_test_info.output_path,
+    )
 
   def teardown_test(self):
     """Handle the teardown for the test."""
-    super().teardown_test()
     self.camera.close_camera_app()
+    super().teardown_test()
 
-  def on_fail(self, record):
-    """Handle the on_fail for the test."""
-    super().on_fail(record)
-    self.dut.get_screenshots(self.log_path, 'on_fail')
+  def teardown_class(self):
+    """Handle the teardown for the class."""
+    self.painter.cleanup()
+    super().teardown_class()
 
   def _launch_camera_app(self):
     """Launches the camera app.
@@ -59,6 +79,11 @@ class CameraBaseTest(pasit_test.PasitTestClass):
     """Switches to the front or back camera."""
     logging.info('Switching camera')
     self.camera.switch_camera()
+
+  def _switch_mode(self, mode: pasit_camera.PasitCamera.Mode):
+    logging.info('Switching to %s mode', mode.name)
+    if not self.camera.switch_mode(mode):
+      raise signals.TestError(f'Failed to switch to {mode.name} mode')
 
   def _plug_in_external_camera(self):
     """Emulate external camera plug in using passport."""
@@ -114,3 +139,33 @@ class CameraBaseTest(pasit_test.PasitTestClass):
         ),
         f'Camera app is not using any of {device_name}.',
     )
+
+  def _show_color_for_external_camera_preview(
+      self, color: image.NamedColor
+  ) -> str:
+    """Show the color on the external display for external camera preview.
+
+    Plug in external display and show the color on the external display for the
+    external camera to capture and show on the camera app preview on the
+    internal display.
+
+    Args:
+      color: The color to show on the external display.
+
+    Returns:
+      The camera id that is pointed at the internal display.
+    """
+    internal_display_id = self.helper.get_internal_display_id()
+    # Display-testing camera, pointed at internal display.
+    camera_id = self.helper.get_display_testing_camera_id(internal_display_id)
+    external_display_id = self._plug_in_external_display(internal_display_id)
+    # Show color on external display to validate external camera captures it.
+    self.painter.show_color_on_display(color.value, external_display_id)
+    return camera_id
+
+  def _plug_in_external_display(self, internal_display_id: str) -> str:
+    """Plug in external display."""
+    # External (tested) camera is pointed at external display.
+    logging.info('Plugging in external display')
+    self.passport_host.activate_device_by_type(self.DEVICE_TYPE_MONITOR)
+    return self.helper.get_external_display_id(internal_display_id)
