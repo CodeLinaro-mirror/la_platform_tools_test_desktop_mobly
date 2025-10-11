@@ -65,23 +65,17 @@ class ServoBase(abc.ABC):
 
   def disable_servo_power(self):
     """Disables the Servo power to the DUT."""
-    self._set_servod_value(BOTTOM_USBKEY_PWR, OFF_STATE)
-    self._set_servod_value(TOP_USBKEY_PWR, OFF_STATE)
-    # allow USB-A devices to disconnect
-    time.sleep(2)
     self._set_servod_value(SERVO_PD_ROLE, PD_ROLE_SINK)
-    # wait for the servo to disable power
-    time.sleep(2)
-    self._set_servod_value(BOTTOM_USBKEY_PWR, ON_STATE)
-    self._set_servod_value(TOP_USBKEY_PWR, ON_STATE)
 
   def enable_servo_power(self):
     """Enables the Servo power to the DUT."""
     self._set_servod_value(SERVO_PD_ROLE, PD_ROLE_SOURCE)
-    # allow servo power role to settle
-    time.sleep(2)
-    self._set_servod_value(BOTTOM_USBKEY_PWR, ON_STATE)
-    self._set_servod_value(TOP_USBKEY_PWR, ON_STATE)
+
+  def set_servo_usbkey_power(self, usbkey_power: bool):
+    """Sets the power state of the USB-key via Servod."""
+    state = ON_STATE if usbkey_power else OFF_STATE
+    self._set_servod_value(BOTTOM_USBKEY_PWR, state)
+    self._set_servod_value(TOP_USBKEY_PWR, state)
 
   @abc.abstractmethod
   def _set_servod_value(self, name: str, value: str) -> None:
@@ -120,6 +114,15 @@ class LSNexusClient(ServoBase):
           f'Failed to verify connection to LSNexus: {response}'
       )
 
+  def get_servo_serial(self) -> str:
+    """Gets the serial number of the Servo."""
+    request = lsnexus_service_pb2.CallServodRequest(
+        method=lsnexus_service_pb2.CallServodRequest.Method.GET,
+        control='serialname',
+    )
+    response = self._call_servod(request)
+    return str(response.result.string_value)
+
   def _set_servod_value(self, name: str, value: str):
     """Sets the value of a Servod control."""
     request = lsnexus_service_pb2.CallServodRequest(
@@ -134,7 +137,9 @@ class LSNexusClient(ServoBase):
     logging.debug('Call servod %s -> %s', request, response)
     if response.HasField('failure'):
       raise ValueError(response.failure.msg)
-    return response.Success
+    if response.HasField('success'):
+      return response.success
+    raise ValueError('No response from LSNexus')
 
 
 class ServodClient(ServoBase):
