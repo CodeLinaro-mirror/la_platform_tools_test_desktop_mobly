@@ -44,6 +44,12 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
 
   display: pasit_display.PasitDisplay
 
+  def teardown_test(self):
+    """Handle the teardown for the test."""
+    if hasattr(self, 'display'):
+      self.display.save_debug_info(self.current_test_info.output_path)
+    super().teardown_test()
+
   def _get_test_name(
       self, device_type: str, device_id: str, tag: str | None = None
   ) -> str:
@@ -56,15 +62,20 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     storage = self.create(pasit_storage)
     logging.info('Testing storage device: %s', device_id)
     self.passport_host.activate_device_by_id(device_id)
-    mount_point = retry.retry(
-        storage.get_external_mount_point,
-        until=lambda mount_point: mount_point,
+    blkdevs = retry.retry(
+        storage.get_external_storage_blkdevs,
+        until=lambda blkdevs: blkdevs,
         max_tries=10,
     )
-    logging.info('Found storage mount point: %s', mount_point)
+    logging.info('Found storage devices: %s', blkdevs)
     asserts.assert_true(
-        mount_point,
+        blkdevs,
         'No external storage device found.',
+    )
+    asserts.assert_equal(
+        len(blkdevs),
+        1,
+        f'Expected exactly one external storage device, got {len(blkdevs)}.',
     )
 
   def _camera_test_logic(self, device_id: str):
@@ -119,7 +130,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
         max_tries=10,
         delay_seconds=2,
     )
-    self._capture_screenshots(f'after_display_activation_{device_id}')
+    self.capture_screenshots(f'after_display_activation_{device_id}')
     asserts.assert_equal(
         display_count,
         expected_display_count,

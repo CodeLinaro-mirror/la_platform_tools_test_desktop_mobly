@@ -18,6 +18,7 @@ import logging
 import os
 import time
 
+from android.platform.test.annotations import DesktopTest
 from lib.pasit import pasit_camera
 from lib.pasit import pasit_file
 from lib.utils import functools
@@ -28,6 +29,12 @@ from mobly import test_runner
 from pasit.camera import camera_base_test
 
 
+@DesktopTest(
+    manual=[
+        'al_external_input.test_all_the_peripherals_connected_to_basic_usb_hub',
+        'al_external_webcam.connect_disconnect_external_webcam',
+    ]
+)
 @functools.generate_tests
 class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
   """Test recording from an external camera."""
@@ -59,7 +66,7 @@ class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
 
     external_display_id = self.connect_external_display()
     self.switch_mode(camera_mode)
-    self._capture_screenshots(f'{camera_mode.value}_mode')
+    self.capture_screenshots(f'{camera_mode.value}_mode')
 
     self._capture_from_external_camera(camera_mode, external_display_id)
     self._verify_captured_files_exist()
@@ -82,7 +89,7 @@ class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
     )
     logging.info('Take photo')
     self.camera.take_photo()
-    self._capture_screenshots('photo_taken')
+    self.capture_screenshots('photo_taken')
 
   def _capture_video(
       self, external_display_id: str, per_color_duration_seconds: int = 5
@@ -97,7 +104,7 @@ class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
     for color in colors:
       self.painter.show_color_on_display(color.value, external_display_id)
       time.sleep(per_color_duration_seconds)  # for video content to be recorded
-      self._capture_screenshots(f'{color.name}_color_recorded')
+      self.capture_screenshots(f'{color.name}_color_recorded')
       self.painter.clean_color_on_display()
     logging.info('Stop recording video')
     self.camera.stop_recording_video()

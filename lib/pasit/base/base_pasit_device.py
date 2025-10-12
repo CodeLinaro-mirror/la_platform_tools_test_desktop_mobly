@@ -17,11 +17,10 @@
 import abc
 from collections.abc import Iterable
 import logging
-from typing import Any
+from typing import Any, Callable
 
+from lib.utils import retry
 from lib.utils import servo_client
-
-DEFAULT_WAIT_FOR_DEVICE_ONLINE_TIMEOUT_SECONDS = 120
 
 
 class ShellError(Exception):
@@ -54,8 +53,8 @@ class ServoNotConfiguredError(Exception):
   """Error when Servo is not configured."""
 
 
-class DeviceNotOnlineError(Exception):
-  """Error when device is not online."""
+class PasitDeviceError(Exception):
+  """Error when performing an action on a PASIT device."""
 
 
 class BasePasitDevice(metaclass=abc.ABCMeta):
@@ -64,6 +63,12 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
   Attributes:
     controller: Mobly controller instance for the tested device.
   """
+
+  _WAIT_FOR_DEVICE_ONLINE_INTERVAL_SECONDS = 4
+  _WAIT_FOR_DEVICE_ONLINE_MAX_TRIES = 30
+
+  _WAIT_FOR_DEVICE_OFFLINE_INTERVAL_SECONDS = 2
+  _WAIT_FOR_DEVICE_OFFLINE_MAX_TRIES = 20
 
   def __init__(
       self, controller: Any, servo: servo_client.ServoBase | None = None
@@ -114,18 +119,6 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
-  def wait_for_device_online(self, timeout: int):
-    """Waits for the device to be online with a specific timeout.
-
-    Args:
-      timeout: The timeout in seconds to wait for the device to be online.
-
-    Raises:
-      DeviceNotOnlineError: If the device is not online after the timeout.
-    """
-    raise NotImplementedError
-
-  @abc.abstractmethod
   def suspend(self):
     """Suspends the device and waits for it to be offline.
 
@@ -167,35 +160,9 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
-  def is_device_online(self, timeout: int) -> bool:
+  def is_device_online(self) -> bool:
     """Checks if the device is online."""
     raise NotImplementedError
-
-  def power_on_if_offline(self, timeout: int = 5) -> bool:
-    """Performs a cold reset on the device to attempt to reconnect it.
-
-    Args:
-      timeout: The timeout in seconds to wait for the device to be online.
-
-    Returns:
-      True if device was offline.
-    """
-    if not self.is_device_online(timeout):
-      if self._servo:
-        logging.debug('Device is offline, performing cold reset...')
-        self._servo.cold_reset()
-        try:
-          self.wait_for_device_online(
-              DEFAULT_WAIT_FOR_DEVICE_ONLINE_TIMEOUT_SECONDS
-          )
-        except DeviceNotOnlineError:
-          logging.error('Device is still offline after cold reset.')
-      return True
-    return False
-
-  def is_servo_configured(self) -> bool:
-    """Returns True if Servo is configured."""
-    return self._servo is not None
 
   @abc.abstractmethod
   def capture_screenshots(self, output_path: str, file_name_prefix: str):
@@ -228,25 +195,106 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     """
     raise NotImplementedError
 
-  def _request_power_on(self):
-    """Requests the device to power on via Servo.
+  def wait_for_device_online(
+      self,
+      interval: int = _WAIT_FOR_DEVICE_ONLINE_INTERVAL_SECONDS,
+      max_tries: int = _WAIT_FOR_DEVICE_ONLINE_MAX_TRIES,
+  ):
+    """Waits for the device to be online.
+
+    Args:
+      interval: The interval between device online checks.
+      max_tries: The maximum number of device online checks.
 
     Raises:
-      ServoNotConfiguredError: If Servo is not configured.
+      PasitDeviceError: If the device is not online after the maximum number
+      of tries.
     """
-    if not self._servo:
-      raise ServoNotConfiguredError('Failed to request power on device.')
-    self._servo.set_power_state(servo_client.PowerState.ON)
+    self.wait_for_device_state(
+        self.is_device_online,
+        'online',
+        interval,
+        max_tries,
+    )
 
-  def _request_power_off(self):
-    """Requests the device to power off via Servo.
+  def wait_for_device_offline(
+      self,
+      interval: int = _WAIT_FOR_DEVICE_OFFLINE_INTERVAL_SECONDS,
+      max_tries: int = _WAIT_FOR_DEVICE_OFFLINE_MAX_TRIES,
+  ):
+    """Waits for the device to be offline.
+
+    Args:
+      interval: The interval between device offline checks.
+      max_tries: The maximum number of device offline checks.
 
     Raises:
-      ServoNotConfiguredError: If Servo is not configured.
+      PasitDeviceError: If the device is not offline after the maximum number
+      of tries.
     """
-    if not self._servo:
-      raise ServoNotConfiguredError('Failed to request power off device.')
-    self._servo.set_power_state(servo_client.PowerState.OFF)
+    self.wait_for_device_state(
+        self.is_device_offline,
+        'offline',
+        interval,
+        max_tries,
+    )
+
+  def wait_for_device_state(
+      self,
+      is_desired_state_func: Callable[[], bool],
+      desired_state_name: str,
+      interval: int,
+      max_tries: int,
+  ):
+    """Waits for the device to be in the desired state.
+
+    Args:
+      is_desired_state_func: The function to check if the device is in the
+        desired state.
+      desired_state_name: The name of the desired state.
+      interval: The interval between device state checks.
+      max_tries: The maximum number of device state checks.
+
+    Raises:
+      PasitDeviceError: If the device is not in the desired state after the
+      maximum number of tries.
+    """
+    is_desired_state = retry.retry(
+        is_desired_state_func,
+        until=lambda is_desired_state: is_desired_state,
+        max_tries=max_tries,
+        delay_seconds=interval,
+    )
+    if not is_desired_state:
+      raise PasitDeviceError(
+          f'Device not {desired_state_name} after '
+          f' {max_tries} tries with {interval} seconds interval.'
+      )
+
+  def is_device_offline(self) -> bool:
+    """Checks if the device is offline."""
+    return not self.is_device_online()
+
+  def power_on_if_offline(self) -> bool:
+    """Performs a cold reset on the device to attempt to reconnect it.
+
+    Returns:
+      True if device was offline.
+    """
+    if self.is_device_offline():
+      if self._servo:
+        logging.debug('Device is offline, performing cold reset...')
+        self._servo.cold_reset()
+        try:
+          self.wait_for_device_online()
+        except PasitDeviceError:
+          logging.error('Device is still offline after cold reset.')
+      return True
+    return False
+
+  def is_servo_configured(self) -> bool:
+    """Returns True if Servo is configured."""
+    return self._servo is not None
 
   def disable_servo_power(self):
     """Requests the device to disable Servo power.
@@ -258,7 +306,7 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
       raise ServoNotConfiguredError('Failed to disable Servo power.')
     self._servo.disable_servo_power()
     # make sure device is online after disabling servo power
-    self.wait_for_device_online(DEFAULT_WAIT_FOR_DEVICE_ONLINE_TIMEOUT_SECONDS)
+    self.wait_for_device_online()
 
   def enable_servo_power(self):
     """Requests the device to enable Servo power.
@@ -270,4 +318,24 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
       raise ServoNotConfiguredError('Failed to enable Servo power.')
     self._servo.enable_servo_power()
     # make sure device is online after enabling servo power
-    self.wait_for_device_online(DEFAULT_WAIT_FOR_DEVICE_ONLINE_TIMEOUT_SECONDS)
+    self.wait_for_device_online()
+
+  def request_power_on(self):
+    """Requests the device to power on via Servo.
+
+    Raises:
+      ServoNotConfiguredError: If Servo is not configured.
+    """
+    if not self._servo:
+      raise ServoNotConfiguredError('Failed to request power on device.')
+    self._servo.set_power_state(servo_client.PowerState.ON)
+
+  def request_power_off(self):
+    """Requests the device to power off via Servo.
+
+    Raises:
+      ServoNotConfiguredError: If Servo is not configured.
+    """
+    if not self._servo:
+      raise ServoNotConfiguredError('Failed to request power off device.')
+    self._servo.set_power_state(servo_client.PowerState.OFF)
