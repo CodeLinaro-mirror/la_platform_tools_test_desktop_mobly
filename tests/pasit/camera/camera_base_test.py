@@ -17,11 +17,13 @@
 from collections.abc import Iterable, MutableSequence
 import logging
 
+from lib.pasit import display_camera_mapper
 from lib.pasit import display_helper
 from lib.pasit import display_painter
 from lib.pasit import pasit_camera
 from lib.pasit import pasit_display
 from lib.pasit import pasit_test
+from lib.pasit import test_policy
 from lib.utils import image
 from lib.utils import retry
 from mobly import asserts
@@ -37,6 +39,7 @@ class CameraBaseTest(pasit_test.PasitTestClass):
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_CAMERA
 
   helper: display_helper.DisplayHelper
+  camera_mapper: display_camera_mapper.DisplayCameraMapper
   painter: display_painter.DisplayPainter
   display: pasit_display.PasitDisplay
 
@@ -50,7 +53,8 @@ class CameraBaseTest(pasit_test.PasitTestClass):
   def setup_test(self):
     """Handle the setup for the test."""
     super().setup_test()
-    self.helper = display_helper.DisplayHelper(
+    self.helper = display_helper.DisplayHelper(self.display)
+    self.camera_mapper = display_camera_mapper.DisplayCameraMapper(
         self.passport_host,
         self.display,
         self.painter,
@@ -59,7 +63,7 @@ class CameraBaseTest(pasit_test.PasitTestClass):
 
   def teardown_test(self):
     """Handle the teardown for the test."""
-    self.painter.clean_color_on_display()
+    self.painter.safe_clean_color_on_display()
     self.camera.close_camera_app()
     super().teardown_test()
 
@@ -130,6 +134,7 @@ class CameraBaseTest(pasit_test.PasitTestClass):
     return retry.retry(
         lambda: self._get_external_camera_devices(devices),
         until=lambda result: result,
+        policy=test_policy.CameraTestPolicy.DETECT_EXTERNAL_CAMERA_DEVICES_RETRY_POLICY,
     )
 
   def connect_external_camera(
@@ -164,6 +169,7 @@ class CameraBaseTest(pasit_test.PasitTestClass):
         retry.retry(
             lambda: self._is_camera_app_using_any_device(devices),
             until=lambda result: result,
+            policy=test_policy.CameraTestPolicy.CAMERA_APP_IS_USING_DEVICE_RETRY_POLICY,
         ),
         f'Camera app is not using any of {device_name}.',
     )
@@ -185,7 +191,9 @@ class CameraBaseTest(pasit_test.PasitTestClass):
     """
     internal_display_id = self.helper.get_internal_display_id()
     # Display-testing camera, pointed at internal display.
-    camera_id = self.helper.get_display_testing_camera_id(internal_display_id)
+    camera_id = self.camera_mapper.get_display_testing_camera_id(
+        internal_display_id
+    )
     external_display_id = self._plug_in_external_display(internal_display_id)
     # Show color on external display to validate external camera captures it.
     self.painter.show_color_on_display(color.value, external_display_id)
