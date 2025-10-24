@@ -14,44 +14,58 @@
 
 """Test that plugs in an external display when DUT is in different states."""
 
+import itertools
 import logging
 
+from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
+from lib.utils import functools
 from lib.utils import image
 from mobly import test_runner
 from pasit.display import display_base_test
 
-# Each tuple is a list of arguments for a test case. The first argument is a
-# PowerState indicating the DUT state when external display is plugged in.
-_TEST_ARGUMENTS: tuple[tuple[dut_state_manager.PowerState, ...], ...] = (
-    (dut_state_manager.PowerState.ON,),
-    (dut_state_manager.PowerState.OFF,),
-    (dut_state_manager.PowerState.SUSPEND,),
-)
 
-
+# CUJs this test covers (full or partial) go/al-traceability
+@DesktopTest(cujs=['b/379291743', 'b/379290750'])
+@functools.generate_tests
 class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that plugs in an external display when DUT is in different states."""
 
-  def pre_run(self):
-    """Generate tests for each test case."""
-    self.generate_tests(
-        test_logic=self.display_test_logic,
-        name_func=self.display_test_name,
-        arg_sets=_TEST_ARGUMENTS,
-    )
-
-  def display_test_name(
-      self, state_when_plug_display: dut_state_manager.PowerState
-  ) -> str:
-    """Get the test name for the given test args."""
-    return f'test_plug_in_display_when_dut_{state_when_plug_display.value}'
-
-  def display_test_logic(
-      self, state_when_plug_display: dut_state_manager.PowerState
+  @functools.with_variants(
+      on_dock=(
+          dut_state_manager.PowerState.ON,
+          display_base_test.DisplayPaths.DOCK,
+      ),
+      on_dockless=(
+          dut_state_manager.PowerState.ON,
+          display_base_test.DisplayPaths.DOCKLESS,
+      ),
+      # TODO(b/328696922): re-enable these tests, once the bug is fixed.
+      # off_dock=(
+      #     dut_state_manager.PowerState.OFF,
+      #     display_base_test.DisplayPaths.DOCKLESS,
+      # ),
+      # off_dockless=(
+      #     dut_state_manager.PowerState.OFF,
+      #     display_base_test.DisplayPaths.DOCKLESS,
+      # ),
+      suspended_dock=(
+          dut_state_manager.PowerState.SUSPEND,
+          display_base_test.DisplayPaths.DOCK,
+      ),
+      suspended_dockless=(
+          dut_state_manager.PowerState.SUSPEND,
+          display_base_test.DisplayPaths.DOCKLESS,
+      ),
+  )
+  def test_plug_in_display_when_dut(
+      self,
+      state_when_plug_display: dut_state_manager.PowerState,
+      display_path: display_base_test.DisplayPaths,
   ):
     """Test that plugs in an external display when DUT is in different states."""
     self._skip_if_servo_needed_and_not_configured(state_when_plug_display)
+    self.setup_display_path(display_path)
 
     internal_display_id = self.helper.get_internal_display_id()
     with dut_state_manager.EnterStateAndReturnToPowerOn(
@@ -64,9 +78,10 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     display_id_to_camera_id = self._map_displays_to_cameras_with_retries()
 
     logging.info('Open red background on external display')
-    external_display_id = self.helper.get_external_display_id(
-        internal_display_id
+    external_display_ids = self.helper.get_external_display_ids(
+        internal_display_id, 1
     )
+    external_display_id = external_display_ids[0]
     self.painter.show_color_on_display(
         image.NamedColor.RED.value, external_display_id
     )

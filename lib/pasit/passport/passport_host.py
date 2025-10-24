@@ -14,9 +14,10 @@
 
 """Controller for interacting with PASIT testbed via a Passport API Host."""
 
-from collections.abc import Callable, MutableSequence, Sequence
+from collections.abc import Callable, MutableSequence
 import logging
 import os
+import time
 from typing import Any
 
 from chromiumos.test.lab.api import pasit_host_pb2
@@ -83,7 +84,7 @@ class PassportHost:
       passport_video_service_client.PassportVideoServiceClient | None
   ) = None
   _switch_client: passport_switch_service_client.PassportSwitchServiceClient
-  hid_client: hid_service_client.PassportHIDServiceClient | None = None
+  hid_client: hid_service_client.PassportHIDServiceClient
   _dut_id = None
   _devices: dict[str, pasit_host_pb2.PasitHost.Device] = {}
   _connections: dict[
@@ -166,6 +167,8 @@ class PassportHost:
 
   def _parse_topology(self):
     """Parses the topology and stores the devices and connections."""
+    self._devices = {}
+    self._connections = {}
     for device in self.topology.devices:
       self._devices[device.id] = device
       if device.type == pasit_host_pb2.PasitHost.Device.Type.DUT:
@@ -205,7 +208,6 @@ class PassportHost:
 
   def _setup_ip_power_clients(self):
     """Sets up the IP power clients."""
-    dock_device_id = ''
     for device in self.topology.devices:
       if device.rpm.present:
         if not device.rpm.type == rpm_pb2.RPMType.RPM_TYPE_IP9850:
@@ -222,31 +224,6 @@ class PassportHost:
               f'IP power client for device {device.id}  at {endpoint} is not'
               ' online',
           )
-      if device.type == pasit_host_pb2.PasitHost.Device.Type.DOCKING_STATION:
-        dock_device_id = device.id
-
-    if not self._ip_power_clients and dock_device_id:
-      # If no IP power clients are used in the topology, try to use known
-      # defaults.
-      # TODO: b/401048925 - remove this once the proto changes are complete
-      # and the IP power switch is set in the topology. For now,
-      # try the default IP and localhost:8080 for port forward dev testing
-      # ignoring the error if both fail.
-      logging.debug(
-          'No IP power clients are used in the topology falling back to try'
-          ' known defaults.'
-      )
-      dock_power = _get_dock_power('192.168.231.110', '1')
-      if dock_power is None:
-        dock_power = _get_dock_power('localhost:8080', '1')
-      if dock_power is not None:
-        logging.debug(
-            'Using IP power switch %s:%s for %s.',
-            dock_power.power_unit_endpoint,
-            dock_power.power_unit_outlet,
-            dock_device_id,
-        )
-        self._ip_power_clients[dock_device_id] = dock_power
 
   def _activate_usb_testers(self):
     """Acivate the topology usb tester.
@@ -313,39 +290,48 @@ class PassportHost:
       tag: str | None,
       error_message: str,
   ) -> MutableSequence[str]:
-    """Returns the path to the device that matches the given function."""
-    current_path = []
-    stack = [self._dut_id]
-    visited: dict[str, bool] = {self._dut_id: True}
-    children: dict[str, int] = {}
+    """Returns the first found path to the device that matches the given function."""
+    paths = self._paths_to_device(target_device_fn, tag)
+    if not paths:
+      raise errors.DevicePathNotFoundError(error_message)
+    return paths[0]
 
-    while stack:
-      current = stack.pop()
-      current_path.append(current)
+  def _paths_to_device(
+      self,
+      target_device_fn: Callable[[pasit_host_pb2.PasitHost.Device], bool],
+      tag: str | None,
+  ) -> MutableSequence[MutableSequence[str]]:
+    """Returns all paths to the device(s) that match the given function/tag."""
+    paths: list[list[str]] = []
 
-      if target_device_fn(self._devices[current]):
-        return current_path
+    # Helper function to perform the recursive search
+    def find_paths_recursive(current_node_id: str, current_path: list[str]):
+      # Check if the current node is a target
+      if target_device_fn(self._devices[current_node_id]):
+        # Add a copy of the found path to our results
+        paths.append(list(current_path))
 
-      for node in self._connections[current]:
-        if visited.get(node.child_id, False):
+      # Explore neighbors sorting by child ids to ensure deterministic results
+      for connection in sorted(
+          self._connections.get(current_node_id, []),
+          key=lambda connection: connection.child_id,
+      ):
+        child_id = connection.child_id
+        # 1. Check for tag match
+        if tag and tag not in connection.tags:
           continue
-        if tag and tag not in node.tags:
+        # 2. Prevent cycles by ensuring we don't revisit a node in the current path
+        if child_id in current_path:
           continue
-        stack.append(node.child_id)
-        visited[node.child_id] = True
-        children.setdefault(current, 0)
-        children[current] += 1
+        # 3. Recurse with the updated path
+        find_paths_recursive(child_id, current_path + [child_id])
 
-      while len(current_path) > 1 and children.get(current, 0) == 0:
-        current_path.pop()
-        current = current_path[-1]
-        children.setdefault(current, 0)
-        children[current] -= 1
-
-    raise errors.DevicePathNotFoundError(error_message)
+    # Start the search from the root DUT
+    find_paths_recursive(self._dut_id, [self._dut_id])
+    return paths
 
   def _connections_in_path(
-      self, path: Sequence[str]
+      self, path: MutableSequence[str]
   ) -> MutableSequence[pasit_host_pb2.PasitHost.Connection]:
     """Returns the connections in the given path."""
     connections = []
@@ -375,6 +361,46 @@ class PassportHost:
       return True
     except errors.DevicePathNotFoundError:
       return False
+
+  def get_device_count_by_type(
+      self,
+      device_type: pasit_host_pb2.PasitHost.Device.Type,
+  ) -> int:
+    """Returns the number of devices of the given type in the topology."""
+    return len([
+        device for device in self.topology.devices if device.type == device_type
+    ])
+
+  def get_device_ids_by_type(
+      self,
+      device_type: pasit_host_pb2.PasitHost.Device.Type,
+  ) -> list[str]:
+    """Returns the device IDs of the given type in the topology."""
+    return [
+        device.id
+        for device in self.topology.devices
+        if device.type == device_type
+    ]
+
+  def get_paths_by_type(
+      self,
+      device_type: pasit_host_pb2.PasitHost.Device.Type,
+      tag: str | None,
+  ) -> MutableSequence[MutableSequence[str]]:
+    """Returns all paths of devices of the given type in the topology.
+
+    Args:
+      device_type: The device type to check.
+      tag: Optional tag to filter the device path by, will only consider paths
+        where every connection in the path has this tag.
+
+    Returns:
+      A list of paths of devices of the given type in the topology.
+    """
+    return self._paths_to_device(
+        lambda device: device.type == device_type,
+        tag,
+    )
 
   def _set_device_enabled_state_by_id(
       self,
@@ -407,6 +433,16 @@ class PassportHost:
     )
     for connection in connections:
       device_id = connection.parent_id
+      # TODO: b/442614713 - decide if this change should be permanent or if we
+      # may eventually want to support variants with different order of
+      # operations, to catch bugs related to that.
+      if self._ip_power_clients.get(device_id):
+        self._ip_power_clients[device_id].set_ip_power_state(
+            ip_power.PowerState.from_bool(enable)
+        )
+        time.sleep(1)
+    for connection in connections:
+      device_id = connection.parent_id
       port_id = connection.parent_port
       if (
           self._devices[device_id].type
@@ -422,10 +458,6 @@ class PassportHost:
           self._switch_client.enable_switch(device_id, port_id)
         else:
           self._switch_client.disable_switch(device_id, port_id)
-      if self._ip_power_clients.get(device_id):
-        self._ip_power_clients[device_id].set_ip_power_state(
-            ip_power.PowerState.from_bool(enable)
-        )
 
   @property
   def address(self) -> str:
@@ -547,16 +579,20 @@ class PassportHost:
     resp = self._camera_client.get_cameras()
     return [camera.id for camera in resp.cameras]
 
+  def get_device_by_id(self, device_id: str) -> pasit_host_pb2.PasitHost.Device:
+    """Returns the device with the given device ID."""
+    return self._devices[device_id]
+
   def capture_image(
       self,
       camera_id: str,
       log_dir: str,
-      image_name_prefix: str,
+      image_name_suffix: str,
       exposure_time_us: int = 0,
   ) -> None:
     """Captures an image from the specified camera and saves it.
 
-    Image is saved to the logsdirectory with the given prefix and a timestamp.
+    Image is saved to the logsdirectory with the given suffix and a timestamp.
 
     Args:
       camera_id: The unique ID of the camera to capture an image and
@@ -564,31 +600,31 @@ class PassportHost:
         get_cameras.
       log_dir: The directory to save the image to, should be the mobly log
         directory or a subdirectory of it.
-      image_name_prefix: The prefix of the image name to use for the image.
+      image_name_suffix: The suffix of the created image filename.
       exposure_time_us: The exposure time in microseconds to use for the camera.
         If 0, the auto exposure setting will be used.
 
     Returns:
       None
     """
-    # get_average_pixel will save the image if image_name_prefix is specified,
+    # get_average_pixel will save the image if image_name_suffix is specified,
     # so call that but don't use the average pixel result.
     self.get_average_pixel(
-        camera_id, log_dir, image_name_prefix, exposure_time_us
+        camera_id, log_dir, image_name_suffix, exposure_time_us
     )
 
   def capture_images_from_all_cameras(
       self,
       output_path: str,
-      image_prefix: str,
+      image_suffix: str,
       camera_exposure_time_us: int = 0,
   ):
     """Captures an image from each camera connected to the PassportHost.
 
     Args:
       output_path: The directory to save the images to.
-      image_prefix: The prefix for the image file names. The actual image name
-        will be {image_prefix}_camera{camera_id}.
+      image_suffix: The suffix for the image file names. The actual image name
+        will be {timestamp}_{image_suffix}_camera{camera_id}.
       camera_exposure_time_us: The exposure time in microseconds to use for the
         camera. If 0, the auto exposure setting will be used.
     """
@@ -596,7 +632,7 @@ class PassportHost:
       logging.debug(
           'Capturing display image from %s camera %s to directory %s with'
           ' exposure time %d us',
-          image_prefix,
+          image_suffix,
           camera,
           output_path,
           camera_exposure_time_us,
@@ -604,7 +640,7 @@ class PassportHost:
       self.capture_image(
           camera,
           output_path,
-          f'{image_prefix}_camera{camera}',
+          f'{image_suffix}_camera{camera}',
           camera_exposure_time_us,
       )
 
@@ -612,7 +648,7 @@ class PassportHost:
       self,
       camera_id: str,
       log_dir: str = '',
-      image_name_prefix: str = '',
+      image_name_suffix: str = '',
       exposure_time_us: int = 0,
   ) -> image.Color:
     """Gets the average pixel color detected by the specified camera.
@@ -622,10 +658,10 @@ class PassportHost:
         GetAveragePixel.
       log_dir: The directory to save the image to, should be the mobly log
         directory or a subdirectory of it.  Must be specified if
-        image_name_prefix is specified.
-      image_name_prefix: The prefix of the image name to use for the image. if
-        empty no image file will be saved, if specified, the image will be saved
-        to logs directory with the given prefix and a timestamp.
+        image_name_suffix is specified.
+      image_name_suffix: The suffix of the image name to use for the image. If
+        specified, the image will be saved to logs directory with the timestamp
+        followed by the suffix.
       exposure_time_us: The exposure time in microseconds to use for the camera.
         If 0, the auto exposure setting will be used.
 
@@ -634,8 +670,8 @@ class PassportHost:
     """
     self._ensure_passport_connected()
     resp = self._camera_client.get_average_pixel(camera_id, exposure_time_us)
-    if image_name_prefix and log_dir:
-      self._save_image(resp.frame, log_dir, image_name_prefix)
+    if image_name_suffix and log_dir:
+      self._save_image(resp.frame, log_dir, image_name_suffix)
     return image.Color(resp.pixel.r, resp.pixel.g, resp.pixel.b, resp.pixel.a)
 
   def analyze_hsv(
@@ -643,12 +679,12 @@ class PassportHost:
       camera_id: str,
       masks: dict[str, image.HSVMask],
       log_dir: str = '',
-      image_name_prefix: str = '',
+      image_name_suffix: str = '',
       exposure_time_us: int = 0,
   ) -> dict[str, float]:
     """Captures an image from the specified camera and performs HSV analysis.
 
-    Image is saved to the logsdirectory with the given prefix and a timestamp.
+    Image is saved to the logsdirectory with the given suffix and a timestamp.
     HSV analysis is performed on the image and the percentage of pixels that
     fall within the specified HSV value range is returned for each mask.
 
@@ -658,10 +694,10 @@ class PassportHost:
       masks: A dictionary of mask names to HSVMasks to compare against.
       log_dir: The directory to save the image to, should be the mobly log
         directory or a subdirectory of it.  Must be specified if
-        image_name_prefix is specified.
-      image_name_prefix: The prefix of the image name to use for the image. if
-        empty no image file will be saved, if specified, the image will be saved
-        to logs directory with the given prefix and a timestamp.
+        image_name_suffix is specified.
+      image_name_suffix: The suffix of the image name to use for the image. If
+        specified, the image will be saved to logs directory with the timestamp
+        followed by the suffix.
       exposure_time_us: The exposure time in microseconds to use for the camera.
         If 0, the auto exposure setting will be used.
 
@@ -672,12 +708,12 @@ class PassportHost:
     """
     self._ensure_passport_connected()
     resp = self._camera_client.analyze_hsv(camera_id, masks, exposure_time_us)
-    if image_name_prefix and log_dir:
-      self._save_image(resp.frame, log_dir, image_name_prefix)
-    return {key: value for key, value in resp.percentage_matched.items()}
+    if image_name_suffix and log_dir:
+      self._save_image(resp.frame, log_dir, image_name_suffix)
+    return {entry.key: entry.value for entry in resp.percentage_matched}
 
   def _save_image(
-      self, image_bytes: bytes, log_dir: str, image_name_prefix: str
+      self, image_bytes: bytes, log_dir: str, image_name_suffix: str
   ) -> None:
     """Saves the image to the logs directory."""
     if not image_bytes:
@@ -689,7 +725,7 @@ class PassportHost:
     time_str = mobly_logger.get_log_file_timestamp()
     image_path = os.path.join(
         log_dir,
-        f'{image_name_prefix.replace("/", "_")}_{time_str}.jpeg',
+        f'{time_str}_{image_name_suffix.replace("/", "_")}.jpeg',
     )
     with open(image_path, 'wb') as f:
       f.write(image_bytes)

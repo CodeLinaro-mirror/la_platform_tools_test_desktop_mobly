@@ -14,6 +14,7 @@
 
 """Base test for PASIT display tests."""
 
+import enum
 import logging
 
 from lib.pasit import display_helper
@@ -24,6 +25,15 @@ from lib.utils import image
 from lib.utils import retry
 from mobly import asserts
 
+_VERIFY_CAPTURE_COLOR_MAX_TRIES = 3
+_VERIFY_CAPTURE_COLOR_DELAY_SECONDS = 0
+
+
+class DisplayPaths(enum.StrEnum):
+  DOCK = 'DOCK'
+  DOCKLESS = 'DOCKLESS'
+  DAISY_CHAIN = 'DAISY_CHAIN'
+
 
 class DisplayBaseTest(pasit_test.PasitTestClass):
   """Base test for PASIT display tests."""
@@ -32,6 +42,10 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
   painter: display_painter.DisplayPainter
   helper: display_helper.DisplayHelper
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_MONITOR
+
+  def __init__(self, *args, **kwargs):
+    super().__init__(*args, **kwargs)
+    self.display_path_tag = None
 
   def setup_class(self):
     """Handle the setup for the test.
@@ -51,6 +65,60 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         self.painter,
         self.current_test_info.output_path,
     )
+    self.display_path_tag = None
+
+  def _determine_display_path(
+      self, display_path: DisplayPaths
+  ) -> DisplayPaths | None:
+    """Determine the display path to use for the test.
+
+    This will account for both tagged and untagged displays.  It defaults by
+    searching for a display with a tag, and if none are found, it will attempt
+    infer the path type of an untagged display.
+
+    Returns:
+      The display path to use for the test.
+    Raises:
+      ValueError: If the display path cannot be determined.
+    """
+    if not self.passport_host.is_device_type_present(
+        self.DEVICE_TYPE_MONITOR, None
+    ):
+      raise ValueError('No displays found in topology.')
+    if self.passport_host.is_device_type_present(
+        self.DEVICE_TYPE_MONITOR, display_path
+    ):
+      return display_path
+    paths = self.passport_host.get_paths_by_type(self.DEVICE_TYPE_MONITOR, None)
+    # if there are no tagged paths attempt to infer the path type, by checking
+    # whether or not a display is connected via a dock.  We only attempt to
+    # infer if all the display paths are the same (dock or dockless).
+    dock_path_count = 0
+    for path in paths:
+      for node in path:
+        if (
+            self.passport_host.get_device_by_id(node).type
+            == self.DEVICE_TYPE_DOCK
+        ):
+          dock_path_count += 1
+
+    if display_path == DisplayPaths.DOCK and dock_path_count == len(paths):
+      return None
+    if display_path == DisplayPaths.DOCKLESS and dock_path_count == 0:
+      return None
+
+    raise ValueError(f'Display path {display_path} not found in topology.')
+
+  def setup_display_path(self, display_path: DisplayPaths):
+    """Setup the display path for the test.
+
+    This will determine the tag to use when enabling/disabling the display. And
+    will skip the test if the display path cannot be determined.
+    """
+    try:
+      self.display_path_tag = self._determine_display_path(display_path)
+    except ValueError as e:
+      asserts.skip(f'No display path found: {e}')
 
   def teardown_test(self):
     self.painter.clean_color_on_display()
@@ -62,15 +130,30 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
       self.painter.cleanup()
     super().teardown_class()
 
-  def _plug_in_external_display(self):
-    """Emulate external display plug in using passport."""
-    logging.info('Plugging in external display')
-    self.passport_host.activate_device_by_type(self.DEVICE_TYPE_MONITOR)
+  def _get_monitor_device_ids(self) -> list[str]:
+    """Returns the device IDs of the monitors in the topology."""
+    return self.passport_host.get_device_ids_by_type(self.DEVICE_TYPE_MONITOR)
 
-  def _unplug_external_display(self):
+  def _plug_in_external_display(self, device_id: str | None = None):
+    """Emulate external display plug in using passport."""
+    if device_id:
+      logging.info('Plugging in external display %s', device_id)
+      self.passport_host.activate_device_by_id(device_id)
+    else:
+      logging.info('Plugging in external display')
+      self.passport_host.activate_device_by_type(
+          self.DEVICE_TYPE_MONITOR, self.display_path_tag)
+
+  def _unplug_external_display(self, device_id: str | None = None):
     """Emulate external display unplug using passport."""
-    logging.info('Unplugging external display')
-    self.passport_host.deactivate_device_by_type(self.DEVICE_TYPE_MONITOR)
+    if device_id:
+      logging.info('Unplugging external display %s', device_id)
+      self.passport_host.deactivate_device_by_id(device_id)
+    else:
+      logging.info('Unplugging external display')
+      self.passport_host.deactivate_device_by_type(
+          self.DEVICE_TYPE_MONITOR, self.display_path_tag
+    )
 
   def _verify_display_count(self, expected_count: int, event_to_log: str):
     """Verifies that the display count is equal to the expected count."""
@@ -113,12 +196,18 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
       failure_message: The message to use for the assertion if the verification
         fails.
     """
-    asserts.assert_true(
-        self.helper.try_match_color(
+    match_status = retry.retry(
+        lambda: self.helper.try_match_color(
             camera_id,
             expected_color,
             f'{camera_capture_name}_from_camera{camera_id}',
         ),
+        until=lambda status: status,
+        max_tries=_VERIFY_CAPTURE_COLOR_MAX_TRIES,
+        delay_seconds=_VERIFY_CAPTURE_COLOR_DELAY_SECONDS,
+    )
+    asserts.assert_true(
+        match_status,
         failure_message,
     )
     logging.info(
@@ -127,7 +216,9 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         expected_color.name,
     )
 
-  def _map_displays_to_cameras_with_retries(self) -> dict[str, str]:
+  def _map_displays_to_cameras_with_retries(
+      self,
+  ) -> dict[pasit_display.PasitDisplay.DisplayId, str]:
     """Maps the displays to cameras with retry every 10 seconds."""
     # TODO: b/431215234 - Remove the retry once the bug is fixed.
     return retry.retry(
