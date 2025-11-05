@@ -70,3 +70,22 @@ class BasePasitHID(metaclass=abc.ABCMeta):
       ValueError: If the shortcut is not found.
     """
     raise NotImplementedError
+
+  @abc.abstractmethod
+  def start_key_capture(self) -> None:
+    """Start capturing key events from the DUT."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def stop_key_capture(self) -> None:
+    """Stops capturing key events from the DUT."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def get_captured_keys(self) -> List[str]:
+    """Returns the list of captured keys from the DUT."""
+    raise NotImplementedError
+
+  def get_expected_key_events(self, key: str) -> List[str]:
+    """Returns the expected key events for the given key."""
+    raise NotImplementedError
