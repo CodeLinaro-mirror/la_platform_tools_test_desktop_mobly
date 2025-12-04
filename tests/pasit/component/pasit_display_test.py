@@ -20,6 +20,8 @@ from lib.pasit import display_helper
 from lib.pasit import display_painter
 from lib.pasit import pasit_display
 from lib.pasit import pasit_test
+from lib.pasit import test_policy
+from lib.utils import functools
 from lib.utils import retry
 from mobly import asserts
 from mobly import test_runner
@@ -31,10 +33,8 @@ class DisplayIdType(enum.StrEnum):
   EXTERNAL = 'external_display'
 
 
+@functools.generate_tests
 class PasitDisplayTest(pasit_test.PasitTestClass):
-
-  DISPLAY_CONNECT_TRIES = 5
-  DISPLAY_CONNECT_DELAY_SECONDS = 5
 
   display: pasit_display.PasitDisplay
   painter: display_painter.DisplayPainter
@@ -49,30 +49,12 @@ class PasitDisplayTest(pasit_test.PasitTestClass):
   def setup_test(self):
     """Handle the setup for the test."""
     super().setup_test()
-    self.helper = display_helper.DisplayHelper(
-        self.passport_host,
-        self.display,
-        self.painter,
-        self.current_test_info.output_path,
-    )
+    self.helper = display_helper.DisplayHelper(self.display)
 
-  def test_get_display_count(self):
-    asserts.assert_equal(
-        self.display.get_display_count(), 1, 'Display count is not 1.'
-    )
-    self.passport_host.activate_device_by_type(self.DEVICE_TYPE_MONITOR)
-    EXPECTED_DISPLAY_COUNT = 2
-    display_count = retry.retry(
-        self.display.get_display_count,
-        until=lambda display_count: display_count == EXPECTED_DISPLAY_COUNT,
-        max_tries=self.DISPLAY_CONNECT_TRIES,
-        delay_seconds=self.DISPLAY_CONNECT_DELAY_SECONDS,
-    )
-    asserts.assert_equal(
-        display_count,
-        EXPECTED_DISPLAY_COUNT,
-        f'Display count is not {EXPECTED_DISPLAY_COUNT}.',
-    )
+  def teardown_test(self):
+    """Handle the teardown for the test."""
+    self.display.save_debug_info(self.current_test_info.output_path)
+    super().teardown_test()
 
   def test_get_display_ids(self):
     display_ids = self.display.get_display_ids()
@@ -83,8 +65,7 @@ class PasitDisplayTest(pasit_test.PasitTestClass):
     display_ids = retry.retry(
         self.display.get_display_ids,
         until=lambda display_ids: len(display_ids) == EXPECTED_DISPLAY_COUNT,
-        max_tries=self.DISPLAY_CONNECT_TRIES,
-        delay_seconds=self.DISPLAY_CONNECT_DELAY_SECONDS,
+        policy=test_policy.DisplayTestPolicy.EXPECTED_DISPLAY_COUNT_RETRY_POLICY,
     )
     logging.info('Display IDs after external display plug in: %s', display_ids)
     asserts.assert_equal(
@@ -93,19 +74,12 @@ class PasitDisplayTest(pasit_test.PasitTestClass):
         f'Display IDs count is not {EXPECTED_DISPLAY_COUNT}.',
     )
 
-  def pre_run(self):
-    """Generate tests for get_set_supported_display_resolutions."""
-    self.generate_tests(
-        test_logic=self.get_set_supported_display_resolutions,
-        name_func=lambda display_id_type: f'test_get_set_supported_display_resolutions_{display_id_type.value}',
-        arg_sets=(
-            (DisplayIdType.INTERNAL,),
-            (DisplayIdType.EXTERNAL,),
-            (DisplayIdType.NONE,),
-        ),
-    )
-
-  def get_set_supported_display_resolutions(
+  @functools.with_variants(
+      internal=(DisplayIdType.INTERNAL,),
+      external=(DisplayIdType.EXTERNAL,),
+      none=(DisplayIdType.NONE,),
+  )
+  def test_get_set_supported_display_resolutions(
       self, display_id_type: DisplayIdType
   ):
     match display_id_type:
@@ -146,7 +120,7 @@ class PasitDisplayTest(pasit_test.PasitTestClass):
           retry.retry(
               lambda: self.display.get_display_resolution(display_id),
               until=lambda resolution: resolution[0] == display_mode_id,
-              delay_seconds=5,
+              policy=test_policy.DisplayTestPolicy.DISPLAY_RESOLUTION_CHANGED_RETRY_POLICY,
           ),
           (display_mode_id, display_resolution),
           'Display resolution is not set correctly.',
