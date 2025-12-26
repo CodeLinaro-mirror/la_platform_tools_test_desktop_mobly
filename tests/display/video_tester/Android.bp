@@ -17,7 +17,6 @@ package {
     default_team: "trendy_team_desktop_peripherals",
 }
 
-
 python_test_host {
     name: "TestBasicUcd",
     main: "test_basic.py",
@@ -75,6 +74,29 @@ python_test_host {
     ],
     libs: [
         "py-display-utils",
+    ],
+}
+
+python_test_host {
+    name: "TestHotplugsUcd",
+    main: "test_hotplugs.py",
+    srcs: ["test_hotplugs.py"],
+    defaults: ["PASIT-defaults"],
+    test_options: {
+        unit_test: false,
+        runner: "mobly",
+        tags: ["mobly"],
+    },
+    device_common_data: [
+        // test APK module
+        ":mobly-bundled-snippets",
+        ":snippet-uiautomator",
+        ":ColorFillTest",
+    ],
+    libs: [
+        "py-display-utils",
+        "py-pasit-display",
+        "py-display-painter",
     ],
 }
 
@@ -139,6 +161,4 @@ python_test_host {
     libs: [
         "py-display-utils",
     ],
-
-
 }

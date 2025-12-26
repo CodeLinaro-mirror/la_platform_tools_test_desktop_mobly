@@ -15,9 +15,12 @@
 """AndroidDisplayPainter shows colors on Android device displays for testing."""
 
 import datetime
+import logging
 import os
 import sys
 
+from lib.pasit import pasit_display
+from lib.pasit.android import dumpsys_display_parser
 from lib.pasit.base import base_display_painter
 from lib.utils import image
 from lib.utils import retry
@@ -87,7 +90,11 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
           self.controller, self.COLOR_FILL_TEST_APP_PACKAGE_NAME
       )
 
-  def show_color_on_display(self, color: image.Color, display_id: str = ''):
+  def show_color_on_display(
+      self,
+      color: image.Color,
+      display_id: pasit_display.PasitDisplay.DisplayId | None = None,
+  ):
     """Shows the specified color on the Android device display.
 
     This method launches the ColorFillTestApp to display a solid color.
@@ -139,7 +146,10 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
     )
 
   def _try_show_color_on_display(
-      self, color: image.Color, expected_window_count: int, display_id: str
+      self,
+      color: image.Color,
+      expected_window_count: int,
+      display_id: pasit_display.PasitDisplay.DisplayId | None,
   ):
     """Attempts to start the ColorFillTestApp.
 
@@ -182,12 +192,8 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
     # use retry because there may be more than one window
     # return False if the color fill test app is still present
     if not retry.retry(
-        lambda: self.controller.ui(
-            pkg=self.COLOR_FILL_TEST_APP_PACKAGE_NAME
-        ).wait.gone(timeout=datetime.timedelta(seconds=10)),
-        until=lambda _: not self.controller.ui(
-            pkg=self.COLOR_FILL_TEST_APP_PACKAGE_NAME
-        ).exists,
+        self._wait_for_color_fill_test_app_window_gone,
+        until=lambda _: not self._color_fill_test_app_window_exists(),
         # The policy is defined locally because it is implementation specific.
         # Wait to receive `gone` for every window
         # We expect to have no more than 3 windows (with 2 external monitors),
@@ -209,7 +215,9 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
       )
 
   def _start_color_fill_test_app(
-      self, color: image.Color, display_id: str = ''
+      self,
+      color: image.Color,
+      display_id: pasit_display.PasitDisplay.DisplayId | None,
   ):
     """Starts the ColorFillTestApp with the specified color and display.
 
@@ -231,6 +239,19 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
           + (['--display', display_id] if display_id else [])
       )
     except adb.AdbError as e:
+      if 'Permission Denial' in str(e):
+        # frequent failure is due to trying to start the app on a disconnected
+        # or invalid display_id, so handle this error separately and provide
+        # more useful error message.
+        connected_display_ids = dumpsys_display_parser.DumpsysDisplayParser(
+            self.controller
+        ).get_display_ids()
+        logging.debug('Currently connected displays: %s', connected_display_ids)
+        if display_id not in connected_display_ids:
+          raise DisplayPainterError(
+              f'Failed to start color fill test app on display ID {display_id},'
+              ' display is not connected.'
+          ) from e
       raise DisplayPainterError('Failed to start color fill test app') from e
 
   def _force_stop_color_fill_test_app(self):
@@ -248,15 +269,82 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
     )
 
   def _get_color_fill_test_app_window_count(self) -> int:
-    """Returns the number of windows that show custom background color."""
-    return self.controller.ui(
-        desc=(
-            f'{self.COLOR_FILL_TEST_APP_WINDOW_DESCRIPTION} (Desktop windowing)'
-        )
-    ).count
+    """Returns the number of windows that show custom background color.
 
-  def _maximize_color_fill_test_app_window(self):
-    """Maximizes the window that shows custom background color."""
-    self.controller.ui(
-        desc=f'Maximize {self.COLOR_FILL_TEST_APP_WINDOW_DESCRIPTION}'
-    ).click()
+    Returns:
+      The number of windows that show custom background color.
+
+    Raises:
+      DisplayPainterError: If the color fill test app window count cannot be
+      determined.
+    """
+    try:
+      return self.controller.ui(
+          desc=(
+              f'{self.COLOR_FILL_TEST_APP_WINDOW_DESCRIPTION} (Desktop'
+              ' windowing)'
+          )
+      ).count
+    except Exception as e:  # pylint: disable=broad-except
+      raise DisplayPainterError(
+          'Failed to get color fill test app window count'
+      ) from e
+
+  def _maximize_color_fill_test_app_window(self) -> None:
+    """Maximizes the window that shows custom background color.
+
+    Raises:
+      DisplayPainterError: If the color fill test app window cannot be
+      maximized.
+    """
+    try:
+      self.controller.ui(
+          desc=f'Maximize {self.COLOR_FILL_TEST_APP_WINDOW_DESCRIPTION}'
+      ).click()
+    except Exception as e:  # pylint: disable=broad-except
+      raise DisplayPainterError(
+          'Failed to maximize color fill test app window'
+      ) from e
+
+  def _wait_for_color_fill_test_app_window_gone(
+      self, timeout_seconds: int = 10
+  ) -> bool:
+    """Waits for the color fill test app window to disappear.
+
+    Args:
+      timeout_seconds: The timeout in seconds.
+
+    Returns:
+      True if the color fill test app window is gone, False otherwise.
+
+    Raises:
+      DisplayPainterError: If the color fill test app window cannot be
+      determined.
+    """
+    try:
+      return self.controller.ui(
+          pkg=self.COLOR_FILL_TEST_APP_PACKAGE_NAME
+      ).wait.gone(timeout=datetime.timedelta(seconds=timeout_seconds))
+    except Exception as e:  # pylint: disable=broad-except
+      raise DisplayPainterError(
+          'Failed to wait for color fill test app window to disappear'
+      ) from e
+
+  def _color_fill_test_app_window_exists(self) -> bool:
+    """Checks if the color fill test app window exists.
+
+    Returns:
+      True if the color fill test app window exists, False otherwise.
+
+    Raises:
+      DisplayPainterError: If the color fill test app window cannot be
+      determined.
+    """
+    try:
+      return self.controller.ui(
+          pkg=self.COLOR_FILL_TEST_APP_PACKAGE_NAME
+      ).exists
+    except Exception as e:  # pylint: disable=broad-except
+      raise DisplayPainterError(
+          'Failed to check if color fill test app window exists'
+      ) from e
