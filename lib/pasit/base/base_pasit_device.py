@@ -217,6 +217,15 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
+  def unexpected_reboots(self) -> bool:
+    """Checks if the device has rebooted unexpectedly.
+
+    Returns:
+      True if the device has rebooted unexpectedly, False otherwise.
+    """
+    raise NotImplementedError
+
+  @abc.abstractmethod
   def is_powered(self) -> bool:
     """Returns True if the device is receiving power.
 
@@ -224,6 +233,16 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
       True if the device is receiving power from an external power source or
       power adapter.
     """
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def start_screen_recording(self):
+    """Starts screen recording on the device."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def stop_screen_recording(self, output_path: str):
+    """Stops screen recording on the device."""
     raise NotImplementedError
 
   def wait_for_device_online(self):
@@ -361,3 +380,29 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     if not self._servo:
       raise ServoNotConfiguredError('Failed to set lid state to closed.')
     self._servo.set_lid_state(False)
+
+  def reset(self) -> None:
+    """Performs a cold reset, or reboot if servo is not configured.
+
+    Raises:
+      PasitDeviceError: If the device is not online after the maximum number
+      of tries.
+    """
+    if not self._servo:
+      self.reboot()
+      return
+
+    self._servo.cold_reset()
+    self.wait_for_device_online()
+
+  def safe_reset(self) -> None:
+    """Performs a safe reset, or reboot if servo is not configured.
+
+    Raises no exceptions.
+    """
+    try:
+      self.reset()
+    except Exception as e:  # pylint: disable=broad-except
+      logging.error(
+          'Failed to reset device, device may be in a bad state: %s', e
+      )
