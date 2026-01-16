@@ -43,6 +43,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
 
   _UI_APPLICATION_PACKAGE_NAME = {
       UiApplication.SETTINGS: 'com.android.settings',
+      UiApplication.FILES: 'com.google.android.documentsui',
   }
 
   _WAIT_APP_OPEN_TIMEOUT_SECONDS = 10
@@ -87,6 +88,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._snippets = snippet_tools.SnippetTools(self.controller)
     self._user_session = user_session_tools.UserSessionTools(self.controller)
     self._screen_recorder = screen_recorder.ScreenRecorder(self.controller)
+    self._screen_recording_started = False
     self._ui_watcher = ui_watcher.UIWatcher(self.controller)
 
     # must bypass setup wizard before switch to login screen user
@@ -151,12 +153,15 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     # ensure that boot ID is cleared before reboot to avoid false positives
     # if the device fails to boot completely after a reboot.
     self._boot_id = None
+    self._pause_screen_recording()
     self.controller.reboot()
+    self._restart_screen_recording()
     self._update_boot_id()
     self._bypass_login_screen()
 
   def cold_reset(self):
     self._boot_id = None
+    self._pause_screen_recording()
     try:
       self._stop_services()
     except Exception as e:  # pylint: disable=broad-except
@@ -175,6 +180,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
 
   def _power_on_routine(self):
     self._wait_for_boot_completion()
+    self._restart_screen_recording()
     self._update_boot_id()
     # for consistency across all runs, switch to the login screen user first
     # and to make sure that mbs is installed under the login screen user
@@ -187,6 +193,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._bypass_login_screen()
 
   def power_off(self):
+    self._pause_screen_recording()
     self._stop_services()
     self.request_power_off()
     logging.debug('Waiting for device to power off...')
@@ -194,6 +201,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._boot_id = None
 
   def suspend(self):
+    self._pause_screen_recording()
     self._stop_services()
     self._suspend()
 
@@ -221,6 +229,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     )
     if self.unexpected_reboots():
       raise PasitDeviceError('Device rebooted between suspend and wakeup.')
+    self._restart_screen_recording()
     self._start_services()
     # if device was previously suspended ensure that the wakelocks are restored
     self._set_wakup_timeout(0)
@@ -237,6 +246,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
           f'Wakeup timeout {wakeup_timeout_seconds} is less than the minimum'
           f' sleep timer {self.MIN_WAKEUP_TIMEOUT_SECONDS}.'
       )
+    self._pause_screen_recording()
     self._stop_services()
     self._set_wakup_timeout(wakeup_timeout_seconds)
     wakeup_timer = threading.Timer(wakeup_timeout_seconds, lambda: None)
@@ -245,6 +255,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
 
     wakeup_timer.join()
     self._wait_for_boot_completion()
+    self._restart_screen_recording()
     self._start_services()
 
   def is_device_online(self) -> bool:
@@ -284,11 +295,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     return self.TMP_DIR
 
   def wait_app_open(self, app: UiApplication) -> bool:
-    if app not in self._UI_APPLICATION_PACKAGE_NAME:
-      raise ValueError(
-          f'Unsupported UI application: {app}. Supported applications:'
-          f' {self._UI_APPLICATION_PACKAGE_NAME.keys()}'
-      )
+    self._ensure_app_is_supported(app)
     try:
       return self.controller.ui(
           pkg=self._UI_APPLICATION_PACKAGE_NAME[app]
@@ -301,11 +308,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       raise PasitDeviceError(f'Failed to wait for app to open: {app}') from e
 
   def wait_app_close(self, app: UiApplication) -> bool:
-    if app not in self._UI_APPLICATION_PACKAGE_NAME:
-      raise ValueError(
-          f'Unsupported UI application: {app}. Supported applications:'
-          f' {self._UI_APPLICATION_PACKAGE_NAME.keys()}'
-      )
+    self._ensure_app_is_supported(app)
     try:
       return self.controller.ui(
           pkg=self._UI_APPLICATION_PACKAGE_NAME[app]
@@ -340,15 +343,77 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
           self._boot_id,
           current_boot_id,
       )
-      self._boot_id = current_boot_id
       return True
     return False
 
+  def recover_unexpected_reboot(self):
+    if not self.unexpected_reboots():
+      return
+    try:
+      # pause before stop seems to work through the unexpected reboot, while
+      # _stop_services() alone does not.
+      self.controller.services.pause_all()
+      self._stop_services()
+      self._snippets.reinstall_uiautomator()
+      self._power_on_routine()
+    except Exception as e:  # pylint: disable=broad-except
+      raise PasitDeviceError('Failed to recover from unexpected reboot.') from e
+    # check uiautomator after recovery to ensure that mobly services/snippets
+    # are running properly, better to raise an error before the next test
+    # starts rather than have the next test fail.
+    try:
+      retry.retry(
+          lambda: self.controller.ui.package_name,
+          policy=retry.RetryPolicy(max_tries=3, delay_seconds=1),
+          exceptions=(Exception,),
+      )
+    except Exception as e:  # pylint: disable=broad-except
+      raise PasitDeviceError(
+          'Failed to recover from unexpected reboot, uiautomator is not'
+          ' available.'
+      ) from e
+
   def start_screen_recording(self):
     self._screen_recorder.start()
+    self._screen_recording_started = True
 
   def stop_screen_recording(self, output_path: str):
     self._screen_recorder.stop(output_path)
+    self._screen_recording_started = False
+
+  def _pause_screen_recording(self):
+    if self._screen_recording_started:
+      self._screen_recorder.stop()
+
+  def _restart_screen_recording(self):
+    if self._screen_recording_started:
+      self._screen_recorder.start()
+
+  def launch_app(self, app: UiApplication):
+    self._ensure_app_is_supported(app)
+    self.controller.adb.shell([
+        'monkey',
+        '-p',
+        self._UI_APPLICATION_PACKAGE_NAME[app],
+        '-c',
+        'android.intent.category.LAUNCHER',
+        '1',
+    ])
+
+  def stop_app(self, app: UiApplication):
+    self._ensure_app_is_supported(app)
+    self.controller.adb.shell([
+        'am',
+        'force-stop',
+        self._UI_APPLICATION_PACKAGE_NAME[app],
+    ])
+
+  def _ensure_app_is_supported(self, app: UiApplication) -> None:
+    if app not in self._UI_APPLICATION_PACKAGE_NAME:
+      raise ValueError(
+          f'Unsupported UI application: {app}. Supported applications:'
+          f' {self._UI_APPLICATION_PACKAGE_NAME.keys()}'
+      )
 
   def _wait_for_boot_completion(self):
     try:
