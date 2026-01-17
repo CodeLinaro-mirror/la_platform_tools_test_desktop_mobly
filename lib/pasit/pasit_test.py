@@ -22,6 +22,7 @@ from typing import Any
 from chromiumos.test.lab.api import pasit_host_pb2
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_device
+from lib.pasit import pasit_test_config
 from lib.pasit.passport import passport_host as passport_host_module
 from mobly import asserts
 from mobly import base_test
@@ -50,11 +51,21 @@ class PasitTestClass(base_test.BaseTestClass):
 
   dut: pasit_device.PasitDevice
   requires_device_type: pasit_host_pb2.PasitHost.Device.Type = None
-  disable_screen_recording: bool = False
-  bugreport: str
   failure_pause_seconds: int
-  failure_drop_to_interpreter: bool
   passport_host: passport_host_module.PassportHost
+  reboot_policy: pasit_test_config.RebootPolicy = (
+      pasit_test_config.RebootPolicy.NONE
+  )
+  bugreport_policy: pasit_test_config.BugReportPolicy = (
+      pasit_test_config.BugReportPolicy.ON_FAIL
+  )
+  failure_policy: pasit_test_config.FailurePolicy = (
+      pasit_test_config.FailurePolicy.CONTINUE
+  )
+  screen_recording_policy: pasit_test_config.ScreenRecordingPolicy = (
+      pasit_test_config.ScreenRecordingPolicy.ENABLED
+  )
+  _test_failed: bool = False
 
   def setup_class(self):
     """Setup steps before any test is executed."""
@@ -69,13 +80,11 @@ class PasitTestClass(base_test.BaseTestClass):
         f'{get_device_type_name(self.requires_device_type)}'
         ' not found in topology.',
     )
-    self.bugreport = self.user_params.get('bugreport', 'on_fail')
+    self._setup_bugreport_policy()
     self.failure_pause_seconds = int(
         self.user_params.get('on_fail_pause_seconds', '0')
     )
-    self.failure_drop_to_interpreter = bool(
-        self.user_params.get('on_fail_drop_to_interpreter', False)
-    )
+    self._setup_failure_policy()
     self._apply_retry_and_repeat_to_all_tests()
 
     self.dut = pasit_device.create(self)
@@ -83,18 +92,123 @@ class PasitTestClass(base_test.BaseTestClass):
 
     self.passport_host.save_topology_diagram(self.log_path)
 
+  def _setup_bugreport_policy(self):
+    """Sets up the bugreport policy based on user parameters."""
+    if 'bugreport' in self.user_params:
+      try:
+        self.bugreport_policy = pasit_test_config.BugReportPolicy(
+            self.user_params['bugreport']
+        )
+      except ValueError as e:
+        raise signals.TestError(
+            'Invalid bugreport policy in user_params: '
+            f'{self.user_params["bugreport"]}'
+        ) from e
+
+  def _setup_failure_policy(self):
+    """Sets up the failure policy based on user parameters and class attributes."""
+    if 'on_fail_drop_to_interpreter' in self.user_params:
+      try:
+        fail_drop_to_interpreter = bool(
+            self.user_params['on_fail_drop_to_interpreter']
+        )
+        if fail_drop_to_interpreter:
+          self.failure_policy = (
+              pasit_test_config.FailurePolicy.DROP_TO_INTERPRETER
+          )
+      except ValueError as e:
+        raise signals.TestError(
+            'Invalid failure policy in user_params: '
+            f'{self.user_params["on_fail_drop_to_interpreter"]}'
+        ) from e
+
   def setup_test(self):
     """Setup steps before each test is executed."""
     super().setup_test()
-    if not self.disable_screen_recording:
+    if self.screen_recording_policy.should_record():
       self.dut.start_screen_recording()
 
   def teardown_test(self):
     """Teardown steps after each test is executed."""
-    # 1) stop the screen recording before cold reset in power_on_if_offline()
+    # 1) Reset the passport host after each test to ensure that the passport
+    #    fixtures are disabled.
+    self._reset_passport_host()
+    # 2) stop the screen recording before cold reset in power_on_if_offline()
     self._stop_screen_recording()
+    # 3) power on the DUT if it is offline after the test
+    if self._handle_dut_offline_after_test():
+      # dut offline and so abort the rest of the tests
+      asserts.abort_class('DUT is offline after test and recovery failed.')
+    unexpected_reboot_detected = self._handle_unexpected_reboot()
 
-    # 2) power on the DUT if it is offline after the test
+    # 4) if the DUT is online, copy the screen recording files to the test
+    #    output path.
+    self._stop_screen_recording(self.current_test_info.output_path)
+
+    # 5) handle the reboot policy
+    self._handle_reboot_policy()
+    # 6) if an unexpected reboot was detected, fail the test after the reboot
+    #    policy is handled.
+    if unexpected_reboot_detected:
+      # don't fail until after the reboot policy is handled
+      asserts.fail('DUT unexpectedly rebooted during test.')
+    super().teardown_test()
+
+  def _reset_passport_host(self):
+    """Resets the passport host."""
+    try:
+      # ensure that the passport switches are disabled after the test
+      self.passport_host.reset()
+    except Exception as e:  # pylint: disable=broad-except
+      logging.warning('Failed to reset passport host: %s', e)
+      asserts.abort_class(
+          'Failed to reset passport host, testbed may be in an unexpected'
+          ' state.'
+      )
+
+  def _handle_unexpected_reboot(self) -> bool:
+    """Checks if the DUT unexpectedly rebooted during the test.
+
+    If a reboot is detected, an attempt will be made to recover the DUT. If
+    recovery fails, then the test and any remaining tests in the class will be
+    aborted.
+
+    Returns:
+      True if an unexpected reboot was detected, False otherwise.
+    Raises:
+      signals.TestAbortClass: If an unexpected reboot was detected and recovery
+      failed.
+    """
+    unexpected_reboot_detected = False
+    try:
+      unexpected_reboot_detected = self.dut.unexpected_reboots()
+    except pasit_device.PasitDeviceError as e:
+      logging.warning('Failed to check for unexpected reboot: %s', e)
+      asserts.abort_class(
+          'Failed to check for unexpected reboot, DUT may be in an unexpected'
+          ' state.'
+      )
+    if unexpected_reboot_detected:
+      try:
+        self.dut.recover_unexpected_reboot()
+      except pasit_device.PasitDeviceError as e:
+        # fail and don't run any other tests if recovery failed
+        asserts.abort_class(f'Failed to recover from unexpected reboot: {e}')
+    return unexpected_reboot_detected
+
+  def _handle_dut_offline_after_test(self) -> bool:
+    """Handles the DUT being offline after the test.
+
+    If the DUT is offline after the test, an attempt will be made to recover the
+    DUT. If recovery fails, then the test and any remaining tests in the class
+    will be aborted.
+
+    Returns:
+      True if the DUT was offline after the test, False otherwise.
+    Raises:
+      signals.TestAbortClass: If the DUT is offline after the test and recovery
+      failed.
+    """
     dut_offline_after_test = False
     try:
       dut_offline_after_test = self.dut.power_on_if_offline()
@@ -103,25 +217,7 @@ class PasitTestClass(base_test.BaseTestClass):
       asserts.abort_class(
           'The DUT is unexpectedly offline and recovery failed.'
       )
-
-    # 3) if the DUT is online, copy the screen recording files to the test
-    #    output path.
-    self._stop_screen_recording(self.current_test_info.output_path)
-
-    # 4) fail the test if the DUT is offline or unexpectedly rebooted.
-    if dut_offline_after_test:
-      asserts.fail('DUT is offline after test.')
-    elif self.dut.unexpected_reboots():
-      try:
-        self.dut.recover_unexpected_reboot()
-      except pasit_device.PasitDeviceError as e:
-        # fail and don't run any other tests if recovery failed
-        asserts.abort_class(f'Failed to recover from unexpected reboot: {e}')
-      asserts.fail('DUT unexpectedly rebooted during test.')
-
-    # ensure that the passport switches are disabled after the test
-    self.passport_host.reset()
-    super().teardown_test()
+    return dut_offline_after_test
 
   def teardown_class(self):
     """Teardown steps after all tests are executed."""
@@ -133,7 +229,7 @@ class PasitTestClass(base_test.BaseTestClass):
 
   def _stop_screen_recording(self, output_path: str | None = None) -> None:
     """Stops the screen recording and copies the files to the output path."""
-    if not self.disable_screen_recording:
+    if self.screen_recording_policy.should_record():
       self.dut.stop_screen_recording(output_path)
 
   def create(self, module: types.ModuleType) -> Any:
@@ -184,10 +280,7 @@ class PasitTestClass(base_test.BaseTestClass):
 
   def _capture_bugreport(self, test_failed: bool) -> None:
     """Captures a bug report if configured to."""
-    collect_bugreport = self.bugreport == 'all' or (
-        self.bugreport == 'on_fail' and test_failed
-    )
-    if not collect_bugreport:
+    if not self.bugreport_policy.should_collect_bugreport(test_failed):
       return
     logging.info('Collecting bug report for test.')
     if self.dut.is_device_offline():
@@ -204,7 +297,7 @@ class PasitTestClass(base_test.BaseTestClass):
 
   def _debug_on_test_failure(self, e: Exception) -> None:
     """Pauses the test for debugging on test failure."""
-    if self.failure_drop_to_interpreter:
+    if self.failure_policy.should_drop_to_interpreter():
       # must be assigned to a local variable to be accessible from the debugger
       test_instance = self
       logging.error('Dropping to interpreter due to test failure: %s.', e)
@@ -317,9 +410,7 @@ class PasitTestClass(base_test.BaseTestClass):
       except (signals.TestPass, signals.TestAbortSignal, signals.TestSkip):
         raise
       except Exception as e:
-        # stop the screen recording before capturing the bugreport because
-        # bugreport may take a DUT offline
-        self._stop_screen_recording()
+        self._test_failed = True
         self._capture_bugreport(True)
         self._try_capture_screenshots()
         self._try_capture_images_from_all_cameras()
@@ -328,3 +419,19 @@ class PasitTestClass(base_test.BaseTestClass):
         raise e
 
     return super().exec_one_test(test_name, wrapped_test_method, record)
+
+  def _handle_reboot_policy(self):
+    """Reboots the DUT if the reboot policy is set to do so."""
+    reboot = False
+    if self.reboot_policy == pasit_test_config.RebootPolicy.ON_TEARDOWN_TEST:
+      logging.info('Rebooting DUT at the end of the test.')
+      reboot = True
+    elif (
+        self.reboot_policy == pasit_test_config.RebootPolicy.ON_FAIL
+        and self._test_failed
+    ):
+      logging.warning('Rebooting DUT due to test failure.')
+      reboot = True
+    if reboot:
+      if not self.dut.safe_reset():
+        asserts.abort_class('Failed to reset DUT at the end of the test.')
