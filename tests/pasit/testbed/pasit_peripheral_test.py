@@ -35,6 +35,7 @@ from lib.pasit import pasit_hid
 from lib.pasit import pasit_network
 from lib.pasit import pasit_storage
 from lib.pasit import pasit_test
+from lib.pasit import pasit_test_config
 from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
 from lib.pasit.passport import utils
@@ -47,7 +48,12 @@ from mobly import test_runner
 class PasitPeripheralTest(pasit_test.PasitTestClass):
 
   display: pasit_display.PasitDisplay
-  disable_screen_recording = True
+  # this test is use for frequently checking the testbed health so we don't
+  # want to incur the time cost of collecting bugreports on failures.
+  bugreport_policy: pasit_test_config.BugReportPolicy = (
+      pasit_test_config.BugReportPolicy.NONE
+  )
+  screen_recording_policy = pasit_test_config.ScreenRecordingPolicy.DISABLED
 
   def teardown_test(self):
     """Handle the teardown for the test."""
@@ -134,12 +140,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
       # 1 internal + 2 external for daisy chain there is no way to connect just
       # 1 external display in daisy chain mode.
       expected_display_count = 3
-    display_count = retry.retry(
-        lambda: len(self.helper.get_stable_display_ids()),
-        until=lambda ids_count: ids_count == expected_display_count,
-        policy=test_policy.DisplayTestPolicy.EXPECTED_DISPLAY_COUNT_RETRY_POLICY,
-        exceptions=(display_helper.DisplayIDsNotStableError,),
-    )
+    display_count = self.helper.get_display_count(expected_display_count)
     self.capture_screenshots(f'after_display_activation_{device_id}')
     asserts.assert_equal(
         display_count,
@@ -161,22 +162,33 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
 
     logging.info('Testing HID device: %s', device_id)
     self.passport_host.activate_device_by_id(device_id)
-    passport_hid_devices = hid_client.get_hid_devices()
+    passport_hid_devices = retry.retry(
+        hid_client.get_hid_devices,
+        until=lambda emulator: emulator,
+        policy=test_policy.HIDTestPolicy.DETECT_HID_EMULATOR_RETRY_POLICY,
+    )
     logging.info('Passport HID devices: %s', passport_hid_devices)
     asserts.assert_true(
         passport_hid_devices,
         'Expected passport to have an HID device after activation.',
     )
-    updated_hid_devices = hid.get_hid_devices()
+    updated_hid_devices = retry.retry(
+        hid.get_hid_devices,
+        until=lambda hid_devices: len(hid_devices)
+        == len(default_hid)
+        + test_policy.HIDTestPolicy.NUM_HID_DEVICES_EXPECTED,
+        policy=test_policy.HIDTestPolicy.DETECT_EXTERNAL_HID_DEVICES_RETRY_POLICY,
+    )
     new_hid_devices = [
         dev for dev in updated_hid_devices if dev not in default_hid
     ]
     logging.info('New DUT HID devices: %s', new_hid_devices)
     asserts.assert_equal(
         len(new_hid_devices),
-        3,
-        'Expected DUT to have 3 new HID devices after activation of HID'
-        ' emulator.',
+        test_policy.HIDTestPolicy.NUM_HID_DEVICES_EXPECTED,
+        'Expected DUT to have'
+        f' {test_policy.HIDTestPolicy.NUM_HID_DEVICES_EXPECTED} new HID devices'
+        ' after activation of HID emulator.',
     )
 
   def _network_test_logic(self, device_id: str):
@@ -223,7 +235,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
         iface_name,
     )
     has_internet = retry.retry(
-        lambda: self. network.is_network_connected_to_internet(iface_name),
+        lambda: self.network.is_network_connected_to_internet(iface_name),
         until=lambda result: result,
         policy=test_policy.NetworkTestPolicy.DETECT_NETWORK_INTERNET_CONNECTED_RETRY_POLICY,
     )
