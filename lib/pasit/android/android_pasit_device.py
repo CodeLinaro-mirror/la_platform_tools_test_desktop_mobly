@@ -16,6 +16,7 @@
 
 from collections.abc import Iterable
 import datetime
+import functools
 import logging
 import threading
 import time
@@ -77,6 +78,12 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       servo: servo_client.ServoBase,
   ):
     super().__init__(controller, servo)
+    self._override_boot_completion_timeout()
+
+    # Override the screenshot timeout from Mobly default values to prevent
+    # screenshot failures due to timeout, when screen recording is enabled.
+    android_device.TAKE_SCREENSHOT_TIMEOUT_SECOND = 20
+
     self._snippets = snippet_tools.SnippetTools(self.controller)
     self._user_session = user_session_tools.UserSessionTools(self.controller)
     self._screen_recorder = screen_recorder.ScreenRecorder(self.controller)
@@ -98,6 +105,29 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._bypass_login_screen()
     self._boot_id = None
     self._update_boot_id()
+
+  def _override_boot_completion_timeout(self):
+    """Overrides the boot completion timeout to reduce test time.
+
+    Override the boot completion timeout to reduce test time when DUT has
+    boot issues. The default from Mobly of 15 minutes is too long for this use
+    case.
+    """
+    # overriding this value only affects function calls that use the default
+    # value, which is why we patch wait_for_boot_completion below as well.
+    android_device.DEFAULT_TIMEOUT_BOOT_COMPLETION_SECOND = (
+        self._BOOT_COMPLETION_TIMEOUT_SECONDS
+    )
+    # MonkeyPatch AndroidDevice.wait_for_boot_completion to override the
+    # timeout in calls to it that use the default value.
+    original_wait_for_boot_completion = self.controller.wait_for_boot_completion
+
+    @functools.wraps(original_wait_for_boot_completion)
+    def _patched_wait_for_boot_completion(*args, **kwargs):
+      kwargs.setdefault('timeout', self._BOOT_COMPLETION_TIMEOUT_SECONDS)
+      return original_wait_for_boot_completion(*args, **kwargs)
+
+    self.controller.wait_for_boot_completion = _patched_wait_for_boot_completion
 
   def cleanup(self):
     self._ui_watcher.remove_all()
@@ -125,10 +155,25 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._update_boot_id()
     self._bypass_login_screen()
 
+  def cold_reset(self):
+    self._boot_id = None
+    try:
+      self._stop_services()
+    except Exception as e:  # pylint: disable=broad-except
+      logging.warning('Failed to stop services during cold reset: %s', e)
+    self._servo.cold_reset()
+    self.wait_for_device_online()
+    self._power_on_routine()
+
   def power_on(self):
     self.request_power_on()
     # TODO: b/414995167 - better way to reduce falkiness
     time.sleep(2)
+    self._power_on_routine()
+    # if device was previously suspended ensure that the wakelocks are restored
+    self._set_wakup_timeout(0)
+
+  def _power_on_routine(self):
     self._wait_for_boot_completion()
     self._update_boot_id()
     # for consistency across all runs, switch to the login screen user first
@@ -140,8 +185,6 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self.controller.root_adb()
     self._start_services()
     self._bypass_login_screen()
-    # if device was previously suspended ensure that the wakelocks are restored
-    self._set_wakup_timeout(0)
 
   def power_off(self):
     self._stop_services()
