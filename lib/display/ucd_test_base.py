@@ -18,12 +18,14 @@ import logging
 import os
 import time
 
+from chromiumos.test.lab.api.passport import video_tester_service_pb2
+from display.utils import interface_types
 from display.utils import modetest_helper
 from display.utils import ucd_manager
 from lib.pasit import display_helper
 from lib.pasit import pasit_display
 from lib.pasit import pasit_test
-from lib.pasit.base import base_pasit_device
+from lib.pasit import pasit_test_config
 from lib.utils import image
 from lib.utils import retry
 from mobly import asserts
@@ -48,8 +50,9 @@ class UcdTestBase(pasit_test.PasitTestClass):
   max_tested_displays: int
   display: pasit_display.PasitDisplay
   helper: display_helper.DisplayHelper
+  reboot_policy = pasit_test_config.RebootPolicy.ON_TEARDOWN_TEST
 
-  disable_screen_recording = True
+  screen_recording_policy = pasit_test_config.ScreenRecordingPolicy.DISABLED
 
   _UCD_ABSOLUTE_MAX_CONNECTED_DISPLAYS = 4  # UCD-500 Ultimate max displays.
   _CROP_RATIO_FOR_COLOR_CHECK = 0.5
@@ -87,20 +90,106 @@ class UcdTestBase(pasit_test.PasitTestClass):
     self.internal_display_id = self.helper.get_internal_display_id()
 
   def teardown_test(self):
-    # Clear UCD and DUT state after each test.
-    # This is to make sure that the displays are in a consistent state.
-    self._ucd_manager.unplug_all_displays(wait_for_active=False)
     try:
-      self.super_reboot()
+      self._ucd_manager.unplug_all_displays(wait_for_active=False)
     except Exception:  # pylint: disable=broad-except
-      # I don't want to fail the test if the reboot fails.
       pass
+
     super().teardown_test()
 
   def teardown_class(self):
     self._ucd_manager.reset_ucd_displays_state_to_default()
     self._ucd_manager.disconnect_ucd()
     super().teardown_class()
+
+  def setup_test(self):
+    super().setup_test()
+
+    # Only DP event capture is supported for now.
+    if self._ucd_manager.interface_type == interface_types.InterfaceType.DP:
+      dprx_config, dptx_config = self.get_dp_event_capture_configs()
+      if dprx_config or dptx_config:
+        self._ucd_manager.start_dp_event_capture(
+            dprx_config=dprx_config, dptx_config=dptx_config
+        )
+
+  def get_dp_event_capture_configs(
+      self,
+  ) -> tuple[
+      video_tester_service_pb2.DpRxEventCaptureConfig | None,
+      video_tester_service_pb2.DpTxEventCaptureConfig | None,
+  ]:
+    """Returns the DP event capture configurations for RX and TX.
+
+    Can be overridden by subclasses.
+    By default, both HPD and AUX events are captured for both RX and TX.
+    """
+    return (
+        video_tester_service_pb2.DpRxEventCaptureConfig(
+            hpd_events=True, aux_events=True
+        ),
+        video_tester_service_pb2.DpTxEventCaptureConfig(
+            hpd_events=True, aux_events=True
+        ),
+    )
+
+  def on_fail(self, record):
+    self._handle_event_capture_end(record, failed=True)
+    super().on_fail(record)
+
+  def on_pass(self, record):
+    self._handle_event_capture_end(record, failed=False)
+    super().on_pass(record)
+
+  def on_skip(self, record):
+    self._handle_event_capture_end(record, failed=False)
+    super().on_skip(record)
+
+  def rotate_event_capture(self):
+    """Rotates the event capture to avoid accumulating too many events.
+
+    This method stops the current event capture (discarding any collected
+    events) and starts a new one. This is useful for stress tests where
+    capturing events for the entire duration of the test would result in too
+    much data.
+    """
+    if (
+        not self._ucd_manager
+        or self._ucd_manager.interface_type != interface_types.InterfaceType.DP
+    ):
+      return
+
+    self._ucd_manager.stop_dp_event_capture(generate_reports=False)
+
+    dprx_config, dptx_config = self.get_dp_event_capture_configs()
+    if dprx_config or dptx_config:
+      self._ucd_manager.start_dp_event_capture(
+          dprx_config=dprx_config, dptx_config=dptx_config
+      )
+
+  def _handle_event_capture_end(self, record, failed: bool):
+    """Stops event capture and saves report if failed."""
+    if (
+        self._ucd_manager
+        and self._ucd_manager.interface_type == interface_types.InterfaceType.DP
+    ):
+      dptx_report, dprx_report = self._ucd_manager.stop_dp_event_capture(
+          generate_reports=failed
+      )
+
+      if failed:
+        if dprx_report:
+          filename = f"{record.test_name}_dprx_event_capture.html"
+          filepath = os.path.join(self.log_path, filename)
+          with open(filepath, "wb") as f:
+            f.write(dprx_report)
+          logging.info("Saved DP RX event capture report to %s", filepath)
+        if dptx_report:
+          filename = f"{record.test_name}_dptx_event_capture.html"
+          filepath = os.path.join(self.log_path, filename)
+          with open(filepath, "wb") as f:
+            f.write(dptx_report)
+          logging.info("Saved DP TX event capture report to %s", filepath)
 
   def skip_if_display_count_not_supported(self, display_count: int):
     """Skips the test if the display count to test is greater than the maximum supported displays."""
@@ -140,24 +229,6 @@ class UcdTestBase(pasit_test.PasitTestClass):
           lambda i=i: self._check_single_display_screenshot(i, color),
           policy=retry.RetryPolicy(max_tries=3, delay_seconds=3),
           exceptions=(self.ColorMatchingError,),
-      )
-
-  def super_reboot(self):
-    """Reboots the device, with retries and cold resets if needed."""
-    try:
-      # reboot will perform a soft reboot, and will wait for the device to be
-      # online. If the device is not online after the reboot, it will raise an
-      # exception.
-      self.dut.reboot()
-    except Exception as e:  # pylint: disable=broad-except
-      logging.info("Reboot command failed. Will attempt cold reset: %s", e)
-      retry.retry(
-          # reset() will perform a cold reset, and will wait for the device to
-          # be online. If the device is not online after the reset, it will
-          # raise a PasitDeviceError.
-          self.dut.reset,
-          policy=retry.RetryPolicy(max_tries=3, delay_seconds=0),
-          exceptions=(base_pasit_device.PasitDeviceError,),
       )
 
   def _check_single_display_screenshot(

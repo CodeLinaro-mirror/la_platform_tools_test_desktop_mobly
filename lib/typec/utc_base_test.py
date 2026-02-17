@@ -17,7 +17,11 @@
 import functools
 import logging
 
+from chromiumos.test.lab.api import pasit_host_pb2
+from google.protobuf import json_format
 from lib.mobly.typec import typec_android_device
+from lib.mobly.typec import utc_params
+from lib.pasit import pasit_device
 from lib.pasit.passport import passport_host
 from lib.pasit.passport import passport_usb_service_client as usb
 from mobly import base_test
@@ -37,6 +41,7 @@ def test_entry(func):
     - print iterations count
     - apply UTC params to the tester
   """
+
   @functools.wraps(func)
   def wrapper(*args, **_):
     instance = args[0]
@@ -59,6 +64,7 @@ class UtcBaseTest(base_test.BaseTestClass):
   utc: usb.PassportUsbServiceClient
   ads: list[android_device.AndroidDevice]
   dut: android_device.AndroidDevice
+  enabled_ports: list[int]
 
   def setup_class(self):
     super().setup_class()
@@ -72,6 +78,12 @@ class UtcBaseTest(base_test.BaseTestClass):
     # Register android device.
     self.ads = self.register_controller(android_device)
     self.dut = typec_android_device.TypecAndroidDevice(self.ads[0])
+
+    # Setup servo if connected.
+    hostname = self.ads[0].serial.split(':')[0]
+    self.servo = pasit_device.create_servo(self, hostname)
+    if self.servo:
+      self.servo.disable_servo_power()
 
     # Make ADB run as root from the start. Some dts/libtypec actions require
     # this.
@@ -87,7 +99,40 @@ class UtcBaseTest(base_test.BaseTestClass):
   def teardown_class(self):
     # Teardown the passport host and UTC-274.
     self.passport.teardown()
+    if self.servo:
+      self.servo.enable_servo_power()
     super().teardown_class()
+
+  def pre_run(self):
+    """Extracts the enabled ports from the tester."""
+
+    # If the PassportHost is not in the contoller configs,
+    # then we are just listing the tests.
+    if 'PassportHost' not in self.controller_configs:
+      logging.warning(
+          'PassportHost is not in the controller configs, skipping port'
+          ' extraction.'
+      )
+      self.enabled_ports = [0, 1]
+      return
+
+    self.enabled_ports = []
+    passport_config = self.controller_configs['PassportHost']
+    topology_config = passport_config[0].get('host_topology')
+    topology = json_format.ParseDict(
+        topology_config, pasit_host_pb2.PasitHost()
+    )
+    devices = {
+        device.id: device
+        for device in topology.devices
+        if device.type == pasit_host_pb2.PasitHost.Device.Type.USB_TESTER
+    }
+
+    for conn in topology.connections:
+      if conn.parent_id in devices and conn.parent_port:
+        self.enabled_ports.append(int(conn.parent_port))
+
+    logging.info('Enabled ports: %s', self.enabled_ports)
 
   def _set_usb_tester_default_state(self):
     """Sets the USB tester state."""
@@ -96,3 +141,8 @@ class UtcBaseTest(base_test.BaseTestClass):
     self.utc.usb_channel = usb.UsbChannel.USB_3
     self.utc.usb_path = usb.UsbPath.USB_PATH_INTERNAL
     self.utc.source_pdo_count = usb.DEFAULT_SRC_PDO_COUNT
+
+  def generate_test_name(self, params: utc_params.UTCParams) -> str:
+    """Generates the test name for the test."""
+    flipped = 'flipped' if params.flip else 'normal'
+    return f'test_{params.name}_port{params.port}_{flipped}'

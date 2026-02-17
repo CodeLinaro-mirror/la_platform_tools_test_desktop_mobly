@@ -21,6 +21,7 @@ import logging
 from typing import Any, Callable
 
 from lib.pasit import test_policy
+from lib.pasit.base import base_user_tools
 from lib.utils import retry
 from lib.utils import servo_client
 
@@ -70,6 +71,8 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     """Represents a UI application on the device."""
 
     SETTINGS = 'Settings'
+    FILES = 'Files'
+    CAMERA = 'Camera'
 
   def __init__(
       self, controller: Any, servo: servo_client.ServoBase | None = None
@@ -231,6 +234,19 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
+  def recover_unexpected_reboot(self):
+    """Attempts to recover from an unexpected reboot.
+
+    Recovery should include getting the device back to the same state as it is
+    in at the start of the test, including logging in, enabling services, etc.
+
+    Raises:
+      PasitDeviceError: If the device fails to recover from an unexpected reboot
+      or if the device is not online after the recovery attempts.
+    """
+    raise NotImplementedError
+
+  @abc.abstractmethod
   def is_powered(self) -> bool:
     """Returns True if the device is receiving power.
 
@@ -248,6 +264,22 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
   @abc.abstractmethod
   def stop_screen_recording(self, output_path: str):
     """Stops screen recording on the device."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def launch_app(self, app: UiApplication):
+    """Launches the UI application on the device."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def stop_app(self, app: UiApplication):
+    """Stops the UI application on the device."""
+    raise NotImplementedError
+
+  @property
+  @abc.abstractmethod
+  def user_tools(self) -> base_user_tools.BaseUserTools:
+    """Returns the user tools instance for the device."""
     raise NotImplementedError
 
   def wait_for_device_online(self):

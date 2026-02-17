@@ -19,15 +19,19 @@ from mobly import config_parser
 from mobly import suite_runner
 from pasit.camera import capture_from_external_camera
 from pasit.camera import launch_with_external_camera
+from pasit.camera import plug_in_external_camera
 from pasit.camera import unplug_external_camera
 
 
 class PasitCameraSuite(base_suite.BaseSuite):
   """PASIT Camera Suite."""
 
-  def setup_suite(self, config: config_parser.TestRunConfig):
+  def setup_suite(self, _: config_parser.TestRunConfig):
     self.add_test_class(
         unplug_external_camera.UnplugExternalCameraTest,
+    )
+    self.add_test_class(
+        plug_in_external_camera.PlugInExternalCameraTest,
     )
     self.add_test_class(
         launch_with_external_camera.LaunchWithExternalCameraTest,

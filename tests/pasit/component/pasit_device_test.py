@@ -17,11 +17,14 @@
 import logging
 
 from lib.pasit import pasit_device
+from lib.pasit.base import base_user_tools
+from lib.utils import functools
 from mobly import asserts
 from mobly import base_test
 from mobly import test_runner
 
 
+@functools.generate_tests
 class PasitDeviceTest(base_test.BaseTestClass):
 
   dut: pasit_device.PasitDevice
@@ -35,6 +38,7 @@ class PasitDeviceTest(base_test.BaseTestClass):
     if not self.dut.is_powered():
       logging.error('DUT is not powered after test, powering via servo.')
       self.dut.enable_servo_power()
+    self.dut.user_tools.login()
 
   def test_shell(self):
     self.dut.shell(['echo', 'Hello', 'World!'])
@@ -111,6 +115,54 @@ class PasitDeviceTest(base_test.BaseTestClass):
     self.dut.set_lid_open()
     # make sure device is online after setting lid open
     self.dut.wait_for_device_online()
+
+  def test_lock_unlock(self):
+    asserts.assert_equal(
+        self.dut.user_tools.session_status(),
+        base_user_tools.SessionStatus.LOGGED_IN,
+    )
+    self.dut.user_tools.lock()
+    asserts.assert_equal(
+        self.dut.user_tools.session_status(),
+        base_user_tools.SessionStatus.LOCKED,
+    )
+    self.dut.user_tools.unlock()
+    asserts.assert_equal(
+        self.dut.user_tools.session_status(),
+        base_user_tools.SessionStatus.LOGGED_IN,
+    )
+
+  def test_guest_mode(self):
+    asserts.assert_equal(
+        self.dut.user_tools.session_status(),
+        base_user_tools.SessionStatus.LOGGED_IN,
+    )
+    self.dut.user_tools.guest_mode()
+    asserts.assert_equal(
+        self.dut.user_tools.session_status(),
+        base_user_tools.SessionStatus.GUEST,
+    )
+    self.dut.user_tools.logout()
+    asserts.assert_equal(
+        self.dut.user_tools.session_status(),
+        base_user_tools.SessionStatus.LOGGED_OUT,
+    )
+
+  @functools.with_variants(
+      settings=(pasit_device.PasitDevice.UiApplication.SETTINGS,),
+      files=(pasit_device.PasitDevice.UiApplication.FILES,),
+  )
+  def test_launch_app(self, app: pasit_device.PasitDevice.UiApplication):
+    logging.info('Launching app...')
+    self.dut.launch_app(app)
+    asserts.assert_true(self.dut.wait_app_open(app), 'App did not open.')
+    logging.info('Capturing screenshots after launching app...')
+    self.dut.capture_screenshots(
+        self.current_test_info.output_path, f'test_launch_app_{str(app)}'
+    )
+    logging.info('Stopping app...')
+    self.dut.stop_app(app)
+    asserts.assert_true(self.dut.wait_app_close(app), 'App did not close.')
 
 
 if __name__ == '__main__':

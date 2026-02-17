@@ -84,10 +84,14 @@ class ScreenRecordingProcess:
     else:
       return_code = self._process.poll()
       if return_code is not None:
+        stdout = self._process.stdout
+        stderr = self._process.stderr
         _log_debug(
-            'Screen recording process terminated with return code %d,'
-            ' restarting...',
+            'Screen recording process terminated with return code %d (stdout:'
+            ' "%s", stderr: "%s"), restarting...',
             return_code,
+            stdout.read() if stdout else '',
+            stderr.read() if stderr else '',
         )
         self._process = self._start()
 
@@ -97,7 +101,7 @@ class ScreenRecordingProcess:
     Returns:
       The subprocess.Popen object of the screen recording process.
     """
-    _log_debug('Starting screen recording process...')
+    _log_info('Starting screen recording process...')
     return subprocess.Popen(
         [
             'adb',
@@ -127,7 +131,7 @@ class ScreenRecordingProcess:
     if not self._process:
       _log_debug('Screen recording process is not running.')
       return
-    _log_debug('Terminating screen recording process...')
+    _log_info('Terminating screen recording process...')
     self._process.terminate()
     try:
       self._process.wait(timeout_seconds)
@@ -159,6 +163,7 @@ class ScreenRecorder:
   # restarting the screen recording process, or copying the screen recording
   # files to the output path.
   _DEVICE_READY_TIMEOUT_SECONDS = 10
+  _BOOT_COMPLETION_TIMEOUT_SECONDS = 10
 
   _controller: android_device.AndroidDevice
   _watcher_thread: threading.Thread | None = None
@@ -187,7 +192,7 @@ class ScreenRecorder:
       return
 
     # create the watcher thread to maintain the screen recording process
-    _log_info('Starting screen recording...')
+    _log_debug('Starting screen recording...')
     self._controller.adb.shell(['mkdir', '-p', self._DEVICE_PATH])
     self._cancel_event.clear()
     # watcher thread will start the screen recording process and restart it if
@@ -201,15 +206,26 @@ class ScreenRecorder:
     )
     self._watcher_thread.start()
 
-  def stop(self, output_path: str) -> None:
+  def stop(self, output_path: str | None = None) -> None:
     """Stops the screen recording process and copies the files to the output path.
 
     Args:
       output_path: The path to the output directory.
     """
-    _log_info('Stopping screen recording...')
+    _log_debug('Stopping screen recording...')
     self._cancel_and_join_watcher_thread()
-    self._copy_screen_recording_files(output_path)
+    if not output_path:
+      return
+
+    if not self._any_screen_recording_files():
+      _log_debug('No screen recording files found on the device.')
+      return
+
+    try:
+      self._copy_screen_recording_files(output_path)
+    except android_device.adb.AdbError as e:
+      # ignore the error if the file is not found, or if permission is denied
+      _log_warning('Failed to copy screen recording files: %s', e)
 
   def _cleanup(self) -> None:
     """Cleans up the screen recording process.
@@ -273,9 +289,24 @@ class ScreenRecorder:
       self._controller.adb.wait_for_device(
           timeout=self._DEVICE_READY_TIMEOUT_SECONDS
       )
+      self._controller.wait_for_boot_completion(
+          timeout=self._BOOT_COMPLETION_TIMEOUT_SECONDS
+      )
     except android_device.adb.AdbTimeoutError:
       return False
     return True
+
+  def _get_screen_recording_files(self) -> list[str]:
+    """Gets the screen recording files on the device."""
+    return (
+        self._controller.adb.shell(['ls', self._DEVICE_PATH])
+        .decode('utf-8')
+        .splitlines()
+    )
+
+  def _any_screen_recording_files(self) -> bool:
+    """Checks if there are any screen recording files on the device."""
+    return bool(self._get_screen_recording_files())
 
   def _copy_screen_recording_files(self, output_path: str) -> None:
     """Copies the screen recording files from the device to the output path.
@@ -283,26 +314,16 @@ class ScreenRecorder:
     Args:
       output_path: The path to the output directory.
     """
-    _log_debug('Copying screen recording files to %s', output_path)
+    _log_info('Copying screen recording files to %s', output_path)
     if not self._is_device_ready():
       _log_warning('Device is not ready, skipping screen recording copy.')
       return
     # to avoid permission denied errors when copying the file
     self._controller.root_adb()
-    files = (
-        self._controller.adb.shell(['ls', self._DEVICE_PATH])
-        .decode('utf-8')
-        .splitlines()
-    )
+    files = self._get_screen_recording_files()
     _log_debug('Screen recording files: %s', files)
     for file in files:
       file_path = os.path.join(self._DEVICE_PATH, file)
-      try:
-        self._controller.adb.pull([file_path, output_path])
-        # remove the file from the device after copying it to the host
-        self._controller.adb.shell(['rm', '-f', file_path])
-      except android_device.adb.AdbError as e:
-        # ignore the error if the file is not found, or if permission is denied
-        _log_warning(
-            'Failed to copy screen recording file %s: %s', file_path, e
-        )
+      self._controller.adb.pull([file_path, output_path])
+      # remove the file from the device after copying it to the host
+      self._controller.adb.shell(['rm', '-f', file_path])

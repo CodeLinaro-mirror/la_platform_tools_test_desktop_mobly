@@ -21,20 +21,60 @@ from lib.pasit.base import base_pasit_device
 
 
 @enum.unique
-class PowerState(enum.Enum):
+class PowerState(enum.StrEnum):
   ON = 'on'
   OFF = 'off'
   SUSPEND = 'suspended'
 
 
+@enum.unique
+class PowerAction(enum.StrEnum):
+  """Represents power-related actions for the DUT."""
+
+  SUSPEND = 'suspend'
+  SHUTDOWN = 'shutdown'
+  REBOOT = 'reboot'
+
+
 def requires_servo(
-    dut_state: PowerState,
+    state_action: PowerState | PowerAction,
 ) -> bool:
   """Returns True if servo is required for a dut to enter the given state."""
-  return dut_state in [
+  return state_action in [
       PowerState.OFF,
       PowerState.SUSPEND,
+      PowerAction.SHUTDOWN,
+      PowerAction.SUSPEND,
   ]
+
+
+def execute_power_action(dut: pasit_device.PasitDevice, action: PowerAction):
+  """Executes a power transition: shutdown/on, suspend/wakeup, or reboot.
+
+  Args:
+    dut: The PASIT device to manage.
+    action: The action or state transition to perform.
+  """
+  if requires_servo(action) and not dut.is_servo_configured():
+    raise base_pasit_device.ServoNotConfiguredError(
+        f'Servo is not configured, cannot execute {action}.'
+    )
+  match action:
+    case PowerAction.SHUTDOWN:
+      logging.info('Powering off device...')
+      dut.power_off()
+      logging.info('Powering on device...')
+      dut.power_on()
+
+    case PowerAction.SUSPEND:
+      logging.info('Suspending device...')
+      dut.suspend()
+      logging.info('Resuming device...')
+      dut.wakeup()
+
+    case PowerAction.REBOOT:
+      logging.info('Rebooting device...')
+      dut.reboot()
 
 
 class EnterStateAndReturnToPowerOn:

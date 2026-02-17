@@ -78,7 +78,8 @@ python_library_host {
         "*device.py",
         "dut_state_manager.py",
         "*/snippet_tools.py",
-        "*/user_session_tools.py",
+        "*/base_user_tools.py",
+        "*/android_user_tools.py",
         "*/dumpsys_battery_parser.py",
         "*/screen_recorder.py",
         "*/ui_watcher.py",
@@ -146,6 +147,8 @@ python_library_host {
     exclude_srcs: ["passport/*"],
     libs: [
         "mobly",
+        "py-desktop-utils",
+        "py-passport",
     ],
     pkg_path: "lib/pasit",
 }
@@ -168,10 +171,12 @@ python_library_host {
     srcs: [
         "*/*test.py",
         "*test.py",
+        "pasit_test_config.py",
     ],
     exclude_srcs: [
         "passport/*",
         "pasit_lib_imports_test.py",
+        "pasit_test_test.py",
     ],
     libs: [
         "mobly",
@@ -309,4 +314,32 @@ python_test_host {
         "py-peripheral-connector",
         "py-desktop-utils",
     ],
+}
+
+python_test_host {
+    name: "pasit_test_test",
+    team: "trendy_team_desktop_peripherals",
+    srcs: [
+        "pasit_test_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "py-pasit-test",
+        "py-desktop-utils",
+    ],
+}
+
+python_library_host {
+    name: "py-network-helper",
+    srcs: [
+        "network_helper.py",
+    ],
+    libs: [
+        "mobly",
+        "py-pasit-network",
+        "py-test-policy",
+    ],
+    pkg_path: "lib/pasit",
 }

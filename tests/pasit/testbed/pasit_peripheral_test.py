@@ -29,12 +29,14 @@ from google.protobuf import json_format
 from lib.pasit import display_camera_mapper
 from lib.pasit import display_helper
 from lib.pasit import display_painter
+from lib.pasit import network_helper
 from lib.pasit import pasit_camera
 from lib.pasit import pasit_display
 from lib.pasit import pasit_hid
 from lib.pasit import pasit_network
 from lib.pasit import pasit_storage
 from lib.pasit import pasit_test
+from lib.pasit import pasit_test_config
 from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
 from lib.pasit.passport import utils
@@ -47,13 +49,21 @@ from mobly import test_runner
 class PasitPeripheralTest(pasit_test.PasitTestClass):
 
   display: pasit_display.PasitDisplay
-  disable_screen_recording = True
+  # this test is use for frequently checking the testbed health so we don't
+  # want to incur the time cost of collecting bugreports on failures.
+  bugreport_policy: pasit_test_config.BugReportPolicy = (
+      pasit_test_config.BugReportPolicy.NONE
+  )
+  screen_recording_policy = pasit_test_config.ScreenRecordingPolicy.DISABLED
 
   def teardown_test(self):
     """Handle the teardown for the test."""
     if hasattr(self, 'display'):
       self.display.save_debug_info(self.current_test_info.output_path)
     super().teardown_test()
+    if hasattr(self, 'network'):
+      self.network.cleanup()
+      delattr(self, 'network')
 
   def _get_test_name(
       self, device_type: str, device_id: str, tag: str | None = None
@@ -119,7 +129,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
         'Display device is not present in the topology.',
     )
     self.display = self.create(pasit_display)
-    self.helper = display_helper.DisplayHelper(self.display)
+    helper = display_helper.DisplayHelper(self.display)
     logging.info(
         'Testing display device: %s with %s path',
         device_id,
@@ -131,12 +141,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
       # 1 internal + 2 external for daisy chain there is no way to connect just
       # 1 external display in daisy chain mode.
       expected_display_count = 3
-    display_count = retry.retry(
-        lambda: len(self.helper.get_stable_display_ids()),
-        until=lambda ids_count: ids_count == expected_display_count,
-        policy=test_policy.DisplayTestPolicy.EXPECTED_DISPLAY_COUNT_RETRY_POLICY,
-        exceptions=(display_helper.DisplayIDsNotStableError,),
-    )
+    display_count = helper.get_display_count(expected_display_count)
     self.capture_screenshots(f'after_display_activation_{device_id}')
     asserts.assert_equal(
         display_count,
@@ -158,40 +163,45 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
 
     logging.info('Testing HID device: %s', device_id)
     self.passport_host.activate_device_by_id(device_id)
-    passport_hid_devices = hid_client.get_hid_devices()
+    passport_hid_devices = retry.retry(
+        hid_client.get_hid_devices,
+        until=lambda emulator: emulator,
+        policy=test_policy.HIDTestPolicy.DETECT_HID_EMULATOR_RETRY_POLICY,
+    )
     logging.info('Passport HID devices: %s', passport_hid_devices)
     asserts.assert_true(
         passport_hid_devices,
         'Expected passport to have an HID device after activation.',
     )
-    updated_hid_devices = hid.get_hid_devices()
+    updated_hid_devices = retry.retry(
+        hid.get_hid_devices,
+        until=lambda hid_devices: len(hid_devices)
+        == len(default_hid)
+        + test_policy.HIDTestPolicy.NUM_HID_DEVICES_EXPECTED,
+        policy=test_policy.HIDTestPolicy.DETECT_EXTERNAL_HID_DEVICES_RETRY_POLICY,
+    )
     new_hid_devices = [
         dev for dev in updated_hid_devices if dev not in default_hid
     ]
     logging.info('New DUT HID devices: %s', new_hid_devices)
     asserts.assert_equal(
         len(new_hid_devices),
-        3,
-        'Expected DUT to have 3 new HID devices after activation of HID'
-        ' emulator.',
+        test_policy.HIDTestPolicy.NUM_HID_DEVICES_EXPECTED,
+        'Expected DUT to have'
+        f' {test_policy.HIDTestPolicy.NUM_HID_DEVICES_EXPECTED} new HID devices'
+        ' after activation of HID emulator.',
     )
 
-  def _network_test_logic(self, device_id: str):
+  def _network_test_logic(self, device_id: str) -> None:
     """Tests that we can activate and detect a specific Ethernet device."""
-    network = self.create(pasit_network)
-    network_devices_before_activation = network.get_network_infos()
+    self.network = self.create(pasit_network)
+    helper = network_helper.NetworkHelper(self.network)
+    network_devices_before_activation = self.network.get_network_infos()
     logging.info('Testing Ethernet device: %s', device_id)
     self.passport_host.activate_device_by_id(device_id)
-    logging.info('Waiting for new network device to be detected...')
-    network_infos_after_activation = retry.retry(
-        network.get_network_infos,
-        until=lambda network_infos: network_infos.keys()
-        - network_devices_before_activation.keys(),
-        policy=test_policy.NetworkTestPolicy.DETECT_EXTERNAL_NETWORK_DEVICES_RETRY_POLICY,
-    )
-    new_network_infos = (
-        network_infos_after_activation.keys()
-        - network_devices_before_activation.keys()
+
+    new_network_infos = helper.wait_for_new_network_detected(
+        network_devices_before_activation
     )
     asserts.assert_equal(
         len(new_network_infos),
@@ -203,27 +213,16 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     logging.info(
         'Found new network: %s checking if cable is connected', iface_name
     )
-    # check if cable is connected
-    networks = retry.retry(
-        network.get_network_infos,
-        until=lambda networks: _is_network_cable_connected(
-            networks, iface_name
-        ),
-        policy=test_policy.NetworkTestPolicy.DETECT_NETWORK_CABLE_CONNECTED_RETRY_POLICY,
-    )
+    is_cable_connected = helper.wait_for_network_cable_connected(iface_name)
     asserts.assert_true(
-        _is_network_cable_connected(networks, iface_name),
+        is_cable_connected,
         f'Cable is not detected as connected for network {iface_name}.',
     )
     logging.info(
         'Cable is connected for network %s, check if connected to internet',
         iface_name,
     )
-    has_internet = retry.retry(
-        lambda: network.is_network_connected_to_internet(iface_name),
-        until=lambda result: result,
-        policy=test_policy.NetworkTestPolicy.DETECT_NETWORK_INTERNET_CONNECTED_RETRY_POLICY,
-    )
+    has_internet = helper.wait_for_network_connected_to_internet(iface_name)
     asserts.assert_true(
         has_internet,
         f'Network {iface_name} is not connected to internet.',
