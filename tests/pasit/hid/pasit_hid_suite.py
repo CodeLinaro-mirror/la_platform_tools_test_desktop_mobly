@@ -17,8 +17,11 @@
 from mobly import base_suite
 from mobly import config_parser
 from mobly import suite_runner
-from pasit.hid import hid_combo_keys_test
-from pasit.hid import wake_on_keypress
+from pasit.hid import guest_mode
+from pasit.hid import hid_combo_keys
+from pasit.hid import hid_lock_unlock
+from pasit.hid import hid_wake
+from pasit.hid import plug_in_hid
 
 
 class PasitHIDSuite(base_suite.BaseSuite):
@@ -26,10 +29,19 @@ class PasitHIDSuite(base_suite.BaseSuite):
 
   def setup_suite(self, _: config_parser.TestRunConfig) -> None:
     self.add_test_class(
-        hid_combo_keys_test.HIDComboKeysTests,
+        hid_combo_keys.HIDComboKeysTests,
     )
     self.add_test_class(
-        wake_on_keypress.HIDWakeTest,
+        hid_wake.HIDWakeTest,
+    )
+    self.add_test_class(
+        hid_lock_unlock.HIDLockUnlockTest,
+    )
+    self.add_test_class(
+        plug_in_hid.PlugInHIDTest,
+    )
+    self.add_test_class(
+        guest_mode.GuestModeTest,
     )
 
 

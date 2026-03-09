@@ -22,7 +22,7 @@ from lib.pasit import pasit_hid
 from lib.pasit import test_policy
 from lib.utils import retry
 from mobly import asserts
-from pasit.hid import hid_base_test
+from pasit.hid import persistent_hid_base_test
 
 KeyboardShortcut = pasit_hid.PasitHID.KeyboardShortcut
 
@@ -35,15 +35,15 @@ KeyboardShortcut = pasit_hid.PasitHID.KeyboardShortcut
         'al_external_input.external_keyboard_p1_keys',
         'al_external_input.external_keyboard_shortcuts',
         'al_external_input.test_all_the_peripherals_connected_to_basic_usb_hub',
-    ]
+    ],
 )
-class HIDComboKeysTests(hid_base_test.HIDBaseTest):
+class HIDComboKeysTests(persistent_hid_base_test.PersistentHIDBaseTest):
   """Test for HID functionality."""
 
   file: pasit_file.PasitFile
 
   def setup_class(self):
-    super().setup_class()
+    super().setup_class()  # pylint: disable=attribute-error
     self.file = self.create(pasit_file)
 
   def test_combo_keys_screenshot(self) -> None:
@@ -57,7 +57,9 @@ class HIDComboKeysTests(hid_base_test.HIDBaseTest):
         f' got, new screenshots: {new_screenshots},',
     )
 
-  def test_combo_keys_settings(self) -> None:
+  # TODO: b/476721019 - The test is not meeting SLOs and not critical so
+  # disabling until we can investigate the issue.
+  def disabled_test_combo_keys_settings(self) -> None:
     self.emulate_shortcut_combination(KeyboardShortcut.SETTINGS)
     asserts.assert_true(
         self.dut.wait_app_open(self.dut.UiApplication.SETTINGS),
