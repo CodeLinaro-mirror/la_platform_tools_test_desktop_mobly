@@ -45,6 +45,7 @@ python_test_host {
         "py-pasit-camera",
         "py-display-camera-mapper",
         "py-hid-helper",
+        "py-pasit-wifi",
     ],
     pkg_path: "pasit/component",
 }

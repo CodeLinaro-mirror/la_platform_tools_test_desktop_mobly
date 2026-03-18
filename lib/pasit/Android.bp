@@ -208,6 +208,19 @@ python_library_host {
 }
 
 python_library_host {
+    name: "py-pasit-wifi",
+    srcs: [
+        "*/*wifi.py",
+        "*wifi.py",
+    ],
+    exclude_srcs: ["passport/*"],
+    libs: [
+        "mobly",
+    ],
+    pkg_path: "lib/pasit",
+}
+
+python_library_host {
     name: "py-passport",
     srcs: ["passport/*.py"],
     exclude_srcs: ["passport/*_test.py"],
@@ -257,6 +270,7 @@ python_test_host {
         "py-pasit-storage",
         "py-pasit-test",
         "py-passport",
+        "py-pasit-wifi",
     ],
 }
 
