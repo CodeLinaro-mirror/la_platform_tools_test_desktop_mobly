@@ -80,6 +80,8 @@ python_library_host {
         "*/snippet_tools.py",
         "*/base_user_tools.py",
         "*/android_user_tools.py",
+        "*/base_ui_tools.py",
+        "*/android_ui_tools.py",
         "*/dumpsys_battery_parser.py",
         "*/screen_recorder.py",
         "*/ui_watcher.py",
@@ -295,6 +297,21 @@ python_test_host {
     },
     libs: [
         "py-pasit-device",
+    ],
+}
+
+python_test_host {
+    name: "color_capturer_test",
+    team: "trendy_team_desktop_peripherals",
+    srcs: [
+        "color_capturer_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "py-display-camera-mapper",
+        "py-desktop-utils",
     ],
 }
 
