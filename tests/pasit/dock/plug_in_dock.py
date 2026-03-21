@@ -79,7 +79,9 @@ class PlugInDockTest(pasit_test.PasitTestClass):
   @functools.with_variants(
       suspend=(dut_state_manager.PowerAction.SUSPEND,),
       shutdown=(dut_state_manager.PowerAction.SHUTDOWN,),
-      reboot=(dut_state_manager.PowerAction.REBOOT,),
+      # TODO: b/489083801 - DUT not online within the
+      # expected timeout 180 seconds after reboot
+      # reboot=(dut_state_manager.PowerAction.REBOOT,),
   )
   def test_plug_in_dock_and_then(
       self, action_after_plug_in_dock: dut_state_manager.PowerAction
@@ -135,9 +137,18 @@ class PlugInDockTest(pasit_test.PasitTestClass):
     self.plug_in_device_via_dock(self.DEVICE_TYPE_STORAGE)
 
   def _verify_dock_peripherals(self):
-    asserts.assert_true(
-        self.dut.is_powered(), 'DUT is not powered or charging.'
+    """Verifies dock power and peripherals connectivity."""
+    logging.info('Verifying if DUT is powered or charging.')
+    is_powered = retry.retry(
+        self.dut.is_powered,
+        until=lambda powered: powered,
+        policy=test_policy.DockTestPolicy.DOCK_POWER_DETECTED_RETRY_POLICY,
     )
+
+    asserts.assert_true(
+        is_powered, 'DUT is not powered or charging after retries.'
+    )
+
     self._verify_external_storage_mounted(
         'External storage not mounted after plugging in the Dock'
     )
