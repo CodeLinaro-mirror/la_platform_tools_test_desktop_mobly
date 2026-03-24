@@ -28,11 +28,7 @@ from pasit.display import display_base_test
 # CUJs this test covers (full or partial) go/al-traceability
 @DesktopTest(
     cujs=[
-        'b/379291743',  # Displays from dock work on power on
-        'b/379290750',  # Displays from dock work when dock is connected
-        'b/471030768',  # Display works after (sleep/reboot/shutdown)
-        'b/471032844',  # Extend desktop
-        'b/471032860',  # Dock works after boot, suspend, and resume
+        'b/471032860',  # Dock and peripherals work after reboot/suspend
     ],
     manual=[
         'al_connect_disconnect_scenarios.boot_al_device_with_new_display_connected',
@@ -45,31 +41,14 @@ from pasit.display import display_base_test
 class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that plugs in an external display when DUT is in different states."""
 
-  @functools.with_variants(
-      on_dock=(
-          dut_state_manager.PowerState.ON,
-          peripheral_connector.ConnectionType.DOCK,
-      ),
-      on_dockless=(
-          dut_state_manager.PowerState.ON,
-          peripheral_connector.ConnectionType.DOCKLESS,
-      ),
-      off_dock=(
-          dut_state_manager.PowerState.OFF,
-          peripheral_connector.ConnectionType.DOCK,
-      ),
-      off_dockless=(
-          dut_state_manager.PowerState.OFF,
-          peripheral_connector.ConnectionType.DOCKLESS,
-      ),
-      suspended_dock=(
-          dut_state_manager.PowerState.SUSPEND,
-          peripheral_connector.ConnectionType.DOCK,
-      ),
-      suspended_dockless=(
-          dut_state_manager.PowerState.SUSPEND,
-          peripheral_connector.ConnectionType.DOCKLESS,
-      ),
+  @functools.with_dimensions(
+      on=(dut_state_manager.PowerState.ON,),
+      off=(dut_state_manager.PowerState.OFF,),
+      suspended=(dut_state_manager.PowerState.SUSPEND,),
+  )
+  @functools.with_dimensions(
+      dock=(peripheral_connector.ConnectionType.DOCK,),
+      dockless=(peripheral_connector.ConnectionType.DOCKLESS,),
   )
   def test_plug_in_display_when_dut(
       self,

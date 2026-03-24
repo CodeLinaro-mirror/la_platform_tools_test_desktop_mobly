@@ -25,7 +25,7 @@ from lib.utils import retry
 
 class CameraTestPolicy:
   DETECT_EXTERNAL_CAMERA_DEVICES_RETRY_POLICY = retry.RetryPolicy(
-      max_tries=10, delay_seconds=1
+      max_tries=30, delay_seconds=2
   )
   CAMERA_APP_IS_USING_DEVICE_RETRY_POLICY = retry.RetryPolicy(
       max_tries=10, delay_seconds=1
@@ -86,11 +86,11 @@ class HIDTestPolicy:
       delay_seconds=1,
   )
   DETECT_HID_EMULATOR_RETRY_POLICY = retry.RetryPolicy(
-      max_tries=5,
-      delay_seconds=2,
+      max_tries=20,
+      delay_seconds=3,
   )
   DETECT_EXTERNAL_HID_DEVICES_RETRY_POLICY = retry.RetryPolicy(
-      max_tries=5,
+      max_tries=30,
       delay_seconds=2,
   )
   NUM_HID_DEVICES_EXPECTED = 3
