@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Test that verifies HID keyboard functionality across DUT power states."""
+"""Test that verifies HID functionality across DUT power states."""
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
@@ -40,6 +40,9 @@ FORM_FACTORS_SUPPORTING_TABLET_MODE = [
         'b/352597842',  # P0 keys from the universal keycode library
         'b/369447611',  # P1 keys from the universal keycode library
         'b/369446958',  # P2 keys from the universal keycode library
+        'b/471033476',  # Keyboard/mouse functional when connected through dock
+        'b/379290972',  # Mice buttons forward, back to be supported by device
+        'b/355664957',  # Mouse: click, right click, double click, drag
     ],
 )
 @functools.generate_tests
@@ -68,7 +71,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
   def test_plug_in_hid_when_dut(
       self, target_state: dut_state_manager.PowerState
   ):
-    """Scenario: Verify keyboard functionality while in a static power state.
+    """Scenario: Verify HID functionality while in a static power state.
 
     Args:
       target_state: The PowerState to evaluate.
@@ -77,7 +80,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
       self.plug_in_hid_emulator()
 
     self.initialize_and_verify_hid_emulator(self.hid)
-    self.validate_keyboard_input(self.hid)
+    self.verify_input(self.hid)
 
   @functools.with_variants(
       shutdown=(dut_state_manager.PowerAction.SHUTDOWN,),
@@ -85,7 +88,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
       reboot=(dut_state_manager.PowerAction.REBOOT,),
   )
   def test_plug_in_hid_then(self, target_action: dut_state_manager.PowerAction):
-    """Scenario: Verify keyboard functionality after a power action.
+    """Scenario: Verify HID functionality after a power action.
 
     Args:
       target_action: Power Action to be performed on DUT.
@@ -94,7 +97,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
     dut_state_manager.execute_power_action(self.dut, target_action)
 
     self.initialize_and_verify_hid_emulator(self.hid)
-    self.validate_keyboard_input(self.hid)
+    self.verify_input(self.hid)
 
   def test_plug_in_hid_then_switch_to_tablet_mode(self) -> None:
     """Verifies HID when switching to tablet mode after HID plug in."""
@@ -106,7 +109,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
     )
     self.plug_in_hid_emulator_and_verify(self.hid)
     self.dut.set_tablet_mode(enabled=True)
-    self.validate_keyboard_input(self.hid)
+    self.verify_input(self.hid)
 
   def test_plug_in_hid_when_in_tablet_mode(self) -> None:
     """Verifies HID plug-in and functionality while already in tablet mode."""
@@ -118,7 +121,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
     )
     self.dut.set_tablet_mode(enabled=True)
     self.plug_in_hid_emulator_and_verify(self.hid)
-    self.validate_keyboard_input(self.hid)
+    self.verify_input(self.hid)
 
 
 if __name__ == '__main__':

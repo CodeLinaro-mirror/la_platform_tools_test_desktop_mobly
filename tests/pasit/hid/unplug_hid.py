@@ -85,8 +85,8 @@ class UnplugHIDTest(hid_base_test.HIDBaseTest):
     # Re-plug and verify functionality
     self.plug_in_hid_emulator_and_verify(self.hid)
 
-    logging.info('Verifying Keyboard operability')
-    self.validate_keyboard_input(self.hid)
+    logging.info('Verify HID operability')
+    self.verify_input(self.hid)
 
 
 if __name__ == '__main__':
