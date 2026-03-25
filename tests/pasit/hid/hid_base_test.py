@@ -43,23 +43,6 @@ class HIDBaseTest(pasit_test.PasitTestClass):
     super().setup_class()
     self.emulator = hid_emulator.HIDEmulator(self.passport_host)
 
-  def setup_test(self):
-    """Handle the setup for the test."""
-    super().setup_test()
-    self.dut.start_input_recording()
-
-  def teardown_test(self):
-    """Handle the teardown for the test."""
-    self.dut.stop_input_recording(self.current_test_info.output_path)
-    super().teardown_test()
-
-  def teardown_class(self):
-    """Handle the teardown for the class."""
-    if hasattr(self, 'dut'):
-      # stop the input recording here in case teardown_test was not executed
-      self.dut.stop_input_recording(self.root_output_path)
-    super().teardown_class()
-
   def initialize_hid_emulator(self) -> None:
     """Initializes the HID emulator.
 
@@ -83,7 +66,7 @@ class HIDBaseTest(pasit_test.PasitTestClass):
     # TODO: b/491864518 - Replace this with retry with
     # DETECT_EXTERNAL_HID_DEVICES_RETRY_POLICY once the bug is fixed.
     hid_emulator_devices = retry.wait_for_stable_value(
-        lambda: self._get_hid_emulator_devices(hid),
+        hid.get_hid_emulator_devices,
         timeout_seconds=test_policy.HIDTestPolicy.STABLE_TIMEOUT_SECONDS,
         delay_seconds=test_policy.HIDTestPolicy.STABLE_POLLING_INTERVAL_SECONDS,
         required_stable_duration_seconds=test_policy.HIDTestPolicy.STABLE_REQUIRED_DURATION_SECONDS,
@@ -92,13 +75,6 @@ class HIDBaseTest(pasit_test.PasitTestClass):
         value_name='HID emulator devices',
     )
     logging.info('HID emulator devices seen by DUT: %s', hid_emulator_devices)
-
-  def _get_hid_emulator_devices(self, hid: pasit_hid.PasitHID) -> list[str]:
-    """Returns the HID emulator devices connected to the DUT."""
-    logging.debug(
-        'Passport HID devices: %s', self.emulator.get_hid_emulator_devices()
-    )
-    return hid.get_hid_emulator_devices()
 
   def plug_in_hid_emulator(self) -> None:
     """Plugs in the HID emulator to the DUT."""
@@ -151,16 +127,6 @@ class HIDBaseTest(pasit_test.PasitTestClass):
   ) -> None:
     """Verifies a single key is captured by the DUT."""
     self.emulator.keypress([key])
+    captured = hid.get_captured_key_events()
     expected = hid.get_expected_key_events(key)
-
-    captured = []
-    retry.retry(
-        lambda: captured.extend(hid.get_captured_key_events()),
-        until=lambda _: captured == expected,
-        # The number of retries is chosen based on the number of events expected
-        # to receive back (1 for key press and 1 for key release), the delay
-        # should be minimal (may even be 0.5 once we update delay_seconds to
-        # float).
-        policy=retry.RetryPolicy(max_tries=2, delay_seconds=1),
-    )
     asserts.assert_equal(expected, captured, f'Key events mismatch for {key}')

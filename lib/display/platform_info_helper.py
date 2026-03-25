@@ -19,27 +19,25 @@ from lib.pasit import pasit_device
 from mobly import asserts
 
 
-def get_current_device_name(dut: pasit_device.PasitDevice) -> str | None:
-  """Gets the device name (e.g., "redrix", "fatcat").
+def get_current_board_name(dut: pasit_device.PasitDevice) -> str | None:
+  """Gets the board name (e.g., "brya", "fatcat").
 
   Args:
       dut: The Pasit DUT.
 
   Returns:
-      str or None: The current device name if the command is successful,
+      str or None: The current board name if the command is successful,
           otherwise None.
   """
   try:
     cmd = "getprop ro.product.device"
-    device_name = (
-        dut.shell(cmd.split()).decode("utf-8", errors="ignore").strip()
-    )
-    logging.debug("Current board under test device name is: %s", device_name)
+    board_name = dut.shell(cmd.split()).decode("utf-8", errors="ignore").strip()
+    logging.info("Current board under test model name is: %s", board_name)
     asserts.assert_true(
-        device_name,
-        "Could not get the current device name",
+        board_name,
+        "Could not get the current board name",
     )
-    return device_name
+    return board_name
   except RuntimeError:
     return None
 
@@ -67,8 +65,6 @@ def get_current_model_name(dut: pasit_device.PasitDevice) -> str | None:
     return None
 
 
-# TODO(b/485856853): We can no longer query board, device is now the mode.
-# Drop this from Compliance tests.
 def get_current_board_model_names(
     dut: pasit_device.PasitDevice,
 ) -> tuple[str, str]:
@@ -80,6 +76,6 @@ def get_current_board_model_names(
   Returns:
       tuple[str, str]: A tuple containing the board and model names.
   """
-  device_name = get_current_device_name(dut)
+  board_name = get_current_board_name(dut)
   model_name = get_current_model_name(dut)
-  return device_name, model_name
+  return board_name, model_name

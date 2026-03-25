@@ -18,7 +18,7 @@ package {
 }
 
 python_test_host {
-    name: "TestTbtEnumeration",
+    name: "DesktopPASITThunderboltTests",
     main: "tbt_enumeration.py",
     srcs: ["tbt_enumeration.py"],
     defaults: ["PASIT-defaults"],
@@ -31,5 +31,9 @@ python_test_host {
         ":mobly-bundled-snippets",
         ":snippet-uiautomator",
     ],
-    libs: ["py-typec-base"],
+    libs: [
+        "py-typec-mobly-utils",
+        "py-pasit-test",
+        "py-desktop-utils",
+    ],
 }
