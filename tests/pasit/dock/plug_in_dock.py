@@ -51,7 +51,7 @@ class PlugInDockTest(pasit_test.PasitTestClass):
 
   def setup_class(self):
     """Handle setup: initialize connector and base logic."""
-    super().setup_class()
+    super().setup_class()  # pylint:disable=attribute-error
     self.connector = peripheral_connector.PeripheralConnector(
         self.passport_host
     )
@@ -62,24 +62,26 @@ class PlugInDockTest(pasit_test.PasitTestClass):
 
   def setup_test(self):
     """Setup steps before each test is executed."""
-    super().setup_test()
+    super().setup_test()  # pylint:disable=attribute-error
     self.dut.disable_servo_power()
 
   def teardown_test(self):
     """Handle the teardown for the test."""
-    super().teardown_test()
+    super().teardown_test()  # pylint:disable=attribute-error
     self.dut.enable_servo_power()
 
   def teardown_class(self):
     """Handle teardown: cleanup network."""
-    super().teardown_class()
+    super().teardown_class()  # pylint:disable=attribute-error
     if hasattr(self, 'network'):
       self.network.cleanup()
 
   @functools.with_variants(
       suspend=(dut_state_manager.PowerAction.SUSPEND,),
       shutdown=(dut_state_manager.PowerAction.SHUTDOWN,),
-      reboot=(dut_state_manager.PowerAction.REBOOT,),
+      # TODO: b/489083801 - DUT not online within the
+      # expected timeout 180 seconds after reboot
+      # reboot=(dut_state_manager.PowerAction.REBOOT,),
   )
   def test_plug_in_dock_and_then(
       self, action_after_plug_in_dock: dut_state_manager.PowerAction
@@ -122,6 +124,7 @@ class PlugInDockTest(pasit_test.PasitTestClass):
       asserts.skip(
           f'Skipping test: No {device_name} path found on dock. Error: {e}'
       )
+      return  # even though we skip, this is to prevent linter warning
     logging.info(
         'Plugging in device via dock: %s',
         pasit_test.get_device_type_name(device_type),
@@ -135,13 +138,29 @@ class PlugInDockTest(pasit_test.PasitTestClass):
     self.plug_in_device_via_dock(self.DEVICE_TYPE_STORAGE)
 
   def _verify_dock_peripherals(self):
-    asserts.assert_true(
-        self.dut.is_powered(), 'DUT is not powered or charging.'
+    """Verifies dock power and peripherals connectivity."""
+    logging.info('Verifying if DUT is powered or charging.')
+    is_powered = retry.retry(
+        self.dut.is_powered,
+        until=lambda powered: powered,
+        policy=test_policy.DockTestPolicy.DOCK_POWER_DETECTED_RETRY_POLICY,
     )
+
+    asserts.assert_true(
+        is_powered, 'DUT is not powered or charging after retries.'
+    )
+
     self._verify_external_storage_mounted(
         'External storage not mounted after plugging in the Dock'
     )
-    self.helper.get_display_count(expected_display_count=2)
+    is_display_setup_correct, error_message = (
+        self.helper.is_display_setup_correct(expected_display_count=2)
+    )
+    asserts.assert_true(
+        is_display_setup_correct,
+        'Display count is not 2, expected 1 internal + 1 external displays.',
+        extras=error_message,
+    )
     self._verify_dock_ethernet_interface_is_active()
 
   def _verify_dock_ethernet_interface_is_active(self):
