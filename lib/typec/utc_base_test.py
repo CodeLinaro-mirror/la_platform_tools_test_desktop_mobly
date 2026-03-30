@@ -66,6 +66,7 @@ class UtcBaseTest(base_test.BaseTestClass):
   ads: list[android_device.AndroidDevice]
   dut: android_device.AndroidDevice
   enabled_ports: list[int]
+  keep_servo_power: bool = False
 
   def setup_class(self):
     super().setup_class()
@@ -94,7 +95,12 @@ class UtcBaseTest(base_test.BaseTestClass):
     # Setup servo if connected.
     hostname = self.ads[0].serial.split(':')[0]
     self.servo = pasit_device.create_servo(self, hostname)
-    if self.servo:
+
+    if self.servo and self.keep_servo_power:
+      # make sure servo power is turned on, dont rely on the other tests to do
+      # this.
+      self.servo.enable_servo_power()
+    elif self.servo:
       self.servo.disable_servo_power()
 
     # Make ADB run as root from the start. Some dts/libtypec actions require
