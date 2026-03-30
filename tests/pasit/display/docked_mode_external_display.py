@@ -49,10 +49,10 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
       suspend=dut_state_manager.PowerAction.SUSPEND,
   )
   @functools.with_dimensions(
-      dock_one_display=(peripheral_connector.ConnectionType.DOCK, 1),
-      dockless_one_display=(peripheral_connector.ConnectionType.DOCKLESS, 1),
-      dock_two_display=(peripheral_connector.ConnectionType.DOCK, 2),
-      daisychain_two_display=(
+      one_display_dock=(peripheral_connector.ConnectionType.DOCK, 1),
+      one_display_dockless=(peripheral_connector.ConnectionType.DOCKLESS, 1),
+      two_displays_dock=(peripheral_connector.ConnectionType.DOCK, 2),
+      two_displays_daisychain=(
           peripheral_connector.ConnectionType.DAISY_CHAIN,
           2,
       ),
@@ -83,7 +83,6 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
     )
 
     display_id_to_camera_id = self.map_displays_to_cameras_with_retries()
-    # pylint: disable=unused-variable
     external_display_ids = self.helper.get_external_display_ids(
         external_display_count
     )
@@ -107,13 +106,9 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
         expected_off=[internal_display_id],
     )
 
-    # TODO(b/479143371): The display count remains the same, but display IDs
-    # are swapped after the lid is closed. Inactive display IDs are still
-    # being returned alongside active ones, causing the camera mapping
-    # to become stale.
-    # self._verify_external_display_colors(
-    #     display_id_to_camera_id, external_display_ids
-    # )
+    self._verify_external_display_colors(
+        display_id_to_camera_id, external_display_ids
+    )
 
   @functools.with_variants(
       one_display_dock=(peripheral_connector.ConnectionType.DOCK, 1),
@@ -155,7 +150,10 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
         image.NamedColor.RED.value, internal_display_id
     )
 
+    self.capture_screenshots('internal_display_red_before_lid_closed')
+
     self._close_lid()
+    self.capture_screenshots('after_lid_closed')
     self.verify_display_count(
         external_display_count + 1,
         'after lid closed',
@@ -202,7 +200,7 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
     self.verify_captured_color(
         camera,
         image.NamedColor.BLACK,
-        f'black_after_lid_closed_{camera}',
+        'black_after_lid_closed',
         'Internal display should be black after lid closed.',
     )
 
@@ -215,6 +213,8 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
     logging.info('Verifying RED moved to one of the external displays.')
 
     red_color_found = False
+
+    self.capture_screenshots('red_moved_to_external_display')
 
     # pylint: disable=cell-var-from-loop
     for display_id in external_display_ids:
