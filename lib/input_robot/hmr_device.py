@@ -19,15 +19,15 @@ https://chrome-internal.googlesource.com/chromeos/platform/human_motion_robot/+/
 
 Sample Config:
 
-.. code-block:: python
+.. code-block:: yaml
 
-    "HmrDevice": [
-        {
-            "generation": "gen_2",
-            "address": "192.168.1.123",
-            "port": 5001
-        }
-    ]
+    TestBeds:
+    - Name: HmrTestbed
+      Controllers:
+        HmrDevice:
+        - address: "192.168.X.Z"
+          generation: "gen_2"
+          tool_type: "stylus"
 """
 
 import enum
@@ -83,6 +83,7 @@ class HmrDevice:
     generation: The generation of the HMR device (e.g., 'gen_2').
     address: The IP address or hostname of the HMR device.
     port: The port number for communication with the HMR device.
+    tool_type: The type of toolhead for input (e.g., 'stylus', 'touch').
     base_url: The base URL for communication with the HMR device.
   """
 
@@ -96,6 +97,7 @@ class HmrDevice:
       raise Error('Missing required field "address" in device configuration'
                   f' {config!r}.')
     self.port = config.get('port', _HMR_PORT)
+    self.tool_type = config.get('tool_type')
     self.base_url = f'http://{self.address}:{self.port}'
 
   def get_info(self) -> dict[str, Any]:
@@ -103,7 +105,8 @@ class HmrDevice:
     return {
         'generation': self.generation,
         'address': self.address,
-        'port': self.port
+        'port': self.port,
+        'tool_type': self.tool_type
     }
 
   def test_connection(self) -> bool:

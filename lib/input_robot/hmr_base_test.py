@@ -34,6 +34,23 @@ class HmrTestClass(base_test.BaseTestClass):
     self.dut = self.register_controller(android_device)[0]
     self.hmr = self.register_controller(hmr_device)[0]
 
+    # Ingest user params
+    self.user_flags = self.user_params.get('UserFlags', {})
+    self.dut_name = self.user_flags.get('dut_name', '')
+    self.input_surface_width = self.user_flags.get('input_surface_width', 0.0)
+    self.input_surface_height = self.user_flags.get('input_surface_height', 0.0)
+    self.output_dir = self.user_flags.get('output_dir', '')
+    self.stylus_options = self.user_flags.get('StylusTestOptions', {})
+    self.touch_options = self.user_flags.get('TouchTestOptions', {})
+
+    logging.info('Loaded HMR Test Configuration:')
+    logging.info('  DUT Name: %s', self.dut_name)
+    logging.info('  DUT Input Surface Dimensions: %fx%f mm',
+                 self.input_surface_width, self.input_surface_height)
+    logging.info('  Output Directory: %s', self.output_dir)
+    logging.info('  HMR Address: %s', self.hmr.address)
+    logging.info('  HMR Tool Type: %s', self.hmr.tool_type)
+
   def on_fail(self, record: records.TestResultRecord):
     """Called on test failure."""
     if hasattr(self, 'hmr'):
