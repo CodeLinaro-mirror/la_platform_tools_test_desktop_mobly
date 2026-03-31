@@ -38,12 +38,12 @@ class DockChargingTest(dock_base_test.DockBaseTest):
     self.passport_host.change_power_state_for_device_by_type(
         device_type=self.DEVICE_TYPE_DOCK, enable_power=True
     )
-    self.plug_in_device_via_dock(self.DEVICE_TYPE_DOCK, set_power=False)
+    self.plug_in_dock(set_power=False)
     self.verify_dut_powered(expected_charging=True)
 
   def test_dock_charging_after_plug(self):
     self.verify_dut_powered(expected_charging=False)
-    self.plug_in_device_via_dock(self.DEVICE_TYPE_DOCK, set_power=False)
+    self.plug_in_dock(set_power=False)
     self.verify_dut_powered(expected_charging=False)
 
     logging.info('Enabling power to the Dock.')

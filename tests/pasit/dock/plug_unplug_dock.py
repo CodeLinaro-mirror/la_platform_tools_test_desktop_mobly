@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Test that plugs in dock when DUT is in different states."""
+"""Tests that verify dock plug and unplug scenarios in different DUT states."""
 
 import logging
 
@@ -44,8 +44,8 @@ from pasit.dock import dock_base_test
 )
 @functools.generate_tests
 @pasit_tags.unstable(bug='b/394361219')
-class PlugInDockTest(dock_base_test.DockBaseTest):
-  """Tests functionality when attaching a dock with connected peripherals."""
+class PlugUnplugDockTest(dock_base_test.DockBaseTest):
+  """Tests functionality when plugging and unplugging a dock."""
 
   display: pasit_display.PasitDisplay
   network: pasit_network.PasitNetwork
@@ -98,14 +98,44 @@ class PlugInDockTest(dock_base_test.DockBaseTest):
       self._plug_in_dock_peripherals()
     self._verify_dock_peripherals()
 
-  def _plug_in_dock_peripherals(self):
-    """plug in all dock peripherals."""
-    self.plug_in_device_via_dock(self.DEVICE_TYPE_MONITOR)
-    self.plug_in_device_via_dock(self.DEVICE_TYPE_NETWORK)
-    self.plug_in_device_via_dock(self.DEVICE_TYPE_STORAGE)
+  @functools.with_variants(
+      on=(dut_state_manager.PowerState.ON,),
+      suspended=(dut_state_manager.PowerState.SUSPEND,),
+  )
+  def test_unplug_dock_when_dut(self, state: dut_state_manager.PowerState):
+    """Unplug/replug test across different power states."""
+    self._plug_in_dock_peripherals(plug_into_dut=False)
+    self.plug_in_dock()
+    with dut_state_manager.EnterStateAndReturnToPowerOn(self.dut, state):
+      self.unplug_dock()
+    self.plug_in_dock()
+    self._verify_dock_peripherals()
+
+  def _plug_in_dock_peripherals(self, plug_into_dut: bool = True)-> None:
+    """Plugs in peripherals to the docking station.
+
+    Args:
+      plug_into_dut: If True, peripherals are plugged into the DUT via the dock.
+        If False, peripherals are connected to the dock itself.
+    """
+    logging.info('Plugging in dock peripherals to the docking station.')
+    peripheral_types = [
+        self.DEVICE_TYPE_MONITOR,
+        self.DEVICE_TYPE_NETWORK,
+        self.DEVICE_TYPE_STORAGE,
+    ]
+    for device_type in peripheral_types:
+      if plug_into_dut:
+        self.plug_in_device_via_dock(device_type)
+      else:
+        self.passport_host.connect_devices_by_type(
+            source_device_type=device_type,
+            destination_device_type=self.DEVICE_TYPE_DOCK,
+        )
 
   def _verify_dock_peripherals(self):
     """Verifies dock power and peripherals connectivity."""
+    logging.info('Verifying all peripherals.')
     self.verify_dut_powered()
     self._verify_external_storage_mounted('External storage not mounted.')
     is_display_setup_correct, error_message = (

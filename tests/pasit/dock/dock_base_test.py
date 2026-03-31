@@ -44,11 +44,33 @@ class DockBaseTest(pasit_test.PasitTestClass):
     self.dut.enable_servo_power()
     super().teardown_test()  # pylint:disable=attribute-error
 
+  def plug_in_dock(self, set_power: bool = True) -> None:
+    """Plugs in the dock to the DUT."""
+    logging.info('Plugging in the Dock (set_power=%s).', set_power)
+    self.passport_host.activate_device_by_type(
+        self.DEVICE_TYPE_DOCK, set_power=set_power
+    )
+
+  def unplug_dock(self) -> None:
+    """Unplugs the dock from the DUT."""
+    logging.info('Unplugging the Dock.')
+    self.passport_host.deactivate_device_by_type(self.DEVICE_TYPE_DOCK)
+
   def plug_in_device_via_dock(
       self,
       device_type: pasit_host_pb2.PasitHost.Device.Type,
       set_power: bool = True,
-  )-> None:
+  ) -> None:
+    """Activates a peripheral routed through the dock.
+
+    Looks up the dock-specific path for the device and activates it.
+    Skips the test if the current configuration does not support
+    connecting this device type via a dock.
+
+    Args:
+      device_type: The type of device to plug in.
+      set_power: Whether to power the device on.
+    """
     device_name = pasit_test.get_device_type_name(device_type)
     try:
       tag = self.connector.get_peripheral_path_tag(
@@ -73,7 +95,7 @@ class DockBaseTest(pasit_test.PasitTestClass):
     )
 
   def verify_dut_powered(self, expected_charging: bool = True) -> None:
-    """Verifies the power state of the DUT with retries."""
+    """Verifies the DUT charging state with retries and asserts the result."""
     state_msg = 'powered' if expected_charging else 'not powered'
     logging.info('Verifying if DUT is %s.', state_msg)
     is_powered = retry.retry(
