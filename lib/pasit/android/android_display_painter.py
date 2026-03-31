@@ -128,7 +128,7 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
         policy=START_COLOR_FILL_TEST_APP_RETRY_POLICY,
     )
     # maximize the window that shows custom background color
-    self._maximize_color_fill_test_app_window()
+    self.maximize_color_window()
 
   def clean_color_on_display(self):
     """Cleans up the color on the display.
@@ -298,7 +298,7 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
           'Failed to get color fill test app window count'
       ) from e
 
-  def _maximize_color_fill_test_app_window(self) -> None:
+  def maximize_color_window(self) -> None:
     """Maximizes the window that shows custom background color.
 
     Raises:
@@ -306,13 +306,21 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
       maximized.
     """
     try:
-      button = self.controller.ui(
-          desc=f'Maximize {self.COLOR_FILL_TEST_APP_WINDOW_DESCRIPTION}'
-      )
-      if button.exists:
-        button.click()
+      button = self.controller.ui(res='com.android.systemui:id/maximize_window')
+      if button.wait.exists(timeout=datetime.timedelta(seconds=5)):
+        button_text = button.description
+        if 'Restore' in button_text:
+          logging.debug('Window is already maximized.')
+        elif 'Max' in button_text:
+          button.click()
+        else:
+          logging.warning(
+              'Maximize button has unexpected text: %s. Skipping window'
+              ' maximization.',
+              button_text,
+          )
       else:
-        logging.debug(
+        logging.warning(
             'Maximize button not found for color fill test app window, skipping'
             ' window maximization.'
         )
