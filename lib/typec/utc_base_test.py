@@ -66,6 +66,7 @@ class UtcBaseTest(base_test.BaseTestClass):
   ads: list[android_device.AndroidDevice]
   dut: android_device.AndroidDevice
   enabled_ports: list[int]
+  keep_servo_power: bool = False
 
   def setup_class(self):
     super().setup_class()
@@ -94,7 +95,12 @@ class UtcBaseTest(base_test.BaseTestClass):
     # Setup servo if connected.
     hostname = self.ads[0].serial.split(':')[0]
     self.servo = pasit_device.create_servo(self, hostname)
-    if self.servo:
+
+    if self.servo and self.keep_servo_power:
+      # make sure servo power is turned on, dont rely on the other tests to do
+      # this.
+      self.servo.enable_servo_power()
+    elif self.servo:
       self.servo.disable_servo_power()
 
     # Make ADB run as root from the start. Some dts/libtypec actions require
@@ -102,6 +108,31 @@ class UtcBaseTest(base_test.BaseTestClass):
     self.dut.adb.root()
 
     self.passport.save_topology_diagram(self.log_path)
+
+  def on_fail(self, record):
+    super().on_fail(record)
+    logging.info('Test failed. Collecting type-c debug info...')
+
+    # Loops 0 through 5, reasurance that this will not loop forever.
+    for port in range(6):
+      try:
+        output = self.dut.adb.shell(['ectool', 'typecstatus', str(port)])
+        if isinstance(output, bytes):
+          output = output.decode('utf-8', errors='replace')
+        logging.info('ectool typecstatus %s:\n%s', port, output)
+      except Exception as e:
+        # Assuming failure means no more ports exist, so we break
+        logging.info('Stopped checking typecstatus at port %s: %s', port, e)
+        break
+
+    # Check mux info independently
+    try:
+      output = self.dut.adb.shell(['ectool', 'usbpdmuxinfo'])
+      if isinstance(output, bytes):
+        output = output.decode('utf-8', errors='replace')
+      logging.info('ectool usbpdmuxinfo:\n%s', output)
+    except Exception as e:
+      logging.warning('Failed to run ectool usbpdmuxinfo: %s', e)
 
   def teardown_test(self):
     # Reset the tester's state.
