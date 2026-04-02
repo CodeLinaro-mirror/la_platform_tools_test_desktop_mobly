@@ -97,8 +97,8 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._user_tools.logout()
     # uninstall apks to avoid INSTALL_FAILED_UPDATE_INCOMPATIBLE errors
     self._snippets.uninstall_all()
-    self._snippets.install_and_load_mbs(android_user_tools.LOGIN_SCREEN_USER_ID)
-    self._snippets.register_uiautomator()
+    self._snippets.install(android_user_tools.LOGIN_SCREEN_USER_ID)
+    self._snippets.register()
     self._ui_watcher.add(self._PROCESS_NOT_RESPONDING_PARAMS)
     self._ui_watcher.add(self._ANDROID_SETUP_KEEPS_STOPPING_PARAMS)
     self._user_tools.login()
@@ -332,7 +332,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       # _stop_services() alone does not.
       self.controller.services.pause_all()
       self._stop_services()
-      self._snippets.reinstall_uiautomator()
+      self._snippets.install(android_user_tools.LOGIN_SCREEN_USER_ID)
       self._power_on_routine()
     except Exception as e:  # pylint: disable=broad-except
       raise PasitDeviceError('Failed to recover from unexpected reboot.') from e
