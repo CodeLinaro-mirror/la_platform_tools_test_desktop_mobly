@@ -37,6 +37,9 @@ FORM_FACTORS_SUPPORTING_TABLET_MODE = [
         'b/471033230',  # Keyboard/mouse work after suspend/resume
         'b/471032468',  # Keyboard/mouse work after unplug/plug back in,
         'b/384771339',  # Keyboard/mouse work in tablet mode
+        'b/352597842',  # P0 keys from the universal keycode library
+        'b/369447611',  # P1 keys from the universal keycode library
+        'b/369446958',  # P2 keys from the universal keycode library
     ],
 )
 @functools.generate_tests
