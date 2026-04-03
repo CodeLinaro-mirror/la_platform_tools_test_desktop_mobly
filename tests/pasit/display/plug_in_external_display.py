@@ -118,7 +118,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
         external_display_count
     )
 
-    self._verify_external_display_colors(display_map, external_display_ids)
+    self.verify_external_display_colors(display_map, external_display_ids)
 
 
 if __name__ == '__main__':
