@@ -32,10 +32,10 @@ class HIDLockUnlockTest(persistent_hid_base_test.PersistentHIDBaseTest):
     self.hid.stop_key_capture()
     super().teardown_test()  # pylint: disable=attribute-error
 
-  def test_keyboard_after_lock_unlock(self):
+  def test_hid_after_lock_unlock(self):
     self.dut.user_tools.lock()
     self.dut.user_tools.unlock()
-    self.validate_keyboard_input(self.hid)
+    self.verify_input(self.hid)
 
 
 if __name__ == '__main__':
