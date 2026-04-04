@@ -36,6 +36,9 @@ from pasit.dock import dock_base_test
         'b/378774075',  # Ethernet interface provided by docking station
         'b/471032860',  # Dock/peripherals work after boot/reboot/suspend/resume
         'b/471033476',  # Common peripherals function through dock
+        'b/498337108',  # Displays work after startup, resume and reboot
+        'b/498338005',  # Connect external displays via dock
+        'b/498337466',  # Connect to an external display
     ],
 )
 @functools.generate_tests

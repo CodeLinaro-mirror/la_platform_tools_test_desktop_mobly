@@ -32,7 +32,7 @@ from pasit.display import display_base_test
 
 @DesktopTest(
     cujs=[
-        'b/476200925',  # External display(s) work when clamshell lid is shut
+        'b/498337446',  # Internal display works with external displays
     ],
 )
 @functools.generate_tests

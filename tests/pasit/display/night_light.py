@@ -16,6 +16,7 @@
 
 import logging
 
+from android.platform.test.annotations import DesktopTest
 from lib.pasit import color_capturer
 from lib.pasit import peripheral_connector
 from lib.utils import functools
@@ -28,6 +29,11 @@ _NIGHT_LIGHT_TEMP_WARM = 2597
 _NIGHT_LIGHT_TEMP_COOL = 4000
 
 
+@DesktopTest(
+    cujs=[
+        'b/498336980',  # Night Light across all connected external displays
+    ],
+)
 @functools.generate_tests
 class NightLightTest(display_base_test.DisplayBaseTest):
   """Verifies color temperature shift on internal and external screens."""

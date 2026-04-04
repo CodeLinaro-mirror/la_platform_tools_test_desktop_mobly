@@ -23,7 +23,7 @@ from pasit.display import display_base_test
 
 @DesktopTest(
     cujs=[
-        'b/471032860',  # Dock and peripherals work after reboot/shutdown
+        'b/498337108',  # Displays work after startup, resume and reboot
     ],
     manual=[
         'al_connect_disconnect_scenarios.disconnect_display_while_al_device_shutting_down',

@@ -32,6 +32,10 @@ _EXTERNAL_DISPLAY_COUNT_AFTER_PLUG_IN = 2
 @DesktopTest(
     cujs=[
         'b/471032860',  # Dock and peripherals work after reboot/suspend
+        'b/498336979',  # Connect two external displays via daisy chain
+        'b/498337187',  # Connect up to 2 external displays at a time
+        'b/498337446',  # Internal display works with external displays
+        'b/498338005',  # Connect external displays via dock
     ],
     manual=[
         'al_connect_disconnect_scenarios.boot_al_device_with_new_display_connected',

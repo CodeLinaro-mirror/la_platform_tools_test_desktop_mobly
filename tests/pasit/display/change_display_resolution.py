@@ -17,6 +17,7 @@
 import enum
 import logging
 
+from android.platform.test.annotations import DesktopTest
 from lib.pasit import pasit_display
 from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
@@ -33,6 +34,13 @@ class ResolutionType(enum.Enum):
   HIGHEST = 'highest'
 
 
+# TODO: b/499369589 - Add refresh rate support to the test.
+@DesktopTest(
+    cujs=[
+        'b/498337568',  # Display resolution/refresh rate applied correctly
+        'b/498337593',  # Use max supported resolutions and refresh rates
+    ],
+)
 @functools.generate_tests
 class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
   """Test changing external display resolutions with dock and dockless mode."""
