@@ -59,13 +59,18 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   TMP_DIR = '/data/local/tmp/'
 
   _PROCESS_NOT_RESPONDING_PARAMS = ui_watcher.UIWatcherParams(
-      text_to_match="Process system isn't responding",
+      text_pattern_to_match="Process system isn't responding",
       text_to_click='Close app',
   )
 
   _ANDROID_SETUP_KEEPS_STOPPING_PARAMS = ui_watcher.UIWatcherParams(
-      text_to_match='Android Setup keeps stopping',
+      text_pattern_to_match='Android Setup keeps stopping',
       text_to_click='Close app',
+  )
+
+  _USB_DEVICE_AUTHORIZATION_PARAMS = ui_watcher.UIWatcherParams(
+      text_pattern_to_match=r'Allow USB devices? to connect\?',
+      text_to_click='Allow',
   )
 
   def __init__(
@@ -101,6 +106,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._snippets.register()
     self._ui_watcher.add(self._PROCESS_NOT_RESPONDING_PARAMS)
     self._ui_watcher.add(self._ANDROID_SETUP_KEEPS_STOPPING_PARAMS)
+    self._ui_watcher.add(self._USB_DEVICE_AUTHORIZATION_PARAMS)
     self._user_tools.login()
     self._boot_id = None
     self._update_boot_id()
