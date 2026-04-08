@@ -783,8 +783,7 @@ class PassportHost:
       duration_seconds: The duration of the video to capture in seconds.
     """
     logging.debug(
-        'Capturing video from cameras %s to directory with duration %d'
-        ' seconds',
+        'Capturing video from cameras %s to directory with duration %d seconds',
         camera_ids,
         duration_seconds,
     )
@@ -913,44 +912,45 @@ class PassportHost:
 
   def save_topology_diagram(self, log_dir: str) -> None:
     try:
-      graph_content = '''{
+      graph_content = """{
         node [shape=plain];
         ranksep = 1.2;
-      '''
+      """
       for device in self.topology.devices:
         ports = ''
         for connection in self.topology.connections:
           if device.id == connection.parent_id:
             if connection.parent_port:
-              conn_type = "" if connection.parent_port == '' else connection.parent_port
-              ports += f'<TR><TD PORT="p{connection.parent_port}"> Port {conn_type} </TD></TR>\n'
+              ports += (
+                  f'<TR><TD PORT="p{connection.parent_port}"> Port'
+                  f' {connection.parent_port} </TD></TR>\n'
+              )
 
-        graph_content += (
-            f'"{device.id}"'
-            f''' [label=<
+        graph_content += f'"{device.id}"' f""" [label=<
                   <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
                       <TR><TD>{device.id}<BR/>{pasit_host_pb2.PasitHost.Device.Type.Name(device.type)}</TD></TR>
                       {ports}
                   </TABLE>>];\n
-              '''
-      )
+              """
       for connection in self.topology.connections:
-        parent_port = f':"p{connection.parent_port}"' if connection.parent_port != '' else ''
+        parent_port = (
+            f':"p{connection.parent_port}"' if connection.parent_port else ''
+        )
         label = f'label="Tags: [{','.join(str(x) for x in connection.tags)}]"'
         label = label if label != 'label="Tags: []"' else ''
-        graph_content += (
-            f'''"{connection.parent_id}"{parent_port} -> "{connection.child_id}" [
+        graph_content += f""""{connection.parent_id}"{parent_port} -> "{connection.child_id}" [
                 labeldistance="10",
                 {label}
               ];\n
-            '''
-        )
+            """
 
-      graph_content += "}"
+      graph_content += '}'
 
-      topology_html = constants.HTML_GRAPH_TEMPLATE.format(content=graph_content)
+      topology_html = constants.HTML_GRAPH_TEMPLATE.format(
+          content=graph_content
+      )
 
-      with open(os.path.join(log_dir, "topology.html"), 'w') as f:
+      with open(os.path.join(log_dir, 'topology.html'), 'w') as f:
         f.write(topology_html)
     except Exception as e:
       # Don't fail the test if we can't save the image.
