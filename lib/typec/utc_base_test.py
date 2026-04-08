@@ -92,9 +92,15 @@ class UtcBaseTest(base_test.BaseTestClass):
     self.ads = self.register_controller(android_device)
     self.dut = typec_android_device.TypecAndroidDevice(self.ads[0])
 
+    # Make ADB run as root from the start. Some dts/libtypec actions require
+    # this.
+    self.dut.controller.root_adb()
+
     # Setup servo if connected.
     hostname = self.ads[0].serial.split(':')[0]
     self.servo = pasit_device.create_servo(self, hostname)
+
+    self.dut.disable_sleep_capability()
 
     if self.servo and self.keep_servo_power:
       # make sure servo power is turned on, dont rely on the other tests to do
@@ -102,10 +108,6 @@ class UtcBaseTest(base_test.BaseTestClass):
       self.servo.enable_servo_power()
     elif self.servo:
       self.servo.disable_servo_power()
-
-    # Make ADB run as root from the start. Some dts/libtypec actions require
-    # this.
-    self.dut.adb.root()
 
     self.passport.save_topology_diagram(self.log_path)
 
@@ -139,6 +141,10 @@ class UtcBaseTest(base_test.BaseTestClass):
       logging.info('ectool usbpdmuxinfo:\n%s', output)
     except Exception as e:
       logging.warning('Failed to run ectool usbpdmuxinfo: %s', e)
+
+  def setup_test(self):
+    super().setup_test()
+    self.dut.disable_sleep_capability()
 
   def teardown_test(self):
     # Reset the tester's state.
