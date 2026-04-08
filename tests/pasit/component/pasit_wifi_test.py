@@ -64,12 +64,11 @@ class PasitWifiTest(pasit_test.PasitTestClass):
     """Verifies that WiFi scanning retrieves available networks."""
     results = self.wifi.scan()
     logging.info('Found %d WiFi networks in scan.', len(results))
-
     asserts.assert_true(len(results) > 0, 'No WiFi networks found in scan.')
 
     for network in results:
       logging.debug('Scan Result: %s (BSSID: %s)', network.ssid, network.bssid)
-      asserts.assert_true(network.ssid, 'Scan result contains empty SSID.')
+      asserts.assert_true(network.bssid, 'Scan result contains empty BSSID.')
 
   def test_connect_using_defaults(self):
     """Verifies connection by passing credentials at call time."""
@@ -79,7 +78,6 @@ class PasitWifiTest(pasit_test.PasitTestClass):
         not ssid, 'Skipping: "wifi_ssid" not provided in user_params.'
     )
 
-    logging.info('Connecting to WiFi: %s', ssid)
     success = self.wifi.connect(ssid=ssid, password=pwd)
 
     asserts.assert_true(success, f'Failed to connect to {ssid}')
