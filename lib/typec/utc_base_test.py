@@ -144,6 +144,10 @@ class UtcBaseTest(base_test.BaseTestClass):
 
   def setup_test(self):
     super().setup_test()
+    asserts.assert_true(
+        self.dut.wait_for_device_online(),
+        'DUT is not reachable.',
+    )
     self.dut.disable_sleep_capability()
 
   def teardown_test(self):

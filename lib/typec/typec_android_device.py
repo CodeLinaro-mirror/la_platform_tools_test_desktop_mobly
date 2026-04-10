@@ -126,6 +126,26 @@ class TypecAndroidDevice:
     self._stop_services()
     self._suspend()
 
+  def wait_for_device_online(
+      self,
+      interval: int = DEFAULT_RETRY_INTERVAL_SECONDS,
+      max_retries: int = 30,
+  ) -> bool:
+    """Waits for the device to be online.
+
+    Args:
+      interval: The interval between retries.
+      max_retries: The maximum number of retries.
+
+    Returns:
+      True if the device is online, False if the device is offline.
+    """
+    return retry.retry(
+        lambda: self.is_device_online(self.OFFLINE_TIMEOUT_SECONDS),
+        until=lambda is_online: is_online,
+        policy=retry.RetryPolicy(max_tries=max_retries, delay_seconds=interval),
+    )
+
   def is_device_online(self, timeout: int) -> bool:
     try:
       self.controller.adb.shell(['echo', 'hello'], timeout=timeout)
