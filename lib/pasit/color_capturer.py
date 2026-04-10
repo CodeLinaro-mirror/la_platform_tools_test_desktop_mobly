@@ -296,7 +296,7 @@ class MatchedColorIterator(HSVMatchInfoIterator):
           image.HSV(h=165, s=1.0, v=1.0),
       ),
       image.NamedColor.BLUE.name: image.HSVMask(
-          image.HSV(h=210, s=0.45, v=0.55),
+          image.HSV(h=180, s=0.45, v=0.55),
           image.HSV(h=270, s=1.0, v=1.0),
       ),
       image.NamedColor.BLACK.name: image.HSVMask(
