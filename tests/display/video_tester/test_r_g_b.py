@@ -35,7 +35,6 @@ class RGBTest(ucd_test_base.UcdTestBase):
 
   display: pasit_display.PasitDisplay
   painter: display_painter.DisplayPainter
-  internal_display_id: str
   _DISPLAY_STABILIZATION_TIME_SECONDS = 4
 
   def pre_run(self):
@@ -56,7 +55,6 @@ class RGBTest(ucd_test_base.UcdTestBase):
   def setup_class(self):
     super().setup_class()
     self.painter = self.create(display_painter)
-    self.internal_display_id = self.helper.get_internal_display_id()
 
   def teardown_test(self):
     self.painter.safe_clean_color_on_display()
@@ -75,9 +73,7 @@ class RGBTest(ucd_test_base.UcdTestBase):
     self._ucd_manager.replug_displays(
         display_count=display_count, wait_for_active=True
     )
-    external_display_ids = self.helper.get_external_display_ids(
-        self.internal_display_id, display_count
-    )
+    external_display_ids = self.helper.get_external_display_ids(display_count)
 
     for display_id in external_display_ids:
       print(f"Showing color {color.value} on display {display_id}")
