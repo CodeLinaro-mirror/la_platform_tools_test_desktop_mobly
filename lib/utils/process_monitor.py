@@ -148,6 +148,6 @@ class ProcessMonitor:
         time.sleep(self._WATCHER_THREAD_LOOP_INTERVAL_SECONDS)
       self.log.debug('Watcher is cancelled.')
     except Exception as e:  # pylint: disable=broad-except
-      self.log.warning('Watcher thread is interrupted: %s', e)
+      self.log.warning('Watcher thread is interrupted: %s', e, exc_info=True)
     finally:
       self._process.stop()
