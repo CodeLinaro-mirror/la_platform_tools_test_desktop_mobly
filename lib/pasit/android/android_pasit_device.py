@@ -181,10 +181,14 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     # if device was previously suspended ensure that the wakelocks are restored
     self._set_wakup_timeout(0)
 
-  def _power_on_routine(self, login: bool = True):
+  def _power_on_routine(
+      self, login: bool = True, reinstall_snippets: bool = False
+  ):
     self._wait_for_boot_completion()
     self._update_boot_id()
     self.controller.root_adb()
+    if reinstall_snippets:
+      self._snippets.install(android_user_tools.LOGIN_SCREEN_USER_ID)
     # resume process monitors after root_adb
     self._process_monitor_group.resume_all()
 
@@ -333,13 +337,13 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   def recover_unexpected_reboot(self):
     if not self.unexpected_reboots():
       return
+    self._wait_for_boot_completion()
     try:
       # pause before stop seems to work through the unexpected reboot, while
       # _stop_services() alone does not.
       self.controller.services.pause_all()
       self._stop_services()
-      self._snippets.install(android_user_tools.LOGIN_SCREEN_USER_ID)
-      self._power_on_routine()
+      self._power_on_routine(reinstall_snippets=True)
     except Exception as e:  # pylint: disable=broad-except
       raise PasitDeviceError('Failed to recover from unexpected reboot.') from e
     # check uiautomator after recovery to ensure that mobly services/snippets
