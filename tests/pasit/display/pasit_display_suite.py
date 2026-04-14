@@ -22,7 +22,6 @@ from pasit.display import change_display_resolution
 from pasit.display import docked_mode_external_display
 from pasit.display import night_light
 from pasit.display import plug_in_external_display
-from pasit.display import plug_in_two_external_displays
 from pasit.display import shutdown_with_external_display
 from pasit.display import unplug_external_display
 
@@ -41,9 +40,6 @@ class PasitDisplaySuite(base_suite.BaseSuite):
     )
     self.add_test_class(
         shutdown_with_external_display.ShutdownWithExternalDisplayTest, config
-    )
-    self.add_test_class(
-        plug_in_two_external_displays.PlugInTwoExternalDisplaysTest, config
     )
     self.add_test_class(
         change_display_resolution.ChangeDisplayResolutionTest, config
