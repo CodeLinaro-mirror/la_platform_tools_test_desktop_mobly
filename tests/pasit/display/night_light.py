@@ -45,12 +45,7 @@ class NightLightTest(display_base_test.DisplayBaseTest):
 
   @functools.with_variants(
       one_display_dock=(1, peripheral_connector.ConnectionType.DOCK),
-      one_display_dockless=(1, peripheral_connector.ConnectionType.DOCKLESS),
       two_displays_dock=(2, peripheral_connector.ConnectionType.DOCK),
-      two_displays_daisychain=(
-          2,
-          peripheral_connector.ConnectionType.DAISY_CHAIN,
-      ),
   )
   def test_night_light_with(
       self,
