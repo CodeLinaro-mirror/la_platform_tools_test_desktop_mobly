@@ -41,7 +41,7 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
   def teardown_test(self):
     """Handle the teardown for the test."""
     self.dut.set_lid_open()
-    super().teardown_test()
+    super().teardown_test()  # pylint: disable=attribute-error
 
   @functools.with_dimensions(
       reboot=dut_state_manager.PowerAction.REBOOT,
@@ -70,7 +70,7 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
         power_action == dut_state_manager.PowerAction.REBOOT
         and connection_type == peripheral_connector.ConnectionType.DOCK
         and external_display_count > 1,
-        'b/489083801 reboot with dock_two_display failing.'
+        'b/489083801 reboot with dock_two_display failing.',
     )
     self.skip_if_servo_needed_and_not_configured(power_action)
     internal_display_id = self.helper.get_internal_display_id()
@@ -85,7 +85,7 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
     display_id_to_camera_id = self.map_displays_to_cameras_with_retries()
     # pylint: disable=unused-variable
     external_display_ids = self.helper.get_external_display_ids(
-        internal_display_id, external_display_count
+        external_display_count
     )
 
     self._close_lid()
@@ -111,7 +111,7 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
     # are swapped after the lid is closed. Inactive display IDs are still
     # being returned alongside active ones, causing the camera mapping
     # to become stale.
-    # self._verify_external_display_colors_after_lid_closed(
+    # self._verify_external_display_colors(
     #     display_id_to_camera_id, external_display_ids
     # )
 
@@ -148,13 +148,12 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
 
     display_id_to_camera_id = self.map_displays_to_cameras_with_retries()
     external_display_ids = self.helper.get_external_display_ids(
-        internal_display_id, external_display_count
+        external_display_count
     )
 
     self.painter.show_color_on_display(
         image.NamedColor.RED.value, internal_display_id
     )
-    self.painter.maximize_color_window()
 
     self._close_lid()
     self.verify_display_count(
@@ -190,34 +189,6 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
     """Closes the lid of the DUT to enter docked mode."""
     logging.info('Closing lid to enter docked mode.')
     self.dut.set_lid_closed()
-
-  def _verify_external_display_colors_after_lid_closed(
-      self,
-      display_id_to_camera_id: dict[pasit_display.PasitDisplay.DisplayId, str],
-      external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
-  ):
-    """Test that external display shows correct color after lid is closed."""
-
-    colors = [
-        image.NamedColor.RED,
-        image.NamedColor.GREEN,
-        image.NamedColor.BLUE,
-    ]
-
-    display_id_to_color = dict(zip(external_display_ids, colors))
-    for display_id, color in display_id_to_color.items():
-      self.painter.show_color_on_display(color.value, display_id)
-      self.capture_screenshots(
-          f'external_display_{display_id}_shows_{color.name}_after_lid_close'
-      )
-
-    for display_id, color in display_id_to_color.items():
-      self.verify_captured_color(
-          display_id_to_camera_id[display_id],
-          color,
-          f'{color}_on_external_{display_id}',
-          f'External display {display_id} failed to show {color}.',
-      )
 
   def _verify_internal_display_is_blank(
       self,

@@ -17,10 +17,10 @@
 import logging
 
 from android.platform.test.annotations import DesktopTest
+from lib.pasit import hid_emulator
 from lib.pasit import hid_keys
 from lib.pasit import pasit_device
 from mobly import asserts
-from mobly import records
 from mobly import test_runner
 from pasit.hid import persistent_hid_base_test
 
@@ -34,13 +34,11 @@ from pasit.hid import persistent_hid_base_test
 class HIDWakeTest(persistent_hid_base_test.PersistentHIDBaseTest):
   """Wake DUT from suspend using keyboard HID (Dock path only)."""
 
-  def on_fail(self, record: records.TestResultRecord) -> None:
-    # If the test fails, make sure the DUT is awake and online before the next
-    # test runs. The teardown_test method of the PasitTestClass is not called
-    # in the HIDBaseTest so the recovery routine is not run.
-    if hasattr(self, 'dut'):
-      self.dut.wakeup()
-    super().on_fail(record)  # pylint: disable=attribute-error
+  def teardown_test(self) -> None:
+    if not self.dut.power_on_if_offline():
+      # If the DUT was already online, perform the wakeup routine.
+      self.dut.wakeup(wakeup_routine_only=True)
+    super().teardown_test()  # pylint: disable=attribute-error
 
   def test_wake_on_keyboard_keypress(self) -> None:
     """Verify DUT wakes from suspend on key press.
@@ -57,13 +55,25 @@ class HIDWakeTest(persistent_hid_base_test.PersistentHIDBaseTest):
     self.emulator.keypress([hid_keys.ArrowPad.ARROW_LEFT])
     self.emulator.keypress([hid_keys.ArrowPad.ARROW_UP])
 
-    logging.info('Waiting for DUT to wake up from suspend...')
+    self._verify_dut_woke_up('keyboard key press')
+
+  def test_wake_on_mouse_click(self) -> None:
+    """Verify DUT wakes from suspend on mouse click."""
+    logging.info('Suspending DUT')
+    self.dut.suspend()
+
+    self.emulator.mouse_click(hid_emulator.MouseButton.LEFT)
+    # need subsequent mouse-clicks to wake DUT from suspend
+    self.emulator.mouse_click(hid_emulator.MouseButton.RIGHT)
+
+    self._verify_dut_woke_up('mouse click')
+
+  def _verify_dut_woke_up(self, action: str) -> None:
     try:
       self.dut.wait_for_device_online()
+      logging.info('DUT woke up from suspend on %s', action)
     except pasit_device.PasitDeviceError:
-      asserts.fail('DUT failed to wake on keyboard key press')
-
-    logging.info('DUT woke up from suspend on keyboard key press')
+      asserts.fail(f'DUT failed to wake on {action}')
 
 
 if __name__ == '__main__':

@@ -44,6 +44,20 @@ python_library_host {
 }
 
 python_library_host {
+    name: "py-hid-helper",
+    srcs: [
+        "hid_helper.py",
+    ],
+    libs: [
+        "mobly",
+        "py-desktop-utils",
+        "py-pasit-hid",
+        "py-test-policy",
+    ],
+    pkg_path: "lib/pasit",
+}
+
+python_library_host {
     name: "py-display-camera-mapper",
     srcs: [
         "display_camera_mapper.py",
@@ -84,7 +98,11 @@ python_library_host {
         "*/android_ui_tools.py",
         "*/dumpsys_battery_parser.py",
         "*/screen_recorder.py",
+        "*/input_recorder.py",
+        "*/adb_command_monitor.py",
+        "*/process_monitor_group.py",
         "*/ui_watcher.py",
+        "*/device_state_parser.py",
     ],
     exclude_srcs: ["passport/*"],
     libs: [
@@ -228,6 +246,7 @@ python_test_host {
     },
     libs: [
         "py-display-helper",
+        "py-hid-helper",
         "py-display-camera-mapper",
         "py-display-painter",
         "py-pasit-camera",
@@ -301,6 +320,22 @@ python_test_host {
 }
 
 python_test_host {
+    name: "device_state_parser_test",
+    team: "trendy_team_desktop_peripherals",
+    main: "android/device_state_parser_test.py",
+    srcs: [
+        "android/device_state_parser_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "py-pasit-device",
+        "py-pasit-test",
+    ],
+}
+
+python_test_host {
     name: "color_capturer_test",
     team: "trendy_team_desktop_peripherals",
     srcs: [
@@ -350,6 +385,21 @@ python_test_host {
     ],
 }
 
+python_test_host {
+    name: "android_pasit_network_test",
+    team: "trendy_team_desktop_peripherals",
+    main: "android/android_pasit_network_test.py",
+    srcs: [
+        "android/android_pasit_network_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "py-pasit-network",
+    ],
+}
+
 python_library_host {
     name: "py-network-helper",
     srcs: [
@@ -361,4 +411,38 @@ python_library_host {
         "py-test-policy",
     ],
     pkg_path: "lib/pasit",
+}
+
+python_test_host {
+    name: "adb_command_monitor_test",
+    team: "trendy_team_desktop_peripherals",
+    main: "android/adb_command_monitor_test.py",
+    srcs: [
+        "android/adb_command_monitor_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "mobly",
+        "py-desktop-utils",
+        "py-pasit-device",
+    ],
+}
+
+python_test_host {
+    name: "process_monitor_group_test",
+    team: "trendy_team_desktop_peripherals",
+    main: "android/process_monitor_group_test.py",
+    srcs: [
+        "android/process_monitor_group_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "mobly",
+        "py-desktop-utils",
+        "py-pasit-device",
+    ],
 }
