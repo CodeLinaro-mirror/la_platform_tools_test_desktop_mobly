@@ -64,9 +64,40 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
 
   def teardown_test(self):
     """Handle the teardown for the test."""
+    if self.dut.is_device_offline():
+      logging.warning('DUT is offline, skipping display teardown.')
+      super().teardown_test()
+      return
+
     self.display.save_debug_info(self.current_test_info.output_path)
     self.painter.safe_clean_color_on_display()
+
+    teardown_display_count_matches_expected = True
+    if hasattr(self, 'helper'):
+      self.passport_host.reset()
+      display_count = self.helper.get_display_count(
+          test_policy.DisplayTestPolicy.EXPECTED_DISPLAY_COUNT_ON_TEARDOWN
+      )
+      if (
+          display_count
+          != test_policy.DisplayTestPolicy.EXPECTED_DISPLAY_COUNT_ON_TEARDOWN
+      ):
+        teardown_display_count_matches_expected = False
+        # ensure that reboot policy is triggered if the display count is not
+        # as expected.
+        self.mark_test_failed()
+
     super().teardown_test()
+    # Assert for the failure after super().teardown_test() which will trigger
+    # the reboot policy.
+    asserts.assert_equal(
+        teardown_display_count_matches_expected,
+        test_policy.DisplayTestPolicy.EXPECTED_DISPLAY_COUNT_ON_TEARDOWN,
+        'Display disconnect was not detected. Display count is not as expected '
+        'after disconnecting all external displays. Expected only'
+        f' {test_policy.DisplayTestPolicy.EXPECTED_DISPLAY_COUNT_ON_TEARDOWN}'
+        ' (internal) display.',
+    )
 
   def teardown_class(self):
     """Handle the teardown for the class."""
@@ -189,15 +220,18 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     Args:
       camera_id: The camera ID to use for the verification.
       expected_color: The expected color to verify.
-      camera_capture_name: Prefix for the image name to use for the capture.
+      camera_capture_name: Prefix for the image name to use for the capture. The
+        capture will be saved as
+        {log_path}/{timestamp}_{camera_capture_name}_from_camera{camera_id}.
       failure_message: The message to use for the assertion if the verification
         fails.
     """
+
     match_status = retry.retry(
         lambda: self.camera_mapper.try_match_color(
             camera_id,
             expected_color,
-            f'{camera_capture_name}_from_camera{camera_id}',
+            f'{camera_capture_name}',
         ),
         until=lambda status: status,
         policy=test_policy.DisplayTestPolicy.MATCH_COLOR_RETRY_POLICY,

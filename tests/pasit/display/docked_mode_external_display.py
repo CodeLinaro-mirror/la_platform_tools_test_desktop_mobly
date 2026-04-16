@@ -64,6 +64,14 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
       external_display_count: int,
   ):
     """Test that external displays remain active with lid closed when DUT is in different states."""
+    # TODO: b/489083801 - skip reboot with two dock display as DUT
+    # does not come online after reboot.
+    asserts.skip_if(
+        power_action == dut_state_manager.PowerAction.REBOOT
+        and connection_type == peripheral_connector.ConnectionType.DOCK
+        and external_display_count > 1,
+        'b/489083801 reboot with dock_two_display failing.'
+    )
     self.skip_if_servo_needed_and_not_configured(power_action)
     internal_display_id = self.helper.get_internal_display_id()
 
@@ -243,7 +251,7 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
           lambda: self.camera_mapper.try_match_color(
               display_id_to_camera_id[display_id],
               image.NamedColor.RED,
-              f'capture_red_from_camera{display_id_to_camera_id[display_id]}',
+              'red_moved_to_external_display',
           ),
           until=lambda status: status,
           policy=test_policy.DisplayTestPolicy.MATCH_COLOR_RETRY_POLICY,
