@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Define display capabilities and EDIDs for supported boards"""
+"""Define display capabilities and EDIDs for supported models."""
 
 from typing import Dict
 
@@ -23,8 +23,8 @@ from mobly import asserts
 EdidForMaxMode = edid_for_max_supported_modes.EdidForMaxMode
 
 
-class BoardDisplayCapabilities:
-  """Stores the display capabilities of a board."""
+class ModelDisplayCapabilities:
+  """Stores the display capabilities of a model."""
 
   def __init__(
       self,
@@ -37,8 +37,8 @@ class BoardDisplayCapabilities:
     self.dsc = dsc
 
 
-class BoardKnownIssues:
-  """Stores the known issues of a board."""
+class ModelKnownIssues:
+  """Stores the known issues of a model."""
 
   def __init__(
       self,
@@ -53,67 +53,67 @@ class BoardKnownIssues:
     self.disable_dsc = disable_dsc
 
 
-board_display_capabilities: Dict[str, BoardDisplayCapabilities] = {
-    'brya': BoardDisplayCapabilities(
+model_display_capabilities: Dict[str, ModelDisplayCapabilities] = {
+    'redrix': ModelDisplayCapabilities(
         edid_for_max_mode=edid_for_max_supported_modes.edid_8k_30Hz_Timings,
         dp_spec=video_tester_service_pb2.VideoSpecification.VIDEO_SPECIFICATION_DP_1_4,
         dsc=True,
     ),
-    'fatcat': BoardDisplayCapabilities(
+    'fatcat': ModelDisplayCapabilities(
         edid_for_max_mode=edid_for_max_supported_modes.edid_4k_160Hz_Timings,
         dp_spec=video_tester_service_pb2.VideoSpecification.VIDEO_SPECIFICATION_DP_2_1,
         dsc=False,
     ),
-    'ruby': BoardDisplayCapabilities(
+    'ruby': ModelDisplayCapabilities(
         edid_for_max_mode=edid_for_max_supported_modes.edid_4k_160Hz_Timings,
         dp_spec=video_tester_service_pb2.VideoSpecification.VIDEO_SPECIFICATION_DP_2_1,
         dsc=False,
     ),
-    'lapis': BoardDisplayCapabilities(
+    'lapis': ModelDisplayCapabilities(
         edid_for_max_mode=edid_for_max_supported_modes.edid_4k_160Hz_Timings,
         dp_spec=video_tester_service_pb2.VideoSpecification.VIDEO_SPECIFICATION_DP_2_1,
         dsc=False,
     ),
 }
 
-board_known_issues: Dict[str, BoardKnownIssues] = {
-    'fatcat': BoardKnownIssues(
+model_known_issues: Dict[str, ModelKnownIssues] = {
+    'fatcat': ModelKnownIssues(
         bug_ids=['b/491484276'],
         disable_dsc=True,
     ),
 }
 
 
-def get_board_display_capabilities(
-    board_name: str,
-) -> 'BoardDisplayCapabilities | None':
-  """Returns the BoardDisplayCapabilities object for a given board name.
+def get_model_display_capabilities(
+    model_name: str,
+) -> 'ModelDisplayCapabilities | None':
+  """Returns the ModelDisplayCapabilities object for a given model name.
 
   Args:
-    board_name: The name of the board (e.g., "fatcat", "brya").
+    model_name: The name of the model (e.g., "fatcat", "redrix").
 
   Returns:
-    The BoardDisplayCapabilities object or None if the board is not found.
+    The ModelDisplayCapabilities object or None if the model is not found.
   """
-  board_caps = board_display_capabilities.get(board_name)
+  model_caps = model_display_capabilities.get(model_name)
   asserts.assert_not_equal(
-      board_caps,
+      model_caps,
       None,
-      'Display capabilities for this board not found, please add this to'
-      ' board_display_capabilities',
+      'Display capabilities for this model not found, please add this to'
+      ' model_display_capabilities',
   )
-  return board_caps
+  return model_caps
 
 
-def get_board_known_issues(
-    board_name: str,
-) -> 'BoardKnownIssues | None':
-  """Returns the BoardKnownIssues object for a given board name.
+def get_model_known_issues(
+    model_name: str,
+) -> 'ModelKnownIssues | None':
+  """Returns the ModelKnownIssues object for a given model name.
 
   Args:
-    board_name: The name of the board (e.g., "fatcat", "brya").
+    model_name: The name of the model (e.g., "fatcat", "redrix").
 
   Returns:
-    The BoardKnownIssues object or None if the board is not found.
+    The ModelKnownIssues object or None if the model is not found.
   """
-  return board_known_issues.get(board_name)
+  return model_known_issues.get(model_name)
