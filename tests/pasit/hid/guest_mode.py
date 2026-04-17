@@ -14,12 +14,18 @@
 
 """Test that verifies HID detection and functionality."""
 
+from android.platform.test.annotations import DesktopTest
 from lib.pasit import hid_keys
 from lib.pasit import pasit_hid
 from mobly import test_runner
 from pasit.hid import hid_base_test
 
 
+@DesktopTest(
+    cujs=[
+        'b/471032970',  # Keyboard/mouse work in guest mode
+    ],
+)
 class GuestModeTest(hid_base_test.HIDBaseTest):
   """Test for HID detection and basic functionality in Guest Mode."""
 
@@ -31,7 +37,7 @@ class GuestModeTest(hid_base_test.HIDBaseTest):
     """
     super().setup_test()  # pylint: disable=attribute-error
     self.plug_in_hid_emulator()
-    self.emulator.initialize()
+    self.initialize_hid_emulator()
 
   def teardown_test(self):
     """Unplugs the HID emulator and unloads the HID snippet."""
@@ -48,6 +54,7 @@ class GuestModeTest(hid_base_test.HIDBaseTest):
     self.emulator.keypress([hid_keys.Function.ESCAPE])
     # hid snippet needs to be loaded after guest mode is enabled
     self.hid = self.create(pasit_hid)
+    self.verify_hid_emulator_devices(self.hid)
     self.validate_keyboard_input(self.hid)
 
 

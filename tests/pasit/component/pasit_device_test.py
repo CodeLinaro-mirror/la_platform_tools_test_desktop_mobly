@@ -17,7 +17,6 @@
 import logging
 
 from lib.pasit import pasit_device
-from lib.pasit.base import base_user_tools
 from lib.utils import functools
 from mobly import asserts
 from mobly import base_test
@@ -51,14 +50,29 @@ class PasitDeviceTest(base_test.BaseTestClass):
     logging.info('Cold resetting device...')
     self.dut.cold_reset()
 
-  def test_power_on_off_via_servo(self):
+  @functools.with_variants(
+      with_login=(True,),
+      without_login=(False,),
+  )
+  def test_power_on_off_via_servo(self, login: bool):
     asserts.skip_if(
         not self.dut.is_servo_configured(), 'Servo is not configured.'
     )
     logging.info('Powering off device...')
     self.dut.power_off()
     logging.info('Powering on device...')
-    self.dut.power_on()
+    self.dut.power_on(login=login)
+    if login:
+      asserts.assert_equal(
+          self.dut.user_tools.session_status(),
+          pasit_device.SessionStatus.LOGGED_IN,
+      )
+    else:
+      asserts.assert_equal(
+          self.dut.user_tools.session_status(),
+          pasit_device.SessionStatus.LOGGED_OUT,
+      )
+      self.dut.user_tools.login()
 
   def test_suspend(self):
     asserts.skip_if(
@@ -68,6 +82,14 @@ class PasitDeviceTest(base_test.BaseTestClass):
     self.dut.suspend()
     logging.info('Resuming device...')
     self.dut.wakeup()
+
+  def test_wakeup_routine_only(self):
+    """Tests that the device wake up can be called while the device is awake."""
+    asserts.skip_if(
+        not self.dut.is_servo_configured(), 'Servo is not configured.'
+    )
+    logging.info('Waking up device...')
+    self.dut.wakeup(wakeup_routine_only=True)
 
   def test_disable_enable_servo_power(self):
     asserts.skip_if(
@@ -119,50 +141,54 @@ class PasitDeviceTest(base_test.BaseTestClass):
   def test_lock_unlock(self):
     asserts.assert_equal(
         self.dut.user_tools.session_status(),
-        base_user_tools.SessionStatus.LOGGED_IN,
+        pasit_device.SessionStatus.LOGGED_IN,
     )
     self.dut.user_tools.lock()
     asserts.assert_equal(
         self.dut.user_tools.session_status(),
-        base_user_tools.SessionStatus.LOCKED,
+        pasit_device.SessionStatus.LOCKED,
     )
     self.dut.user_tools.unlock()
     asserts.assert_equal(
         self.dut.user_tools.session_status(),
-        base_user_tools.SessionStatus.LOGGED_IN,
+        pasit_device.SessionStatus.LOGGED_IN,
     )
 
   def test_guest_mode(self):
     asserts.assert_equal(
         self.dut.user_tools.session_status(),
-        base_user_tools.SessionStatus.LOGGED_IN,
+        pasit_device.SessionStatus.LOGGED_IN,
     )
     self.dut.user_tools.guest_mode()
     asserts.assert_equal(
         self.dut.user_tools.session_status(),
-        base_user_tools.SessionStatus.GUEST,
+        pasit_device.SessionStatus.GUEST,
     )
     self.dut.user_tools.logout()
     asserts.assert_equal(
         self.dut.user_tools.session_status(),
-        base_user_tools.SessionStatus.LOGGED_OUT,
+        pasit_device.SessionStatus.LOGGED_OUT,
     )
 
   @functools.with_variants(
-      settings=(pasit_device.PasitDevice.UiApplication.SETTINGS,),
-      files=(pasit_device.PasitDevice.UiApplication.FILES,),
+      settings=(pasit_device.UIApplication.SETTINGS,),
+      files=(pasit_device.UIApplication.FILES,),
   )
-  def test_launch_app(self, app: pasit_device.PasitDevice.UiApplication):
+  def test_launch_app(self, app: pasit_device.UIApplication):
     logging.info('Launching app...')
-    self.dut.launch_app(app)
-    asserts.assert_true(self.dut.wait_app_open(app), 'App did not open.')
+    self.dut.ui_tools.launch_app(app)
+    asserts.assert_true(
+        self.dut.ui_tools.wait_app_open(app), 'App did not open.'
+    )
     logging.info('Capturing screenshots after launching app...')
     self.dut.capture_screenshots(
         self.current_test_info.output_path, f'test_launch_app_{str(app)}'
     )
     logging.info('Stopping app...')
-    self.dut.stop_app(app)
-    asserts.assert_true(self.dut.wait_app_close(app), 'App did not close.')
+    self.dut.ui_tools.stop_app(app)
+    asserts.assert_true(
+        self.dut.ui_tools.wait_app_close(app), 'App did not close.'
+    )
 
 
 if __name__ == '__main__':

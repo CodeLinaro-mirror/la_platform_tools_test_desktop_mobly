@@ -41,31 +41,14 @@ from pasit.display import display_base_test
 class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that plugs in an external display when DUT is in different states."""
 
-  @functools.with_variants(
-      on_dock=(
-          dut_state_manager.PowerState.ON,
-          peripheral_connector.ConnectionType.DOCK,
-      ),
-      on_dockless=(
-          dut_state_manager.PowerState.ON,
-          peripheral_connector.ConnectionType.DOCKLESS,
-      ),
-      off_dock=(
-          dut_state_manager.PowerState.OFF,
-          peripheral_connector.ConnectionType.DOCK,
-      ),
-      off_dockless=(
-          dut_state_manager.PowerState.OFF,
-          peripheral_connector.ConnectionType.DOCKLESS,
-      ),
-      suspended_dock=(
-          dut_state_manager.PowerState.SUSPEND,
-          peripheral_connector.ConnectionType.DOCK,
-      ),
-      suspended_dockless=(
-          dut_state_manager.PowerState.SUSPEND,
-          peripheral_connector.ConnectionType.DOCKLESS,
-      ),
+  @functools.with_dimensions(
+      on=(dut_state_manager.PowerState.ON,),
+      off=(dut_state_manager.PowerState.OFF,),
+      suspended=(dut_state_manager.PowerState.SUSPEND,),
+  )
+  @functools.with_dimensions(
+      dock=(peripheral_connector.ConnectionType.DOCK,),
+      dockless=(peripheral_connector.ConnectionType.DOCKLESS,),
   )
   def test_plug_in_display_when_dut(
       self,
@@ -75,7 +58,6 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     """Test that plugs in an external display when DUT is in different states."""
     self.skip_if_servo_needed_and_not_configured(state_when_plug_display)
 
-    internal_display_id = self.helper.get_internal_display_id()
     with dut_state_manager.EnterStateAndReturnToPowerOn(
         self.dut, state_when_plug_display
     ):
@@ -86,9 +68,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     display_id_to_camera_id = self.map_displays_to_cameras_with_retries()
 
     logging.info('Open red background on external display')
-    external_display_ids = self.helper.get_external_display_ids(
-        internal_display_id, 1
-    )
+    external_display_ids = self.helper.get_external_display_ids(1)
     external_display_id = external_display_ids[0]
     self.painter.show_color_on_display(
         image.NamedColor.RED.value, external_display_id

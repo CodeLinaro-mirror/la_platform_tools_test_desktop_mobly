@@ -64,9 +64,34 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
 
   def teardown_test(self):
     """Handle the teardown for the test."""
+    if self.dut.is_device_offline():
+      logging.warning('DUT is offline, skipping display teardown.')
+      super().teardown_test()
+      return
+
     self.display.save_debug_info(self.current_test_info.output_path)
     self.painter.safe_clean_color_on_display()
+
+    teardown_display_count_matches_expected = True
+    error_message = None
+    if hasattr(self, 'helper'):
+      self.passport_host.reset()
+      is_display_setup_correct, error_message = (
+          self.helper.is_display_setup_correct(expected_display_count=1)
+      )
+      if not is_display_setup_correct:
+        teardown_display_count_matches_expected = False
+        # ensure that reboot policy is triggered if the display count is not
+        # as expected.
+        self.mark_test_failed()
+
     super().teardown_test()
+    # Assert for the failure after super().teardown_test() which will trigger
+    # the reboot policy.
+    asserts.assert_true(
+        teardown_display_count_matches_expected,
+        error_message,
+    )
 
   def teardown_class(self):
     """Handle the teardown for the class."""
@@ -155,12 +180,26 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         self.DEVICE_TYPE_MONITOR, display_path_tag
     )
 
-  def verify_display_count(self, expected_count: int, event_to_log: str):
-    """Verifies that the display count is equal to the expected count."""
-    asserts.assert_equal(
-        self.helper.get_display_count(expected_count),
-        expected_count,
-        f'Display IDs count is not {expected_count} {event_to_log}.',
+  def verify_display_count(
+      self,
+      expected_count: int,
+      event_to_log: str,
+      expected_off: list[pasit_display.PasitDisplay.DisplayId] | None = None,
+  ):
+    """Verifies that the display count and states are as expected.
+
+    Args:
+      expected_count: The expected number of displays.
+      event_to_log: The event to log for the verification.
+      expected_off: A list of display IDs expected to be OFF. All other detected
+        displays are expected to be ON.
+    """
+    is_display_setup_correct, error_message = (
+        self.helper.is_display_setup_correct(expected_count, expected_off)
+    )
+    asserts.assert_true(
+        is_display_setup_correct,
+        f'The display setup is not correct {event_to_log}: {error_message}',
     )
 
   def verify_captured_color(
@@ -177,15 +216,18 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     Args:
       camera_id: The camera ID to use for the verification.
       expected_color: The expected color to verify.
-      camera_capture_name: Prefix for the image name to use for the capture.
+      camera_capture_name: Prefix for the image name to use for the capture. The
+        capture will be saved as
+        {log_path}/{timestamp}_{camera_capture_name}_from_camera{camera_id}.
       failure_message: The message to use for the assertion if the verification
         fails.
     """
+
     match_status = retry.retry(
         lambda: self.camera_mapper.try_match_color(
             camera_id,
             expected_color,
-            f'{camera_capture_name}_from_camera{camera_id}',
+            f'{camera_capture_name}',
         ),
         until=lambda status: status,
         policy=test_policy.DisplayTestPolicy.MATCH_COLOR_RETRY_POLICY,

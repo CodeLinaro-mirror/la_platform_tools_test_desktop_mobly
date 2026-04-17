@@ -15,18 +15,19 @@
 """AndroidPasitDevice handles the setup of an Android device for PASIT testing."""
 
 from collections.abc import Iterable
-import datetime
 import functools
 import logging
 import threading
 import time
 
+from lib.pasit.android import android_ui_tools
 from lib.pasit.android import android_user_tools
 from lib.pasit.android import dumpsys_battery_parser
 from lib.pasit.android import screen_recorder
 from lib.pasit.android import snippet_tools
 from lib.pasit.android import ui_watcher
 from lib.pasit.base import base_pasit_device
+from lib.pasit.base import base_ui_tools
 from lib.pasit.base import base_user_tools
 from lib.utils import retry
 from lib.utils import servo_client
@@ -39,17 +40,6 @@ PasitDeviceError = base_pasit_device.PasitDeviceError
 
 class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   """AndroidPasitDevice handles the setup of an Android device for PASIT testing."""
-
-  UiApplication = base_pasit_device.BasePasitDevice.UiApplication
-
-  _UI_APPLICATION_PACKAGE_NAME = {
-      UiApplication.SETTINGS: 'com.android.settings',
-      UiApplication.FILES: 'com.google.android.documentsui',
-      UiApplication.CAMERA: 'com.google.android.desktop.camera',
-  }
-
-  _WAIT_APP_OPEN_TIMEOUT_SECONDS = 10
-  _WAIT_APP_CLOSE_TIMEOUT_SECONDS = 10
 
   _BOOT_COMPLETION_TIMEOUT_SECONDS = 3 * 60
   _IS_DEVICE_ONLINE_TIMEOUT_SECONDS = 20
@@ -82,6 +72,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   ):
     super().__init__(controller, servo)
     self._override_boot_completion_timeout()
+    self._wait_for_boot_completion()
 
     # Override the screenshot timeout from Mobly default values to prevent
     # screenshot failures due to timeout, when screen recording is enabled.
@@ -92,6 +83,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._screen_recording_started = False
     self._ui_watcher = ui_watcher.UIWatcher(self.controller)
     self._user_tools = android_user_tools.AndroidUserTools(self.controller)
+    self._ui_tools = android_ui_tools.AndroidUITools(self.controller)
 
     # must bypass setup wizard before switch to login screen user
     self.controller.root_adb()
@@ -172,27 +164,27 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self.wait_for_device_online()
     self._power_on_routine()
 
-  def power_on(self):
+  def power_on(self, login: bool = True):
     self.request_power_on()
     # TODO: b/414995167 - better way to reduce falkiness
     time.sleep(2)
-    self._power_on_routine()
+    self._power_on_routine(login)
     # if device was previously suspended ensure that the wakelocks are restored
     self._set_wakup_timeout(0)
 
-  def _power_on_routine(self):
+  def _power_on_routine(self, login: bool = True):
     self._wait_for_boot_completion()
     self._restart_screen_recording()
     self._update_boot_id()
     self.controller.root_adb()
     # for consistency across all runs, switch to the login screen user first
     # and to make sure that mbs is installed under the login screen user
-    self._user_tools.logout()
-    # need to re-install mbs after power cycle because the stop() for the mbs
-    # service uninstalls the mbs apk.
-    self._snippets.install_mbs(android_user_tools.LOGIN_SCREEN_USER_ID)
+    # TODO: b/nobug - check if logout is still needed here
+    if login:
+      self._user_tools.logout()
     self._start_services()
-    self._user_tools.login()
+    if login:
+      self._user_tools.login()
 
   def power_off(self):
     self._pause_screen_recording()
@@ -206,10 +198,6 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._pause_screen_recording()
     self._stop_services()
     self._suspend()
-
-  @property
-  def user_tools(self) -> base_user_tools.BaseUserTools:
-    return self._user_tools
 
   def _wakeup_attempt(self):
     # This is just one way we could acomplish the retries to deal with ADB
@@ -226,13 +214,14 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
         logging.warning('Device is not online after boot completion.')
         raise PasitDeviceError('Device is not online after wakeup.')
 
-  def wakeup(self):
-    self.request_power_on()
-    retry.retry(
-        self._wakeup_attempt,
-        policy=retry.RetryPolicy(max_tries=3, delay_seconds=2),
-        exceptions=(PasitDeviceError,),
-    )
+  def wakeup(self, wakeup_routine_only: bool = False):
+    if not wakeup_routine_only:
+      self.request_power_on()
+      retry.retry(
+          self._wakeup_attempt,
+          policy=retry.RetryPolicy(max_tries=3, delay_seconds=2),
+          exceptions=(PasitDeviceError,),
+      )
     if self.unexpected_reboots():
       raise PasitDeviceError('Device rebooted between suspend and wakeup.')
     self._restart_screen_recording()
@@ -274,7 +263,11 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       logging.debug('Device is not adb detectable, device is offline.')
       return False
     except adb.AdbError as e:
-      if 'closed' in str(e.stderr) or 'device offline' in str(e.stderr):
+      if (
+          'closed' in str(e.stderr)
+          or 'device offline' in str(e.stderr)
+          or 'not found' in str(e.stderr)
+      ):
         logging.debug('Device detected as offline.')
         return False
       if e.ret_code == 255:
@@ -299,32 +292,6 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
 
   def get_temp_dir(self) -> str:
     return self.TMP_DIR
-
-  def wait_app_open(self, app: UiApplication) -> bool:
-    self._ensure_app_is_supported(app)
-    try:
-      return self.controller.ui(
-          pkg=self._UI_APPLICATION_PACKAGE_NAME[app]
-      ).wait.exists(
-          timeout=datetime.timedelta(
-              seconds=self._WAIT_APP_OPEN_TIMEOUT_SECONDS
-          )
-      )
-    except Exception as e:  # pylint: disable=broad-except
-      raise PasitDeviceError(f'Failed to wait for app to open: {app}') from e
-
-  def wait_app_close(self, app: UiApplication) -> bool:
-    self._ensure_app_is_supported(app)
-    try:
-      return self.controller.ui(
-          pkg=self._UI_APPLICATION_PACKAGE_NAME[app]
-      ).wait.gone(
-          timeout=datetime.timedelta(
-              seconds=self._WAIT_APP_CLOSE_TIMEOUT_SECONDS
-          )
-      )
-    except Exception as e:  # pylint: disable=broad-except
-      raise PasitDeviceError(f'Failed to wait for app to close: {app}') from e
 
   def is_powered(self) -> bool:
     return dumpsys_battery_parser.DumpsysBatteryParser(
@@ -395,31 +362,13 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     if self._screen_recording_started:
       self._screen_recorder.start()
 
-  def launch_app(self, app: UiApplication):
-    self._ensure_app_is_supported(app)
-    self.controller.adb.shell([
-        'monkey',
-        '-p',
-        self._UI_APPLICATION_PACKAGE_NAME[app],
-        '-c',
-        'android.intent.category.LAUNCHER',
-        '1',
-    ])
+  @property
+  def user_tools(self) -> base_user_tools.BaseUserTools:
+    return self._user_tools
 
-  def stop_app(self, app: UiApplication):
-    self._ensure_app_is_supported(app)
-    self.controller.adb.shell([
-        'am',
-        'force-stop',
-        self._UI_APPLICATION_PACKAGE_NAME[app],
-    ])
-
-  def _ensure_app_is_supported(self, app: UiApplication) -> None:
-    if app not in self._UI_APPLICATION_PACKAGE_NAME:
-      raise ValueError(
-          f'Unsupported UI application: {app}. Supported applications:'
-          f' {self._UI_APPLICATION_PACKAGE_NAME.keys()}'
-      )
+  @property
+  def ui_tools(self) -> base_ui_tools.BaseUITools:
+    return self._ui_tools
 
   def _wait_for_boot_completion(self):
     try:
@@ -427,6 +376,11 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
           timeout=self._BOOT_COMPLETION_TIMEOUT_SECONDS
       )
     except android_device.DeviceError as e:
+      if self.is_device_online():
+        raise PasitDeviceError(
+            'Device is online but did not boot completely within'
+            f' {self._BOOT_COMPLETION_TIMEOUT_SECONDS} seconds.'
+        ) from e
       raise PasitDeviceError(
           'Device not online after timeout'
           f' {self._BOOT_COMPLETION_TIMEOUT_SECONDS} seconds.'

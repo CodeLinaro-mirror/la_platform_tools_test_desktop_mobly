@@ -25,7 +25,7 @@ from lib.utils import retry
 
 class CameraTestPolicy:
   DETECT_EXTERNAL_CAMERA_DEVICES_RETRY_POLICY = retry.RetryPolicy(
-      max_tries=10, delay_seconds=1
+      max_tries=30, delay_seconds=2
   )
   CAMERA_APP_IS_USING_DEVICE_RETRY_POLICY = retry.RetryPolicy(
       max_tries=10, delay_seconds=1
@@ -40,9 +40,7 @@ class CameraTestPolicy:
 
 class DisplayTestPolicy:
   EXPECTED_DISPLAY_COUNT_RETRY_POLICY = retry.RetryPolicy(
-      # This short count is due to the fact that there is additional retries/
-      # logic to wait for the display IDs to stabilize.
-      max_tries=2,
+      max_tries=15,
       delay_seconds=2,
   )
   MATCH_COLOR_RETRY_POLICY = retry.RetryPolicy(
@@ -59,11 +57,13 @@ class DisplayTestPolicy:
   )
   STABLE_ID_POLLING_INTERVAL_SECONDS = 2
   STABLE_ID_REQUIRED_DURATION_SECONDS = 10
-  STABLE_ID_TIMEOUT_SECONDS = 20
+  STABLE_ID_TIMEOUT_SECONDS = 40
   REBOOT_POLICY = pasit_test_config.RebootPolicy.ON_FAIL
 
 
 class StorageTestPolicy:
+  """Test policies for Storage tests."""
+
   EXTERNAL_STORAGE_DETECTED_RETRY_POLICY = retry.RetryPolicy(
       max_tries=30,
       delay_seconds=2,
@@ -76,6 +76,10 @@ class StorageTestPolicy:
       max_tries=15,
       delay_seconds=2,
   )
+  EXTERNAL_STORAGE_BLOCK_VERIFICATION_RETRY_POLICY = retry.RetryPolicy(
+      max_tries=20,
+      delay_seconds=2,
+  )
 
 
 class HIDTestPolicy:
@@ -86,14 +90,17 @@ class HIDTestPolicy:
       delay_seconds=1,
   )
   DETECT_HID_EMULATOR_RETRY_POLICY = retry.RetryPolicy(
-      max_tries=5,
-      delay_seconds=2,
+      max_tries=20,
+      delay_seconds=3,
   )
   DETECT_EXTERNAL_HID_DEVICES_RETRY_POLICY = retry.RetryPolicy(
-      max_tries=5,
+      max_tries=30,
       delay_seconds=2,
   )
   NUM_HID_DEVICES_EXPECTED = 3
+  STABLE_POLLING_INTERVAL_SECONDS = 2
+  STABLE_REQUIRED_DURATION_SECONDS = 10
+  STABLE_TIMEOUT_SECONDS = 60
 
 
 class DeviceTestPolicy:
@@ -117,6 +124,15 @@ class NetworkTestPolicy:
       delay_seconds=2,
   )
   DETECT_NETWORK_INTERNET_CONNECTED_RETRY_POLICY = retry.RetryPolicy(
+      max_tries=10,
+      delay_seconds=2,
+  )
+
+
+class DockTestPolicy:
+  """Test policies for Dock tests."""
+
+  DOCK_POWER_DETECTED_RETRY_POLICY = retry.RetryPolicy(
       max_tries=10,
       delay_seconds=2,
   )
