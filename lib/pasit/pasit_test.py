@@ -156,6 +156,7 @@ class PasitTestClass(base_test.BaseTestClass):
   def setup_test(self):
     """Setup steps before each test is executed."""
     super().setup_test()
+    self._test_failed = False
     if self.screen_recording_policy.should_record():
       self.dut.start_screen_recording()
     # login() will print an error if the launcher does not appear after login
