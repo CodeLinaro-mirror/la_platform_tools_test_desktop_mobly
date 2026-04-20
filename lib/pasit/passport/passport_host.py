@@ -64,7 +64,9 @@ def update_passport_host_params(
       host,
       port,
   )
-  passport_host_configs = controller_configs[MOBLY_CONTROLLER_CONFIG_NAME]
+  passport_host_configs = controller_configs.setdefault(
+      MOBLY_CONTROLLER_CONFIG_NAME, [{}]
+  )
   for passport_host_config in passport_host_configs:
     passport_host_config['service_host'] = host
     passport_host_config['service_port'] = port
