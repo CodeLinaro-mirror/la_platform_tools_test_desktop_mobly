@@ -156,6 +156,7 @@ class PasitTestClass(base_test.BaseTestClass):
   def setup_test(self):
     """Setup steps before each test is executed."""
     super().setup_test()
+    self._test_failed = False
     if self.screen_recording_policy.should_record():
       self.dut.start_screen_recording()
     # login() will print an error if the launcher does not appear after login
@@ -171,23 +172,23 @@ class PasitTestClass(base_test.BaseTestClass):
     # 2) stop the screen recording before cold reset in power_on_if_offline()
     self._stop_screen_recording()
     # 3) power on the DUT if it is offline after the test
-    if self._handle_dut_offline_after_test():
-      # dut offline and so abort the rest of the tests
-      asserts.abort_class('DUT is offline after test and recovery failed.')
+    dut_offline_detected = self._handle_dut_offline_after_test()
     unexpected_reboot_detected = self._handle_unexpected_reboot()
 
     # 4) if the DUT is online, copy the screen recording files to the test
     #    output path.
     self._stop_screen_recording(self.current_test_info.output_path)
-
-    # 5) handle the reboot policy
+    # 5) if dut was detected offline ensure test is marked as failed
+    if dut_offline_detected:
+      asserts.fail('DUT offline at end of test.')
+    # 6) handle the reboot policy
     self._handle_reboot_policy()
-    # 6) if an unexpected reboot was detected, fail the test after the reboot
+    # 7) if an unexpected behavior was detected, fail the test after the reboot
     #    policy is handled.
     if unexpected_reboot_detected:
       # don't fail until after the reboot policy is handled
       asserts.fail('DUT unexpectedly rebooted during test.')
-    # 7) ensure that the DUT is logged in and unlocked after each test
+    # 8) ensure that the DUT is logged in and unlocked after each test
     self.dut.user_tools.login()
     super().teardown_test()
 
