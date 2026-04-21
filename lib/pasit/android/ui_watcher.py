@@ -133,3 +133,21 @@ class UIWatcher:
           watcher_name,
           e,
       )
+
+  def is_triggered(self, watcher_name: str) -> bool:
+    """Returns True if the watcher was triggered.
+
+    Args:
+      watcher_name: The name of the watcher.
+
+    Returns:
+      True if the watcher was triggered, False otherwise.
+    """
+    return self.controller.ui.watcher(watcher_name).triggered
+
+  def reset(self) -> None:
+    """Resets all watchers.
+
+    This will clear the triggered state of all watchers.
+    """
+    self.controller.ui.watchers.reset()

@@ -383,6 +383,22 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   def ui_tools(self) -> base_ui_tools.BaseUITools:
     return self._ui_tools
 
+  def get_form_factor(self) -> base_pasit_device.FormFactor:
+    """Returns the DUT form factor as an enum."""
+    return device_state_parser.FormFactorParser(self.controller).form_factor
+
+  def get_device_state(self) -> base_pasit_device.DeviceState:
+    """Returns the current DeviceState enum."""
+    return device_state_parser.DeviceStateParser(self.controller).current_state
+
+  def reset_ui_watchers(self):
+    self._ui_watcher.reset()
+
+  def is_usb_device_authorization_watcher_triggered(self) -> bool:
+    return self._ui_watcher.is_triggered(
+        self._USB_DEVICE_AUTHORIZATION_PARAMS.watcher_name
+    )
+
   def _wait_for_boot_completion(self):
     try:
       self.controller.wait_for_boot_completion(
@@ -461,11 +477,3 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     return self.controller.adb.shell(
         ['su', f'{user_id}'] + cmd,
     )
-
-  def get_form_factor(self) -> base_pasit_device.FormFactor:
-    """Returns the DUT form factor as an enum."""
-    return device_state_parser.FormFactorParser(self.controller).form_factor
-
-  def get_device_state(self) -> base_pasit_device.DeviceState:
-    """Returns the current DeviceState enum."""
-    return device_state_parser.DeviceStateParser(self.controller).current_state

@@ -286,6 +286,16 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     """Returns the current DeviceState enum."""
     raise NotImplementedError
 
+  @abc.abstractmethod
+  def reset_ui_watchers(self):
+    """Resets the UI watchers on the device."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def is_usb_device_authorization_watcher_triggered(self) -> bool:
+    """Returns True if the USB device authorization watcher was triggered."""
+    raise NotImplementedError
+
   def wait_for_device_online(self):
     """Waits for the device to be online.
 
