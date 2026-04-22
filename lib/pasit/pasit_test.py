@@ -71,6 +71,49 @@ class PasitTestClass(base_test.BaseTestClass):
   camera_recording_duration_seconds: int = 10
   _test_failed: bool = False
 
+  def run(self, test_names: list[str] | None = None) -> object:
+    """Overrides Mobly run to filter tests based on tags."""
+    if not test_names:
+      test_names = self.get_existing_test_names()
+
+    include_tags = self.user_params.get('include_tags', [])
+    exclude_tags = self.user_params.get('exclude_tags', [])
+
+    def _parse_tags(tags: Any) -> list[str]:
+      if isinstance(tags, str):
+        return [t.strip() for t in tags.split(',')]
+      if isinstance(tags, list):
+        return tags
+      return []
+
+    include_tags = _parse_tags(include_tags)
+    exclude_tags = _parse_tags(exclude_tags)
+
+    def _matches_tags(method_tags, filter_tags):
+      return any(t.get('tag_name') in filter_tags for t in method_tags)
+
+    filtered_tests = []
+    for test_name in test_names:
+      method = getattr(self, test_name, None)
+      if not method:
+        filtered_tests.append(test_name)
+        continue
+
+      tags = getattr(method, 'tags', [])
+
+      # Exclude takes precedence
+      if exclude_tags and _matches_tags(tags, exclude_tags):
+        logging.info('Filtering out test %s (excluded).', test_name)
+        continue
+
+      if include_tags and not _matches_tags(tags, include_tags):
+        logging.info('Filtering out test %s (not included).', test_name)
+        continue
+
+      filtered_tests.append(test_name)
+
+    return super().run(test_names=filtered_tests)
+
   def setup_class(self):
     """Setup steps before any test is executed."""
     super().setup_class()
@@ -283,7 +326,7 @@ class PasitTestClass(base_test.BaseTestClass):
     """
     controller = self.dut.controller
     for controller_type, func in module.registry.items():
-      if controller_type == type(controller):
+      if isinstance(controller, controller_type):
         return func(controller)
     raise signals.TestError(
         f'Unknown controller type: {type(controller).__name__}'
@@ -344,7 +387,7 @@ class PasitTestClass(base_test.BaseTestClass):
           ' test_instance variable: %s',
           test_instance,
       )
-      breakpoint()
+      breakpoint()  # pylint: disable=forgotten-debug-statement
     elif self.failure_pause_seconds > 0:
       logging.error(
           'Pausing for %d seconds after test failure: %s.',

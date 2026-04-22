@@ -72,5 +72,116 @@ class PasitTestTest(unittest.TestCase):
     self.pasit_test_instance.dut.safe_reset.assert_called_once()
 
 
+class PasitTestFilteringTest(unittest.TestCase):
+  """Unit tests for PasitTestClass test filtering."""
+
+  def setUp(self):
+    super().setUp()
+    mock_config = mock.MagicMock()
+    self.test_instance = pasit_test.PasitTestClass(mock_config)
+    self.test_instance.user_params = {}
+
+    # Mock get_existing_test_names
+    self.test_instance.get_existing_test_names = mock.MagicMock(
+        return_value=['test_a', 'test_b']
+    )
+
+    # Create dummy methods on the instance
+    def test_a():
+      pass
+
+    def test_b():
+      pass
+
+    # Assign bound methods or just functions?
+    # In Python, assigning a function to an instance attribute doesn't make it
+    # a bound method. But getattr(self, test_name) will just return the
+    # function, which is fine for checking tags.
+    self.test_instance.test_a = test_a
+    self.test_instance.test_b = test_b
+
+  @mock.patch('mobly.base_test.BaseTestClass.run')
+  def test_no_filters_runs_all(self, mock_super_run):
+    self.test_instance.run()
+    mock_super_run.assert_called_once_with(test_names=['test_a', 'test_b'])
+
+  @mock.patch('mobly.base_test.BaseTestClass.run')
+  def test_exclude_filter(self, mock_super_run):
+    self.test_instance.test_a.tags = [
+        {'tag_name': 'unstable', 'bug': None, 'test_regex': None}
+    ]
+    self.test_instance.user_params['exclude_tags'] = ['unstable']
+    self.test_instance.run()
+    mock_super_run.assert_called_once_with(test_names=['test_b'])
+
+  @mock.patch('mobly.base_test.BaseTestClass.run')
+  def test_include_filter(self, mock_super_run):
+    self.test_instance.test_a.tags = [
+        {'tag_name': 'tag1', 'bug': None, 'test_regex': None}
+    ]
+    self.test_instance.test_b.tags = [
+        {'tag_name': 'tag2', 'bug': None, 'test_regex': None}
+    ]
+    self.test_instance.user_params['include_tags'] = ['tag1']
+    self.test_instance.run()
+    mock_super_run.assert_called_once_with(test_names=['test_a'])
+
+  @mock.patch('mobly.base_test.BaseTestClass.run')
+  def test_filtering_with_csv_string(self, mock_super_run):
+    self.test_instance.test_a.tags = [
+        {'tag_name': 'unstable', 'bug': None, 'test_regex': None}
+    ]
+    self.test_instance.test_b.tags = [
+        {'tag_name': 'disabled', 'bug': None, 'test_regex': None}
+    ]
+    self.test_instance.user_params['exclude_tags'] = 'unstable, disabled'
+    self.test_instance.run()
+    mock_super_run.assert_called_once_with(test_names=[])
+
+  @mock.patch('mobly.base_test.BaseTestClass.run')
+  def test_precedence_exclude_takes_priority(self, mock_super_run):
+    self.test_instance.test_a.tags = [
+        {'tag_name': 'tag1', 'bug': None, 'test_regex': None}
+    ]
+    self.test_instance.user_params['include_tags'] = ['tag1']
+    self.test_instance.user_params['exclude_tags'] = ['tag1']
+    self.test_instance.run()
+    mock_super_run.assert_called_once_with(test_names=[])
+
+  @mock.patch('mobly.base_test.BaseTestClass.run')
+  def test_multiple_tags_per_method(self, mock_super_run):
+    self.test_instance.test_a.tags = [
+        {'tag_name': 'tag1', 'bug': None, 'test_regex': None},
+        {'tag_name': 'tag2', 'bug': None, 'test_regex': None},
+    ]
+    self.test_instance.user_params['include_tags'] = ['tag2']
+    self.test_instance.run()
+    mock_super_run.assert_called_once_with(test_names=['test_a'])
+
+  @mock.patch('mobly.base_test.BaseTestClass.run')
+  def test_filtering_unstable_and_disabled(self, mock_super_run):
+    self.test_instance.test_a.tags = [
+        {'tag_name': 'unstable', 'bug': None, 'test_regex': None}
+    ]
+    self.test_instance.test_b.tags = [
+        {'tag_name': 'disabled', 'bug': None, 'test_regex': None}
+    ]
+    self.test_instance.user_params['exclude_tags'] = ['unstable', 'disabled']
+    self.test_instance.run()
+    mock_super_run.assert_called_once_with(test_names=[])
+
+  @mock.patch('mobly.base_test.BaseTestClass.run')
+  def test_filtering_only_unstable(self, mock_super_run):
+    self.test_instance.test_a.tags = [
+        {'tag_name': 'unstable', 'bug': None, 'test_regex': None}
+    ]
+    self.test_instance.test_b.tags = [
+        {'tag_name': 'disabled', 'bug': None, 'test_regex': None}
+    ]
+    self.test_instance.user_params['exclude_tags'] = ['unstable']
+    self.test_instance.run()
+    mock_super_run.assert_called_once_with(test_names=['test_b'])
+
+
 if __name__ == '__main__':
   unittest.main()

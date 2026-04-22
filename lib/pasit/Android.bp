@@ -192,6 +192,7 @@ python_library_host {
         "*/*test.py",
         "*test.py",
         "pasit_test_config.py",
+        "pasit_tags.py",
     ],
     exclude_srcs: [
         "passport/*",

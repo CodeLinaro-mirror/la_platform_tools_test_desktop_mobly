@@ -55,6 +55,7 @@ python_test_host {
     libs: [
         "libprotobuf-python",
         "py-desktop-utils",
+        "py-pasit-test",
     ],
 }
 

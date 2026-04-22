@@ -44,6 +44,8 @@ while [[ $# -gt 0 ]]; do
     -o|--port-offset) PORT_OFFSET="$2"; shift 2 ;;
     -f|--force) FORCE="-f"; shift ;;
     -q|--query) QUERY_ONLY=true; shift ;;
+    --include-tags) INCLUDE_TAGS="$2"; shift 2 ;;
+    --exclude-tags) EXCLUDE_TAGS="$2"; shift 2 ;;
     *) usage ;;
   esac
 done
@@ -74,6 +76,12 @@ fi
 
 ADB_PORT=$((5555 + PORT_OFFSET))
 CONFIG_FILE="/tmp/mobly_config_${DUT_NAME}_${ADB_PORT}.yaml"
+
+# Remove existing config if tags are specified to ensure fresh filters
+if [[ -n "${INCLUDE_TAGS}" || -n "${EXCLUDE_TAGS}" ]]; then
+  echo "Tags specified, removing existing config ${CONFIG_FILE} to ensure fresh filters..."
+  rm -f "${CONFIG_FILE}"
+fi
 
 # Automatic SKIP_SETUP detection
 if [[ "${SKIP_SETUP}" == false && -z "${FORCE}" ]]; then
@@ -123,6 +131,28 @@ sed -i "s/AndroidDevice: '\*'/AndroidDevice:\n    - serial: localhost:${ADB_PORT
 # Some versions might use double quotes or no quotes
 sed -i "s/AndroidDevice: \"\*\"/AndroidDevice:\n    - serial: localhost:${ADB_PORT}/g" "${CONFIG_FILE}"
 sed -i "s/AndroidDevice: \*/AndroidDevice:\n    - serial: localhost:${ADB_PORT}/g" "${CONFIG_FILE}"
+
+# Append filters to TestParams if specified
+if [[ -n "${INCLUDE_TAGS}" || -n "${EXCLUDE_TAGS}" ]]; then
+  if grep -q "TestParams:" "${CONFIG_FILE}"; then
+    echo "Appending filters to existing TestParams in ${CONFIG_FILE}..."
+    if [[ -n "${INCLUDE_TAGS}" ]]; then
+      sed -i "/TestParams:/a\\    include_tags: [${INCLUDE_TAGS}]" "${CONFIG_FILE}"
+    fi
+    if [[ -n "${EXCLUDE_TAGS}" ]]; then
+      sed -i "/TestParams:/a\\    exclude_tags: [${EXCLUDE_TAGS}]" "${CONFIG_FILE}"
+    fi
+  else
+    echo "Creating TestParams with filters in ${CONFIG_FILE}..."
+    echo "TestParams:" >> "${CONFIG_FILE}"
+    if [[ -n "${INCLUDE_TAGS}" ]]; then
+      echo "    include_tags: [${INCLUDE_TAGS}]" >> "${CONFIG_FILE}"
+    fi
+    if [[ -n "${EXCLUDE_TAGS}" ]]; then
+      echo "    exclude_tags: [${EXCLUDE_TAGS}]" >> "${CONFIG_FILE}"
+    fi
+  fi
+fi
 
 # 2. Verify ADB Connectivity
 echo "Verifying ADB connectivity to localhost:${ADB_PORT}..."
