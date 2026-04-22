@@ -20,10 +20,7 @@ from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_hid
 from lib.pasit import pasit_tags
-from lib.pasit import test_policy
 from lib.utils import functools
-from lib.utils import retry
-from mobly import asserts
 from mobly import test_runner
 from pasit.hid import hid_base_test
 
@@ -71,18 +68,7 @@ class UnplugHIDTest(hid_base_test.HIDBaseTest):
     ):
       self.unplug_hid_emulator()
 
-    hid_devices = retry.retry(
-        self.hid.get_hid_emulator_devices,
-        until=lambda hids: len(hids) == 0,
-        policy=test_policy.HIDTestPolicy.DETECT_UNPLUGGED_HID_DEVICES_RETRY_POLICY,
-    )
-    asserts.assert_equal(
-        0,
-        len(hid_devices),
-        'Expected 0 HID devices after unplugging, but found:'
-        f' {len(hid_devices)}',
-    )
-    logging.info('HID is no longer detected.')
+    self.verify_hid_unplugged(self.hid)
 
     # Re-plug and verify functionality
     self.plug_in_hid_emulator_and_verify(self.hid)

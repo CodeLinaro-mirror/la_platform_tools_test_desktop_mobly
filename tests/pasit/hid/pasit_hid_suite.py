@@ -24,6 +24,7 @@ from pasit.hid import hid_lock_unlock
 from pasit.hid import hid_wake
 from pasit.hid import plug_in_hid
 from pasit.hid import unplug_hid
+from pasit.hid import usb_authorized_hid
 from pasit.hid import usb_unauthorized_hid
 
 
@@ -40,6 +41,7 @@ class PasitHIDSuite(base_suite.BaseSuite):
     self.add_test_class(guest_mode.GuestModeTest, config)
     self.add_test_class(usb_unauthorized_hid.USBUnauthorizedHIDTests, config)
     self.add_test_class(unplug_hid.UnplugHIDTest, config)
+    self.add_test_class(usb_authorized_hid.USBAuthorizedHIDTests, config)
 
 
 def main() -> None:

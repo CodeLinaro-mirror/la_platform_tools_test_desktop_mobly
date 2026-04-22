@@ -21,6 +21,8 @@ from lib.pasit import hid_helper
 from lib.pasit import hid_keys
 from lib.pasit import pasit_hid
 from lib.pasit import pasit_test
+from lib.pasit import test_policy
+from lib.utils import retry
 from mobly import asserts
 
 
@@ -89,6 +91,24 @@ class HIDBaseTest(pasit_test.PasitTestClass):
     """Un-plugs the HID emulator from the DUT."""
     logging.info('Unplugging HID emulator from DUT')
     self.passport_host.deactivate_device_by_type(self.DEVICE_TYPE_HID)
+
+  def verify_hid_unplugged(self, hid: pasit_hid.PasitHID) -> None:
+    """Waits for the HID emulator to be fully disconnected from the DUT.
+
+    Args:
+      hid: The PasitHID object to check for active emulator devices.
+    """
+    logging.info('Waiting for HID emulator to disconnect...')
+    hid_devices = retry.retry(
+        hid.get_hid_emulator_devices,
+        until=lambda hids: len(hids) == 0,
+        policy=test_policy.HIDTestPolicy.DETECT_UNPLUGGED_HID_DEVICES_RETRY_POLICY,
+    )
+    asserts.assert_false(
+        hid_devices,
+        f'Expected 0 HID after unplugging, but found: {len(hid_devices)}'
+    )
+    logging.info('HID is no longer detected.')
 
   def initialize_and_verify_hid_emulator(self, hid: pasit_hid.PasitHID) -> None:
     """Initializes and verifies the HID emulator."""
