@@ -287,13 +287,31 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
-  def reset_ui_watchers(self):
+  def reset_ui_watchers(self) -> None:
     """Resets the UI watchers on the device."""
     raise NotImplementedError
 
   @abc.abstractmethod
   def is_usb_device_authorization_watcher_triggered(self) -> bool:
     """Returns True if the USB device authorization watcher was triggered."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def suspend_usb_device_authorization_watcher(self) -> bool:
+    """Removes the USB device authorization watcher from the device.
+
+    Returns:
+      True if the watcher was triggered, False otherwise.
+    """
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def resume_usb_device_authorization_watcher(self) -> bool:
+    """Adds the USB device authorization watcher to the device.
+
+    Returns:
+      True if the watcher was triggered, False otherwise.
+    """
     raise NotImplementedError
 
   def wait_for_device_online(self):

@@ -83,56 +83,55 @@ class UIWatcher:
       self._polling_thread.start()
 
     window_detected = False
-    try:
-      if self.controller.ui(textMatches=params.text_pattern_to_match).exists:
-        self.controller.ui(text=params.text_to_click).click()
-        logging.warning(
-            "'%s' window detected and closed.", params.text_pattern_to_match
-        )
-        window_detected = True
-
-      self.controller.ui.watcher(params.watcher_name).when(
-          textMatches=params.text_pattern_to_match
-      ).click(text=params.text_to_click)
-      self.watchers.append(params.watcher_name)
-    except Exception as e:  # pylint: disable=broad-except
-      logging.error(
-          "Failed to add watcher for '%s' window: %s",
-          params.text_pattern_to_match,
-          e,
+    if self.controller.ui(textMatches=params.text_pattern_to_match).exists:
+      self.controller.ui(text=params.text_to_click).click()
+      logging.warning(
+          "'%s' window detected and closed.", params.text_pattern_to_match
       )
+      window_detected = True
+
+    self.controller.ui.watcher(params.watcher_name).when(
+        textMatches=params.text_pattern_to_match
+    ).click(text=params.text_to_click)
+    self.watchers.append(params.watcher_name)
     return window_detected
 
   def remove_all(self) -> None:
-    """Removes all watchers."""
+    """Removes all watchers.
+
+    Stops the polling thread and removes all watchers. If any errors occur
+    during removal, they are logged and ignored.
+    """
     self._stop_event.set()
     if self._polling_thread:
       self._polling_thread.join(timeout=1)
       self._polling_thread = None
     for watcher in self.watchers:
-      self.remove(watcher)
+      try:
+        self.remove(watcher)
+      except Exception as e:  # pylint: disable=broad-except
+        # Ignore errors during removal.
+        logging.error("Failed to remove watcher %s: %s", watcher, e)
     self.watchers = []
 
-  def remove(self, watcher_name: str) -> None:
+  def remove(self, watcher_name: str) -> bool:
     """Removes the watcher.
 
     Args:
       watcher_name: The name of the watcher.
 
     Logs if the watcher was triggered and closed the window.
+
+    Returns:
+      True if the watcher was triggered, False otherwise.
     """
-    try:
-      if self.controller.ui.watcher(watcher_name).triggered:
-        logging.warning(
-            "Watcher %s triggered and closed the window.", watcher_name
-        )
-      self.controller.ui.watcher(watcher_name).remove()
-    except Exception as e:  # pylint: disable=broad-except
-      logging.error(
-          "Failed to remove watcher %s: %s",
-          watcher_name,
-          e,
+    triggered = self.controller.ui.watcher(watcher_name).triggered
+    if triggered:
+      logging.warning(
+          "Watcher %s triggered and closed the window.", watcher_name
       )
+    self.controller.ui.watcher(watcher_name).remove()
+    return triggered
 
   def is_triggered(self, watcher_name: str) -> bool:
     """Returns True if the watcher was triggered.

@@ -37,7 +37,6 @@ from lib.utils import servo_client
 from mobly.controllers import android_device
 from mobly.controllers.android_device_lib import adb
 
-
 PasitDeviceError = base_pasit_device.PasitDeviceError
 
 
@@ -391,13 +390,21 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     """Returns the current DeviceState enum."""
     return device_state_parser.DeviceStateParser(self.controller).current_state
 
-  def reset_ui_watchers(self):
+  def reset_ui_watchers(self) -> None:
     self._ui_watcher.reset()
 
   def is_usb_device_authorization_watcher_triggered(self) -> bool:
     return self._ui_watcher.is_triggered(
         self._USB_DEVICE_AUTHORIZATION_PARAMS.watcher_name
     )
+
+  def suspend_usb_device_authorization_watcher(self) -> bool:
+    return self._ui_watcher.remove(
+        self._USB_DEVICE_AUTHORIZATION_PARAMS.watcher_name
+    )
+
+  def resume_usb_device_authorization_watcher(self) -> bool:
+    return self._ui_watcher.add(self._USB_DEVICE_AUTHORIZATION_PARAMS)
 
   def _wait_for_boot_completion(self):
     try:
