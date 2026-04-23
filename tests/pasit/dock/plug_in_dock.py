@@ -72,7 +72,7 @@ class PlugInDockTest(dock_base_test.DockBaseTest):
       # expected timeout 180 seconds after reboot
       # reboot=(dut_state_manager.PowerAction.REBOOT,),
   )
-  def test_plug_in_dock_and_then(
+  def test_plug_in_dock_then(
       self, action_after_plug_in_dock: dut_state_manager.PowerAction
   ):
     """Scenario: Plug dock while ON, then cycle to target power state."""
@@ -110,9 +110,9 @@ class PlugInDockTest(dock_base_test.DockBaseTest):
     )
     asserts.assert_true(
         is_display_setup_correct,
-        'Display count is not 2, expected 1 internal + 1 external '
-        'displays.',
-        extras=error_message)
+        'Display count is not 2, expected 1 internal + 1 external displays.',
+        extras=error_message,
+    )
     self._verify_dock_ethernet_interface_is_active()
 
   def _verify_dock_ethernet_interface_is_active(self):
@@ -132,7 +132,7 @@ class PlugInDockTest(dock_base_test.DockBaseTest):
   def _verify_external_storage_mounted(self, message: str):
     mount_point = retry.retry(
         self.storage.get_external_mount_point,
-        until=lambda mount_point: mount_point is not None,
+        until=lambda mount_point: mount_point,  # check if not empty
         policy=test_policy.StorageTestPolicy.EXTERNAL_STORAGE_MOUNTED_RETRY_POLICY,
     )
     asserts.assert_true(mount_point, message)
