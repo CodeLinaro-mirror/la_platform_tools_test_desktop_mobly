@@ -31,10 +31,10 @@ from pasit.display import display_base_test
 class ResolutionType(enum.Enum):
   LOWEST = 'lowest'
   MIDDLE = 'middle'
-  HIGHEST = 'highest'
+  HIGHEST_RESOLUTION = 'highest_resolution'
+  HIGHEST_REFRESH_RATE = 'highest_refresh_rate'
 
 
-# TODO: b/499369589 - Add refresh rate support to the test.
 @DesktopTest(
     cujs=[
         'b/498337568',  # Display resolution/refresh rate applied correctly
@@ -43,7 +43,7 @@ class ResolutionType(enum.Enum):
 )
 @functools.generate_tests
 class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
-  """Test changing external display resolutions with dock and dockless mode."""
+  """Test changing external display resolution and refresh rate with dock and dockless mode."""
 
   @functools.with_variants(
       one_display_dock=(peripheral_connector.ConnectionType.DOCK, 1),
@@ -71,12 +71,17 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
         external_display_ids
     )
     for resolution_type in ResolutionType:
-      logging.info('Testing %s resolutions', resolution_type.value)
+      logging.info('Testing %s display modes', resolution_type.value)
       for display_id in external_display_ids:
+        logging.debug(
+            'Display %r supported resolutions: %s',
+            display_id,
+            display_support_maps[display_id],
+        )
         mode_id, target_resolution = self._get_representative_resolution(
             display_support_maps[display_id], resolution_type
         )
-        logging.info('Setting display %s to %s', display_id, target_resolution)
+        logging.info('Setting display %r to %s', display_id, target_resolution)
         self.display.set_display_resolution(mode_id, display_id)
         self._verify_resolution(display_id, mode_id, target_resolution)
       self.capture_screenshots(
@@ -96,6 +101,20 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
           dict[str, pasit_display.PasitDisplay.DisplayResolution],
       ],
   ]:
+    """Gets the initial resolutions and supported modes for external displays.
+
+    Args:
+      external_display_ids: A list of external display IDs.
+
+    Returns:
+      A tuple containing:
+        - initial_resolutions: A dictionary mapping each DisplayId to its
+          initial DisplayResolution.
+        - display_support_maps: A dictionary mapping each DisplayId to another
+          dictionary. This inner dictionary maps mode strings to their
+          corresponding DisplayResolution, representing all supported modes
+          for that display.
+    """
     initial_resolutions = {}
     display_support_maps = {}
     for display_id in external_display_ids:
@@ -112,23 +131,34 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
       support_map: dict[str, pasit_display.PasitDisplay.DisplayResolution],
       resolution_type: ResolutionType,
   ) -> tuple[str, pasit_display.PasitDisplay.DisplayResolution]:
-    sorted_mode_ids = sorted(
+    # Primary: Area, Secondary: Refresh Rate
+    sorted_by_resolution = sorted(support_map.keys(), key=support_map.get)
+
+    # Primary: Refresh Rate, Secondary: Area
+    sorted_by_refresh = sorted(
         support_map.keys(),
-        key=lambda mode_id: support_map[mode_id].width
-        * support_map[mode_id].height,
+        key=lambda m: (
+            support_map[m].refresh_rate,
+            support_map[m].area,
+        ),
     )
     asserts.assert_greater_equal(
-        len(sorted_mode_ids),
+        len(sorted_by_resolution),
         3,
         'Display support check failed: expected at least 3 resolutions, but '
-        f'found only {len(sorted_mode_ids)} modes in the support map.',
+        f'found only {len(sorted_by_resolution)} modes in the support map.',
     )
+
     if resolution_type == ResolutionType.LOWEST:
-      target_mode_id = sorted_mode_ids[0]
+      target_mode_id = sorted_by_resolution[0]
     elif resolution_type == ResolutionType.MIDDLE:
-      target_mode_id = sorted_mode_ids[len(sorted_mode_ids) // 2]
+      target_mode_id = sorted_by_resolution[len(sorted_by_resolution) // 2]
+    elif resolution_type == ResolutionType.HIGHEST_RESOLUTION:
+      target_mode_id = sorted_by_resolution[-1]
+    elif resolution_type == ResolutionType.HIGHEST_REFRESH_RATE:
+      target_mode_id = sorted_by_refresh[-1]
     else:
-      target_mode_id = sorted_mode_ids[-1]
+      raise ValueError(f'Unknown resolution type: {resolution_type}')
     return target_mode_id, support_map[target_mode_id]
 
   def _verify_resolution(

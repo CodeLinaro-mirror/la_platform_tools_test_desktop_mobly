@@ -15,6 +15,8 @@
 """Interface for display operations for PASIT testing."""
 
 import abc
+import functools
+import math
 from typing import Any
 
 
@@ -84,21 +86,40 @@ class BasePasitDisplay(metaclass=abc.ABCMeta):
           and self.human_readable_id == other.human_readable_id
       )
 
+  @functools.total_ordering
   class DisplayResolution:
-    """Class for holding the resolution of a display."""
+    """Class for holding the resolution and refresh rate of a display."""
 
-    def __init__(self, width: int, height: int):
+    def __init__(self, width: int, height: int, refresh_rate: float):
       self.width = width
       self.height = height
+      self.refresh_rate = refresh_rate
 
-    def __str__(self):
-      return f'{self.width} x {self.height}'
+    def __str__(self) -> str:
+      return f'{self.width} x {self.height} @ {self.refresh_rate}Hz'
 
-    def __repr__(self):
-      return f'{self.width} x {self.height}'
+    @property
+    def area(self) -> int:
+      return self.width * self.height
 
-    def __eq__(self, other):
-      return self.width == other.width and self.height == other.height
+    def __lt__(self, other) -> bool:
+      if not isinstance(other, type(self)):
+        return NotImplemented
+      if self.area != other.area:
+        return self.area < other.area
+      return self.refresh_rate < other.refresh_rate
+
+    def __repr__(self) -> str:
+      return f'{self.width}x{self.height}@{self.refresh_rate}Hz'
+
+    def __eq__(self, other) -> bool:
+      if not isinstance(other, type(self)):
+        return False
+      return (
+          self.width == other.width
+          and self.height == other.height
+          and math.isclose(self.refresh_rate, other.refresh_rate)
+      )
 
   class InfoNotFoundError(Exception):
     """Error raised when the display info is not found."""
@@ -144,7 +165,7 @@ class BasePasitDisplay(metaclass=abc.ABCMeta):
   def get_display_resolution(
       self, display_id: DisplayId | None = None
   ) -> tuple[str, DisplayResolution]:
-    """Returns the resolution of the display.
+    """Returns the resolution and refresh rate of the display.
 
     Args:
       display_id: The display ID to get the resolution of. If not specified, the
@@ -152,8 +173,8 @@ class BasePasitDisplay(metaclass=abc.ABCMeta):
 
     Returns:
       A tuple of (display_mode_id, resolution). The display_mode_id is the ID
-      for the resolution setting, and the resolution is the resolution of the
-      display.
+      for the mode setting, and the resolution is a DisplayResolution object
+      containing width, height, and refresh_rate.
     """
     raise NotImplementedError
 
@@ -161,15 +182,16 @@ class BasePasitDisplay(metaclass=abc.ABCMeta):
   def get_supported_display_resolutions(
       self, display_id: DisplayId | None = None
   ) -> dict[str, DisplayResolution]:
-    """Returns the supported resolutions of the display.
+    """Returns the supported resolutions and refresh rates of the display.
 
     Args:
       display_id: The display ID to get the resolution of. If not specified, the
         resolution of the first display will be returned.
 
     Returns:
-      A dictionary of supported resolutions of the display. The key is the
-      ID for the resolution setting, and the value is the resolution.
+      A dictionary of supported modes of the display. The key is the ID for
+      the mode setting, and the value is a DisplayResolution object containing
+      width, height, and refresh_rate.
     """
     raise NotImplementedError
 
@@ -179,10 +201,10 @@ class BasePasitDisplay(metaclass=abc.ABCMeta):
       display_mode_id: str,
       display_id: DisplayId | None = None,
   ):
-    """Sets the resolution of the display.
+    """Sets the resolution and refresh rate of the display.
 
     Args:
-      display_mode_id: The ID for the resolution setting.
+      display_mode_id: The ID for the display mode (resolution + refresh rate).
       display_id: The display ID to set the resolution of. If not specified, the
         resolution of the internal display will be set.
     """
