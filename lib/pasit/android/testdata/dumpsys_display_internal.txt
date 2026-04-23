@@ -437,11 +437,6 @@ HighBrightnessModeController:
   width*height=1920*1200
   mHdrBoostDisabled=true
   mHighBrightnessModeMetadata=null
-NormalBrightnessModeController:
-  mAutoBrightnessEnabled=false
-  mAmbientLux=3.4028235E38
-  mMaxBrightness=1.0
-  mMaxBrightnessLimits={}
 HdrClamper:
   mMaxBrightness=1.0
   mDesiredMaxBrightness=1.0
