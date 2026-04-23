@@ -21,7 +21,7 @@ from mobly import suite_runner
 from pasit.storage import eject_external_storage
 from pasit.storage import format_external_storage
 from pasit.storage import plug_unplug_external_storage
-from pasit.storage import usb_auth_storage_enforcement
+from pasit.storage import usb_unauthorized_storage
 
 
 class PasitStorageSuite(base_suite.BaseSuite):
@@ -38,7 +38,7 @@ class PasitStorageSuite(base_suite.BaseSuite):
         format_external_storage.FormatExternalStorageTest, config
     )
     self.add_test_class(
-        usb_auth_storage_enforcement.USBAuthStorageEnforcementTests, config
+        usb_unauthorized_storage.USBUnauthorizedStorageTests, config
     )
 
 

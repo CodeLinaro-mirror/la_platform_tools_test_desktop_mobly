@@ -72,6 +72,8 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       text_to_click='Allow',
   )
 
+  _USB_AUTH_HISTORY_PATH = '/data/system_de/0/usb_auth_persisted_devices.xml'
+
   def __init__(
       self,
       controller: android_device.AndroidDevice,
@@ -496,3 +498,10 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     return self.controller.adb.shell(
         ['su', f'{user_id}'] + cmd,
     )
+
+  def clear_usb_device_authorization_history(self) -> None:
+    logging.info('Clearing USB device authorization history.')
+    self.controller.root_adb()
+    self.controller.adb.shell(['rm', '-f', self._USB_AUTH_HISTORY_PATH])
+    logging.info('Rebooting DUT')
+    self.reboot()
