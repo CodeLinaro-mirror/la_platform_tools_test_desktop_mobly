@@ -19,7 +19,11 @@ package {
 
 python_library_host {
     name: "py-typec-base",
-    srcs: ["enumeration_base.py"],
+    srcs: [
+        "dock_test_base.py",
+        "enumeration_base.py",
+        "login_logout_base.py",
+    ],
     libs: [
         "py-typec-mobly-utils",
         "py-pasit-test",

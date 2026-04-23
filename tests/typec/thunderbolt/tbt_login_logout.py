@@ -1,0 +1,117 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Thunderbolt login/logout tests."""
+
+import logging
+
+from lib.mobly.typec import thunderbolt_sysfs
+from lib.mobly.typec import typec_sysfs
+from lib.utils import retry
+from mobly import asserts
+from mobly import test_runner
+from pasit.typec import login_logout_base
+
+
+class ThunderboltLoginLogoutTest(login_logout_base.LoginLogoutTestBase):
+  """Tests for Thunderbolt login/logout behavior."""
+
+  def setup_class(self):
+    super().setup_class(dock_name_filter='tbt3')
+    self.typec_sysfs = typec_sysfs.TypeCSysfs(self.dut)
+    self.tb_sysfs = thunderbolt_sysfs.ThunderboltSysfs(self.dut)
+
+  def test_tbt3_login_logout(self):
+    """Verifies TBT3 devices don't work on login screen, work after login."""
+
+    # 1. Ensure we are at the login screen
+    logging.info('Logging out...')
+    self.dut.user_tools.logout()
+
+    # 2. Connect TBT3 hub
+    logging.info('Plugging in dock: %s', self.dock_id)
+    before_ports = self.typec_sysfs.get_all_ports_with_partners()
+    self.passport_host.activate_device_by_id(self.dock_id)
+
+    # 3. Verify hub connects (Type-C link established)
+    after_ports = self.typec_sysfs.get_all_ports_with_partners()
+    new_ports = list(set(after_ports) - set(before_ports))
+    asserts.assert_true(
+        len(new_ports) > 0, 'Failed to find new Type-C port with partner'
+    )
+    port = new_ports[0]
+    logging.info('Found new partner on port: %s', port)
+
+    # 4. Verify TBT mode is not entered
+    asserts.assert_false(
+        self.typec_sysfs.is_tbt_mode_active(port),
+        'TBT mode should NOT be active',
+    )
+    logging.info('TBT mode is NOT active in typec sysfs on %s', port)
+
+    device_id = self.tb_sysfs.find_device_by_name_substring(self.dock_model)
+    asserts.assert_is_none(
+        device_id, 'Found Thunderbolt device before login, should not exist'
+    )
+    logging.info('No Thunderbolt device found before login, as expected.')
+
+    # 5. Login
+    logging.info('Logging in...')
+    self.dut.user_tools.login()
+
+    # 6. Verify TBT mode is entered
+    asserts.assert_true(
+        self.typec_sysfs.is_tbt_mode_active(port), 'TBT mode SHOULD be active'
+    )
+    logging.info('TBT mode is active in typec sysfs on %s', port)
+
+    device_id = retry.retry(
+        lambda: self.tb_sysfs.find_device_by_name_substring(self.dock_model),
+        policy=retry.RetryPolicy(
+            max_tries=self.MAX_TRIES,
+            delay_seconds=self.RETRY_DELAY,
+        ),
+        until=lambda x: x,
+    )
+    asserts.assert_is_not_none(device_id, 'Failed to find Thunderbolt port')
+    logging.info('Found Thunderbolt device: %s', device_id)
+
+    # 7. Logout
+    logging.info('Logging out...')
+    self.dut.user_tools.logout()
+
+    # 8. Verify TBT mode is not entered
+    asserts.assert_false(
+        self.typec_sysfs.is_tbt_mode_active(port),
+        'TBT mode should NOT be active after logout',
+    )
+    logging.info('TBT mode is NOT active in typec sysfs on %s', port)
+
+    device_id = retry.retry(
+        lambda: self.tb_sysfs.find_device_by_name_substring(self.dock_model),
+        policy=retry.RetryPolicy(
+            max_tries=self.MAX_TRIES,
+            delay_seconds=self.RETRY_DELAY,
+        ),
+        until=lambda x: x is None,
+    )
+    asserts.assert_is_none(
+        device_id,
+        f'Found Thunderbolt device {device_id} after logout, should not exist',
+    )
+    logging.info('No Thunderbolt device found after logout, as expected.')
+
+
+if __name__ == '__main__':
+  test_runner.main()
