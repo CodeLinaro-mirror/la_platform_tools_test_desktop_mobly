@@ -37,7 +37,10 @@ def unstable(
 
   Args:
       bug: The bug ID associated with the instability.
-      test_regex: Optional regex to match against test variant names.
+      test_regex: Optional regex to match against test variant names. Only
+        supported on template methods used with @with_variants or
+        @with_dimensions. Cannot be used on class-level tags or single test
+        methods.
 
   Returns:
       A decorator function that attaches unstable tags to the method.
@@ -64,7 +67,10 @@ def disabled(
 
   Args:
       bug: The bug ID associated with the instability.
-      test_regex: Optional regex to match against test variant names.
+      test_regex: Optional regex to match against test variant names. Only
+        supported on template methods used with @with_variants or
+        @with_dimensions. Cannot be used on class-level tags or single test
+        methods.
 
   Returns:
       A decorator function that attaches disabled tags to the method.

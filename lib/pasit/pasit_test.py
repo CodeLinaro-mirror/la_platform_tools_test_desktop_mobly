@@ -92,6 +92,8 @@ class PasitTestClass(base_test.BaseTestClass):
     def _matches_tags(method_tags, filter_tags):
       return any(t.get('tag_name') in filter_tags for t in method_tags)
 
+    class_tags = getattr(self.__class__, 'tags', [])
+
     filtered_tests = []
     for test_name in test_names:
       method = getattr(self, test_name, None)
@@ -101,16 +103,33 @@ class PasitTestClass(base_test.BaseTestClass):
 
       tags = getattr(method, 'tags', [])
 
+      # Check for invalid test_regex on single test methods
+      for t in tags:
+        if t.get('test_regex') is not None:
+          raise ValueError(
+              'test_regex is not supported on single test method'
+              f" '{test_name}'."
+          )
+
+      all_tags = list(tags) + list(class_tags)
+
       # Exclude takes precedence
-      if exclude_tags and _matches_tags(tags, exclude_tags):
+      if exclude_tags and _matches_tags(all_tags, exclude_tags):
         logging.info('Filtering out test %s (excluded).', test_name)
         continue
 
-      if include_tags and not _matches_tags(tags, include_tags):
+      if include_tags and not _matches_tags(all_tags, include_tags):
         logging.info('Filtering out test %s (not included).', test_name)
         continue
 
       filtered_tests.append(test_name)
+
+    if not filtered_tests:
+      logging.info(
+          'Skipping test class %s due to tag filters.', self.__class__.__name__
+      )
+      self.results.requested = []
+      return self.results
 
     return super().run(test_names=filtered_tests)
 

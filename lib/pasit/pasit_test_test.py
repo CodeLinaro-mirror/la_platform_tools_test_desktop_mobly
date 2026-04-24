@@ -136,7 +136,8 @@ class PasitTestFilteringTest(unittest.TestCase):
     ]
     self.test_instance.user_params['exclude_tags'] = 'unstable, disabled'
     self.test_instance.run()
-    mock_super_run.assert_called_once_with(test_names=[])
+    # all tests filtered run should not get called
+    mock_super_run.assert_not_called()
 
   @mock.patch('mobly.base_test.BaseTestClass.run')
   def test_precedence_exclude_takes_priority(self, mock_super_run):
@@ -146,7 +147,8 @@ class PasitTestFilteringTest(unittest.TestCase):
     self.test_instance.user_params['include_tags'] = ['tag1']
     self.test_instance.user_params['exclude_tags'] = ['tag1']
     self.test_instance.run()
-    mock_super_run.assert_called_once_with(test_names=[])
+    # all tests filtered run should not get called
+    mock_super_run.assert_not_called()
 
   @mock.patch('mobly.base_test.BaseTestClass.run')
   def test_multiple_tags_per_method(self, mock_super_run):
@@ -168,7 +170,8 @@ class PasitTestFilteringTest(unittest.TestCase):
     ]
     self.test_instance.user_params['exclude_tags'] = ['unstable', 'disabled']
     self.test_instance.run()
-    mock_super_run.assert_called_once_with(test_names=[])
+    # all tests filtered run should not get called
+    mock_super_run.assert_not_called()
 
   @mock.patch('mobly.base_test.BaseTestClass.run')
   def test_filtering_only_unstable(self, mock_super_run):
@@ -181,6 +184,47 @@ class PasitTestFilteringTest(unittest.TestCase):
     self.test_instance.user_params['exclude_tags'] = ['unstable']
     self.test_instance.run()
     mock_super_run.assert_called_once_with(test_names=['test_b'])
+
+  @mock.patch('mobly.base_test.BaseTestClass.run')
+  def test_class_level_tagging(self, mock_super_run):
+    class TaggedTestClass(pasit_test.PasitTestClass):
+      tags = [{'tag_name': 'unstable', 'bug': None, 'test_regex': None}]
+
+    inst = TaggedTestClass(mock.MagicMock())
+    inst.user_params = {'exclude_tags': ['unstable']}
+
+    def test_c():
+      pass
+
+    inst.test_c = test_c
+    inst.get_existing_test_names = mock.MagicMock(return_value=['test_c'])
+
+    inst.run()
+    # all tests filtered run should not get called
+    mock_super_run.assert_not_called()
+
+  @mock.patch('mobly.base_test.BaseTestClass.run')
+  def test_single_method_with_regex_raises_error_at_runtime(
+      self, mock_super_run
+  ):
+    self.test_instance.test_a.tags = [
+        {'tag_name': 'generic_tag', 'bug': None, 'test_regex': 'dock'}
+    ]
+    with self.assertRaises(ValueError) as cm:
+      self.test_instance.run()
+    self.assertEqual(
+        str(cm.exception),
+        "test_regex is not supported on single test method 'test_a'.",
+    )
+    mock_super_run.assert_not_called()
+
+  @mock.patch('mobly.base_test.BaseTestClass.run')
+  def test_user_scenario_untagged_test_filtered(self, mock_super_run):
+    self.test_instance.user_params['exclude_tags'] = ['disabled']
+    self.test_instance.user_params['include_tags'] = ['unstable']
+    self.test_instance.run()
+    # all tests filtered run should not get called
+    mock_super_run.assert_not_called()
 
 
 if __name__ == '__main__':
