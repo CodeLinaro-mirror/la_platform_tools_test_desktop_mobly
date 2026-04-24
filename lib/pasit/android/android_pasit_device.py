@@ -158,6 +158,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     # ensure that boot ID is cleared before reboot to avoid false positives
     # if the device fails to boot completely after a reboot.
     self._boot_id = None
+    self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
     self.controller.reboot()
     self._process_monitor_group.resume_all()
@@ -167,6 +168,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
 
   def cold_reset(self):
     self._boot_id = None
+    self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
     try:
       self._stop_services()
@@ -206,6 +208,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       self._user_tools.login()
 
   def power_off(self):
+    self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
     self._stop_services()
     self.request_power_off()
@@ -214,6 +217,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._boot_id = None
 
   def suspend(self):
+    self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
     self._stop_services()
     self._suspend()
@@ -245,6 +249,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       raise PasitDeviceError('Device rebooted between suspend and wakeup.')
     self._process_monitor_group.resume_all()
     self._start_services()
+    self._add_ui_watchers()
     # if device was previously suspended ensure that the wakelocks are restored
     self._set_wakup_timeout(0)
 
@@ -260,6 +265,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
           f'Wakeup timeout {wakeup_timeout_seconds} is less than the minimum'
           f' sleep timer {self.MIN_WAKEUP_TIMEOUT_SECONDS}.'
       )
+    self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
     self._stop_services()
     self._set_wakup_timeout(wakeup_timeout_seconds)
@@ -271,6 +277,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._wait_for_boot_completion()
     self._process_monitor_group.resume_all()
     self._start_services()
+    self._add_ui_watchers()
 
   def is_device_online(self) -> bool:
     try:
