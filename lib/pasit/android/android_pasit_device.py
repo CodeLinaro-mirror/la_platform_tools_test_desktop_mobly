@@ -103,12 +103,15 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._snippets.uninstall_all()
     self._snippets.install(android_user_tools.LOGIN_SCREEN_USER_ID)
     self._snippets.register()
-    self._ui_watcher.add(self._PROCESS_NOT_RESPONDING_PARAMS)
-    self._ui_watcher.add(self._ANDROID_SETUP_KEEPS_STOPPING_PARAMS)
-    self._ui_watcher.add(self._USB_DEVICE_AUTHORIZATION_PARAMS)
+    self._add_ui_watchers()
     self._user_tools.login()
     self._boot_id = None
     self._update_boot_id()
+
+  def _add_ui_watchers(self):
+    self._ui_watcher.add(self._PROCESS_NOT_RESPONDING_PARAMS)
+    self._ui_watcher.add(self._ANDROID_SETUP_KEEPS_STOPPING_PARAMS)
+    self._ui_watcher.add(self._USB_DEVICE_AUTHORIZATION_PARAMS)
 
   def _override_boot_completion_timeout(self):
     """Overrides the boot completion timeout to reduce test time.
@@ -159,6 +162,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self.controller.reboot()
     self._process_monitor_group.resume_all()
     self._update_boot_id()
+    self._add_ui_watchers()
     self._user_tools.login()
 
   def cold_reset(self):
@@ -197,6 +201,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     if login:
       self._user_tools.logout()
     self._start_services()
+    self._add_ui_watchers()
     if login:
       self._user_tools.login()
 
