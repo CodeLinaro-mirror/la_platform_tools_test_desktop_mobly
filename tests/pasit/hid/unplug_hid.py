@@ -19,6 +19,7 @@ import logging
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_hid
+from lib.pasit import pasit_tags
 from lib.pasit import test_policy
 from lib.utils import functools
 from lib.utils import retry
@@ -33,6 +34,7 @@ from pasit.hid import hid_base_test
     ],
 )
 @functools.generate_tests
+@pasit_tags.unstable(bug='b/430633056')
 class UnplugHIDTest(hid_base_test.HIDBaseTest):
   """Test HID operability after unplugging and plugging in."""
 

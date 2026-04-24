@@ -22,6 +22,7 @@ from lib.pasit import dut_state_manager
 from lib.pasit import pasit_display
 from lib.pasit import pasit_network
 from lib.pasit import pasit_storage
+from lib.pasit import pasit_tags
 from lib.pasit import pasit_test
 from lib.pasit import test_policy
 from lib.utils import functools
@@ -42,6 +43,7 @@ from pasit.dock import dock_base_test
     ],
 )
 @functools.generate_tests
+@pasit_tags.unstable(bug='b/394361219')
 class PlugInDockTest(dock_base_test.DockBaseTest):
   """Tests functionality when attaching a dock with connected peripherals."""
 
@@ -65,12 +67,13 @@ class PlugInDockTest(dock_base_test.DockBaseTest):
       self.network.cleanup()
     super().teardown_class()  # pylint:disable=attribute-error
 
+  @pasit_tags.disabled(bug='b/489083801', test_regex='reboot$')
   @functools.with_variants(
       suspend=(dut_state_manager.PowerAction.SUSPEND,),
       shutdown=(dut_state_manager.PowerAction.SHUTDOWN,),
       # TODO: b/489083801 - DUT not online within the
       # expected timeout 180 seconds after reboot
-      # reboot=(dut_state_manager.PowerAction.REBOOT,),
+      reboot=(dut_state_manager.PowerAction.REBOOT,),
   )
   def test_plug_in_dock_then(
       self, action_after_plug_in_dock: dut_state_manager.PowerAction
