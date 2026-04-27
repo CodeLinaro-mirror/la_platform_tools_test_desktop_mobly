@@ -32,8 +32,10 @@ class PasitCameraTest(pasit_test.PasitTestClass):
     self.camera = self.create(pasit_camera)
 
   def teardown_test(self):
-    self.camera.close_camera_app()
-    super().teardown_test()
+    try:
+      self.camera.close_camera_app()
+    finally:
+      super().teardown_test()
 
   def test_camera_app_persists_after_suspend(self):
     """Test camera app persists after suspend and wakeup."""

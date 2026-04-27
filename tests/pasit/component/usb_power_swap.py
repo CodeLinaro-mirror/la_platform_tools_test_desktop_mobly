@@ -42,9 +42,6 @@ class UsbTesterHello(pasit_test.PasitTestClass):
     )
     self.utc.open_usb_tester("2409C109")
 
-  def teardown_test(self):
-    # The tester will be closed by the base class.
-    self.passport_host.reset()
 
   def test_power_swap(self):
     roles_utc = [usb.PowerRole.SRC, usb.PowerRole.SNK] * 5

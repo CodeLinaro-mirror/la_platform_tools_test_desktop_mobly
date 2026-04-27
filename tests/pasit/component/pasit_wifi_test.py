@@ -41,10 +41,12 @@ class PasitWifiTest(pasit_test.PasitTestClass):
 
   def teardown_test(self):
     """Handle the teardown for each test case."""
-    # Reset WiFi state by clearing configured networks and profiles.
-    self.wifi.cleanup()
-    self.wifi.set_wifi_enabled(False)
-    super().teardown_test()
+    try:
+      # Reset WiFi state by clearing configured networks and profiles.
+      self.wifi.cleanup()
+      self.wifi.set_wifi_enabled(False)
+    finally:
+      super().teardown_test()
 
   def test_wifi_enable_disable(self):
     """Verifies that the WiFi radio can be toggled on and off."""
