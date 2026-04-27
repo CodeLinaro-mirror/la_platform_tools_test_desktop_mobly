@@ -41,12 +41,8 @@ class DumpsysSurfaceFlingerParserTest(unittest.TestCase):
   _NEGATIVE_UNIQUE_ID_DISPLAY_ID = DisplayId(
       display_id='0', unique_id='-5113623805080084878'
   )
-  _INTERNAL_DISPLAY_RESOLUTION = DisplayResolution(
-      width=1920, height=1200, refresh_rate=60.03
-  )
-  _EXTERNAL_DISPLAY_RESOLUTION = DisplayResolution(
-      width=1920, height=1080, refresh_rate=60.0
-  )
+  _INTERNAL_DISPLAY_RESOLUTION = DisplayResolution(width=1920, height=1200)
+  _EXTERNAL_DISPLAY_RESOLUTION = DisplayResolution(width=1920, height=1080)
 
   def setUp(self):
     self.internal_display_lines = self._get_test_data(
@@ -87,8 +83,8 @@ class DumpsysSurfaceFlingerParserTest(unittest.TestCase):
             self._INTERNAL_DISPLAY_ID
         ),
         {
-            '0': DisplayResolution(width=1920, height=1200, refresh_rate=60.03),
-            '1': DisplayResolution(width=1920, height=1200, refresh_rate=48.02),
+            '0': self._INTERNAL_DISPLAY_RESOLUTION,
+            '1': self._INTERNAL_DISPLAY_RESOLUTION,
         },
     )
 
@@ -99,20 +95,20 @@ class DumpsysSurfaceFlingerParserTest(unittest.TestCase):
             self._EXTERNAL_DISPLAY_ID
         ),
         {
-            id: DisplayResolution(width, height, refresh_rate)
-            for id, width, height, refresh_rate in [
-                ('0', 1920, 1080, 60.0),
-                ('1', 1600, 900, 60.0),
-                ('2', 1280, 1024, 75.02),
-                ('3', 1280, 1024, 60.02),
-                ('4', 1152, 864, 75.0),
-                ('5', 1024, 768, 75.03),
-                ('6', 1024, 768, 60.0),
-                ('7', 800, 600, 75.0),
-                ('8', 800, 600, 60.32),
-                ('9', 640, 480, 75.0),
-                ('10', 640, 480, 59.94),
-                ('11', 720, 400, 70.08),
+            id: DisplayResolution(width, height)
+            for id, width, height in [
+                ('0', 1920, 1080),
+                ('1', 1600, 900),
+                ('2', 1280, 1024),
+                ('3', 1280, 1024),
+                ('4', 1152, 864),
+                ('5', 1024, 768),
+                ('6', 1024, 768),
+                ('7', 800, 600),
+                ('8', 800, 600),
+                ('9', 640, 480),
+                ('10', 640, 480),
+                ('11', 720, 400),
             ]
         },
     )
