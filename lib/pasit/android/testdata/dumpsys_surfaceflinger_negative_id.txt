@@ -1354,7 +1354,6 @@ debug.sf.stable_edid_ids_for_external_displays_optin: true
 test_flag: false
 use_adpf_cpu_hint: true
 use_skia_tracing: false
-adpf_gpu_sf: true
 bugfix_virtual_display_refresh_rate: false
 color_transform_translation: true
 configure_work_duration: false
@@ -1404,9 +1403,7 @@ modeset_multi_display: false
 modeset_state_machine: false
 no_vsyncs_on_screen_off: false
 parse_edid_version_and_input_type_v2: true
-protected_if_client: true
 renderable_buffer_usage: false
-restore_blur_step: true
 shader_disk_cache: true
 small_blur_region_improvements: false
 skip_invisible_windows_in_input: false
