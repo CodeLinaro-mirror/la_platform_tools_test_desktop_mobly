@@ -50,12 +50,10 @@ class DumpsysSurfaceFlingerParser:
       # activeMode={id=0, hwcId=57, resolution=1920x1080, vsyncRate=60.00 Hz,
       # dpi=101.60x101.60, group=1, vrrConfig=N/A, supportedHdrTypes=SYSTEM}
       if 'activeMode=' in line:
-        match = re.search(
-            r'id=(\d+).*resolution=(\d+)x(\d+).*vsyncRate=([\d.]+)', line
-        )
+        match = re.search(r'id=(\d+).*resolution=(\d+)x(\d+)', line)
         if match:
           return match.group(1), DisplayResolution(
-              int(match.group(2)), int(match.group(3)), float(match.group(4))
+              int(match.group(2)), int(match.group(3))
           )
     raise InfoNotFoundError(
         f'Failed to get display resolution for display id "{display_id}".'
@@ -75,12 +73,12 @@ class DumpsysSurfaceFlingerParser:
       elif display_modes_block_started:
         # {id=0, hwcId=44, resolution=1920x1080, vsyncRate=60.00 Hz, dpi=101.60x101.60, group=1, vrrConfig=N/A, supportedHdrTypes=SYSTEM}
         match = re.search(
-            r'id=(\d+).*resolution=(\d+)x(\d+).*vsyncRate=([\d.]+)',
+            r'id=(\d+).*resolution=(\d+)x(\d+)',
             line,
         )
         if match:
           result[match.group(1)] = DisplayResolution(
-              int(match.group(2)), int(match.group(3)), float(match.group(4))
+              int(match.group(2)), int(match.group(3))
           )
         else:
           # end of the display modes block, ignore the rest of the lines
