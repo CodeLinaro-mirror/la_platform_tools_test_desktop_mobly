@@ -30,6 +30,8 @@ function usage() {
   echo "  -o <OFFSET>      Port offset for tunnels (for multiple DUTs)."
   echo "  -f               Force setup (ignore port conflicts)."
   echo "  -q               Query active sessions and exit."
+  echo "  --include-tags <TAGS> Tags to include (e.g., tag1,tag2)."
+  echo "  --exclude-tags <TAGS> Tags to exclude (e.g., tag1,tag2)."
   exit 1
 }
 
@@ -77,11 +79,7 @@ fi
 ADB_PORT=$((5555 + PORT_OFFSET))
 CONFIG_FILE="/tmp/mobly_config_${DUT_NAME}_${ADB_PORT}.yaml"
 
-# Remove existing config if tags are specified to ensure fresh filters
-if [[ -n "${INCLUDE_TAGS}" || -n "${EXCLUDE_TAGS}" ]]; then
-  echo "Tags specified, removing existing config ${CONFIG_FILE} to ensure fresh filters..."
-  rm -f "${CONFIG_FILE}"
-fi
+
 
 # Automatic SKIP_SETUP detection
 if [[ "${SKIP_SETUP}" == false && -z "${FORCE}" ]]; then
@@ -134,6 +132,10 @@ sed -i "s/AndroidDevice: \*/AndroidDevice:\n    - serial: localhost:${ADB_PORT}/
 
 # Append filters to TestParams if specified
 if [[ -n "${INCLUDE_TAGS}" || -n "${EXCLUDE_TAGS}" ]]; then
+  # Remove existing tags to avoid duplication when modifying in place
+  sed -i '/include_tags:/d' "${CONFIG_FILE}" 2>/dev/null || true
+  sed -i '/exclude_tags:/d' "${CONFIG_FILE}" 2>/dev/null || true
+
   if grep -q "TestParams:" "${CONFIG_FILE}"; then
     echo "Appending filters to existing TestParams in ${CONFIG_FILE}..."
     if [[ -n "${INCLUDE_TAGS}" ]]; then

@@ -81,7 +81,7 @@ class PasitTestClass(base_test.BaseTestClass):
 
     def _parse_tags(tags: Any) -> list[str]:
       if isinstance(tags, str):
-        return [t.strip() for t in tags.split(',')]
+        return [t.strip() for t in tags.split(';')]
       if isinstance(tags, list):
         return tags
       return []

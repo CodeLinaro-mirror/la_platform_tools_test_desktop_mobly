@@ -127,14 +127,14 @@ class PasitTestFilteringTest(unittest.TestCase):
     mock_super_run.assert_called_once_with(test_names=['test_a'])
 
   @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_filtering_with_csv_string(self, mock_super_run):
+  def test_filtering_with_semicolon_string(self, mock_super_run):
     self.test_instance.test_a.tags = [
         {'tag_name': 'unstable', 'bug': None, 'test_regex': None}
     ]
     self.test_instance.test_b.tags = [
         {'tag_name': 'disabled', 'bug': None, 'test_regex': None}
     ]
-    self.test_instance.user_params['exclude_tags'] = 'unstable, disabled'
+    self.test_instance.user_params['exclude_tags'] = 'unstable; disabled'
     self.test_instance.run()
     # all tests filtered run should not get called
     mock_super_run.assert_not_called()
