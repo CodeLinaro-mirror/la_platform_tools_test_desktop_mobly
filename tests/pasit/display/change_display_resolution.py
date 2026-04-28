@@ -19,6 +19,7 @@ import logging
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import pasit_display
+from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
 from lib.utils import functools
@@ -45,6 +46,7 @@ class ResolutionType(enum.Enum):
 class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
   """Test changing external display resolutions with dock and dockless mode."""
 
+  @pasit_tags.unstable(bug='b/506997762', test_regex='two_displays')
   @functools.with_variants(
       one_display_dock=(peripheral_connector.ConnectionType.DOCK, 1),
       one_display_dockless=(peripheral_connector.ConnectionType.DOCKLESS, 1),

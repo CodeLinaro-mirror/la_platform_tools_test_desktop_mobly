@@ -17,6 +17,7 @@
 import logging
 
 from android.platform.test.annotations import DesktopTest
+from lib.pasit import pasit_tags
 from mobly import test_runner
 from pasit.dock import dock_base_test
 
@@ -27,6 +28,7 @@ from pasit.dock import dock_base_test
         'b/352600021',  # Charge via USB-connected dock
     ],
 )
+@pasit_tags.unstable(bug='b/394361673')
 class DockChargingTest(dock_base_test.DockBaseTest):
   """Tests DUT charging functionality when connecting to a powered Dock."""
 

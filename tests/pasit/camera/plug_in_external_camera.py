@@ -17,6 +17,7 @@
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_device
+from lib.pasit import pasit_tags
 from lib.pasit import test_policy
 from lib.utils import functools
 from lib.utils import image
@@ -77,6 +78,7 @@ class PlugInExternalCameraTest(camera_base_test.CameraBaseTest):
         external_camera_devices, 'external camera'
     )
 
+  @pasit_tags.unstable(bug='b/494326678')
   @functools.with_variants(
       shutdown=(dut_state_manager.PowerAction.SHUTDOWN,),
       suspend=(dut_state_manager.PowerAction.SUSPEND,),

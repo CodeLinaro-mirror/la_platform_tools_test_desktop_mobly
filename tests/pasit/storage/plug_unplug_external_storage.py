@@ -16,6 +16,7 @@
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
+from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
 from mobly import test_runner
@@ -133,6 +134,7 @@ class PlugUnplugExternalStorageTest(
         external_storage_file_path, self.host_file_content
     )
 
+  @pasit_tags.unstable(bug='b/491709274')
   @functools.with_dimensions(
       reboot=(dut_state_manager.PowerAction.REBOOT,),
       suspend=(dut_state_manager.PowerAction.SUSPEND,),
