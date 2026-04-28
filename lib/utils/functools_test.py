@@ -510,6 +510,38 @@ class TaggingTest(unittest.TestCase):
     method4 = getattr(TestClass, 'test_method_suspend_dockless')
     self.assertFalse(hasattr(method4, 'tags'))
 
+  def test_tag_class_with_regex_raises_error(self):
+    """Verify that applying @tag with test_regex to a class raises ValueError."""
+    with self.assertRaises(ValueError) as cm:
+
+      @functools.tag('generic_tag', test_regex='dock')
+      class TestClass:
+        pass
+
+      _ = TestClass
+
+    self.assertEqual(
+        str(cm.exception), 'test_regex cannot be used on class-level tags.'
+    )
+
+  def test_tag_single_method_with_regex_raises_error(self):
+    """Verify that a single test method tagged with test_regex raises ValueError in generate_tests."""
+    with self.assertRaises(ValueError) as cm:
+
+      @functools.generate_tests
+      class TestClass:
+
+        @functools.tag('generic_tag', test_regex='dock')
+        def test_method(self):
+          pass
+
+      _ = TestClass
+
+    self.assertEqual(
+        str(cm.exception),
+        "test_regex cannot be used on single test method 'test_method'.",
+    )
+
 
 if __name__ == '__main__':
   unittest.main()

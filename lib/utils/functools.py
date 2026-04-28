@@ -143,13 +143,18 @@ def tag(
   Args:
       tag_name: The name of the tag.
       bug: Optional bug ID associated with the tag.
-      test_regex: Optional regex to match against test variant names.
+      test_regex: Optional regex to match against test variant names. Only
+        supported on template methods used with @with_variants or
+        @with_dimensions. Cannot be used on class-level tags or single test
+        methods.
 
   Returns:
       A decorator function that attaches tags to the method.
   """
 
   def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+    if isinstance(func, type) and test_regex is not None:
+      raise ValueError('test_regex cannot be used on class-level tags.')
     if not hasattr(func, 'tags'):
       func.tags = []
     func.tags.append(
@@ -174,6 +179,13 @@ def generate_tests(cls: type[Any]) -> type[Any]:
   """
   # Iterate over a copy of the class's attributes to allow modification.
   for name, obj in list(cls.__dict__.items()):
+    if hasattr(obj, 'tags') and not hasattr(obj, '_variants'):
+      for t in obj.tags:
+        if t.get('test_regex') is not None:
+          raise ValueError(
+              f"test_regex cannot be used on single test method '{name}'."
+          )
+
     if hasattr(obj, '_variants'):
       variants = getattr(obj, '_variants')
 
