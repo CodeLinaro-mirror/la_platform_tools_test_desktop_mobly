@@ -122,6 +122,10 @@ class DeviceTestPolicy:
       max_tries=20,
       delay_seconds=2,
   )
+  TABLET_MODE_TRANSITION_RETRY_POLICY = retry.RetryPolicy(
+      max_tries=15,
+      delay_seconds=2,
+  )
 
 
 class NetworkTestPolicy:

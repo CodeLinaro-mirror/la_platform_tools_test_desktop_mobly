@@ -18,6 +18,7 @@ import abc
 from collections.abc import Iterable
 import enum
 import logging
+import operator
 from typing import Any, Callable
 
 from lib.pasit import test_policy
@@ -499,7 +500,8 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
 
     Raises:
       ServoNotConfiguredError: If the servo client is not initialized.
-      PasitDeviceError: If the servo set operation fails.
+      PasitDeviceError: If the servo set operation fails or if the
+        device fails to transition to the expected state.
     """
     if not self._servo:
       raise ServoNotConfiguredError(
@@ -515,3 +517,19 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
       raise PasitDeviceError(
           f'Failed to set tablet mode to {state}: {e}'
       ) from e
+
+    op = operator.eq if enabled else operator.ne
+
+    final_state = retry.retry(
+        self.get_device_state,
+        until=lambda current_state: op(current_state, DeviceState.TABLET),
+        policy=(
+            test_policy.DeviceTestPolicy.TABLET_MODE_TRANSITION_RETRY_POLICY
+        ),
+    )
+
+    if not op(final_state, DeviceState.TABLET):
+      raise PasitDeviceError(
+          f'Device failed to transition to tablet mode {state}. '
+          f'Final state: {final_state}'
+      )
