@@ -88,6 +88,11 @@ class PasitTestClass(base_test.BaseTestClass):
 
     include_tags = _parse_tags(include_tags)
     exclude_tags = _parse_tags(exclude_tags)
+    logging.info(
+        'pasit_test running with tags: include_tags: %s, exclude_tags: %s',
+        include_tags,
+        exclude_tags,
+    )
 
     def _matches_tags(method_tags, filter_tags):
       return any(t.get('tag_name') in filter_tags for t in method_tags)
