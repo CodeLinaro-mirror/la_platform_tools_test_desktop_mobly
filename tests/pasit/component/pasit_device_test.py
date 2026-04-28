@@ -17,8 +17,6 @@
 import logging
 
 from lib.pasit import pasit_device
-from lib.pasit.android import device_state_parser
-from lib.pasit.base import base_pasit_device
 from lib.utils import functools
 from mobly import asserts
 from mobly import base_test
@@ -195,7 +193,7 @@ class PasitDeviceTest(base_test.BaseTestClass):
   def test_enable_disable_tablet_mode(self):
     """Verifies hardware-to-software sync when toggling tablet mode."""
     asserts.skip_if(
-        self.dut.get_form_factor() == base_pasit_device.FormFactor.CLAMSHELL,
+        self.dut.get_form_factor() == pasit_device.FormFactor.CLAMSHELL,
         'DUT is not a convertible.',
     )
     asserts.skip_if(
@@ -206,7 +204,7 @@ class PasitDeviceTest(base_test.BaseTestClass):
     self.dut.set_tablet_mode(enabled=True)
 
     asserts.assert_equal(
-        device_state_parser.DeviceState.TABLET,
+        pasit_device.DeviceState.TABLET,
         self.dut.get_device_state(),
         'OS state did not transition to TABLET.',
     )
@@ -215,7 +213,7 @@ class PasitDeviceTest(base_test.BaseTestClass):
     self.dut.set_tablet_mode(enabled=False)
 
     asserts.assert_not_equal(
-        device_state_parser.DeviceState.TABLET,
+        pasit_device.DeviceState.TABLET,
         self.dut.get_device_state(),
         'OS state did not transition out of TABLET mode.',
     )
