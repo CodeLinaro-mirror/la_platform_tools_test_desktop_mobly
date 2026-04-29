@@ -38,6 +38,9 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
   peripheral_connector: peripheral_connector.PeripheralConnector
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_MONITOR
   reboot_policy = test_policy.DisplayTestPolicy.REBOOT_POLICY
+  camera_recording_policy = (
+      test_policy.DisplayTestPolicy.CAMERA_RECORDING_POLICY
+  )
 
   def setup_class(self):
     """Handle the setup for the test.
@@ -73,15 +76,13 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     self.painter.safe_clean_color_on_display()
 
     teardown_display_count_matches_expected = True
+    error_message = None
     if hasattr(self, 'helper'):
       self.passport_host.reset()
-      display_count = self.helper.get_display_count(
-          test_policy.DisplayTestPolicy.EXPECTED_DISPLAY_COUNT_ON_TEARDOWN
+      is_display_setup_correct, error_message = (
+          self.helper.is_display_setup_correct(expected_display_count=1)
       )
-      if (
-          display_count
-          != test_policy.DisplayTestPolicy.EXPECTED_DISPLAY_COUNT_ON_TEARDOWN
-      ):
+      if not is_display_setup_correct:
         teardown_display_count_matches_expected = False
         # ensure that reboot policy is triggered if the display count is not
         # as expected.
@@ -90,13 +91,9 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     super().teardown_test()
     # Assert for the failure after super().teardown_test() which will trigger
     # the reboot policy.
-    asserts.assert_equal(
+    asserts.assert_true(
         teardown_display_count_matches_expected,
-        test_policy.DisplayTestPolicy.EXPECTED_DISPLAY_COUNT_ON_TEARDOWN,
-        'Display disconnect was not detected. Display count is not as expected '
-        'after disconnecting all external displays. Expected only'
-        f' {test_policy.DisplayTestPolicy.EXPECTED_DISPLAY_COUNT_ON_TEARDOWN}'
-        ' (internal) display.',
+        error_message,
     )
 
   def teardown_class(self):
@@ -200,10 +197,12 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
       expected_off: A list of display IDs expected to be OFF. All other detected
         displays are expected to be ON.
     """
-    asserts.assert_equal(
-        self.helper.get_display_count(expected_count, expected_off),
-        expected_count,
-        f'Display IDs count is not {expected_count} {event_to_log}.',
+    is_display_setup_correct, error_message = (
+        self.helper.is_display_setup_correct(expected_count, expected_off)
+    )
+    asserts.assert_true(
+        is_display_setup_correct,
+        f'The display setup is not correct {event_to_log}: {error_message}',
     )
 
   def verify_captured_color(
@@ -256,3 +255,40 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         policy=test_policy.DisplayTestPolicy.MAP_DISPLAYS_TO_CAMERAS_RETRY_POLICY,
         exceptions=(display_camera_mapper.MapDisplaysToCamerasError,),
     )
+
+  def _verify_external_display_colors(
+      self,
+      display_id_to_camera_id: dict[pasit_display.PasitDisplay.DisplayId, str],
+      external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+  ) -> None:
+    """Verifies that external displays show the correct colors.
+
+    Displays a sequence of colors on the provided external
+    displays and uses the corresponding cameras to verify the output.
+
+    Args:
+      display_id_to_camera_id: Mapping of display IDs to their camera IDs.
+      external_display_ids: List of external display IDs to be tested.
+    """
+
+    logging.info('Verifying background color on external display')
+    colors = [
+        image.NamedColor.RED,
+        image.NamedColor.GREEN,
+        image.NamedColor.BLUE,
+    ]
+
+    display_id_to_color = dict(zip(external_display_ids, colors))
+    for display_id, color in display_id_to_color.items():
+      self.painter.show_color_on_display(color.value, display_id)
+      self.capture_screenshots(
+          f'external_display_{display_id}_shows_{color.name}_after_lid_close'
+      )
+
+    for display_id, color in display_id_to_color.items():
+      self.verify_captured_color(
+          display_id_to_camera_id[display_id],
+          color,
+          f'{color}_on_external_{display_id}',
+          f'External display {display_id} failed to show {color}.',
+      )

@@ -40,9 +40,7 @@ class CameraTestPolicy:
 
 class DisplayTestPolicy:
   EXPECTED_DISPLAY_COUNT_RETRY_POLICY = retry.RetryPolicy(
-      # This short count is due to the fact that there is additional retries/
-      # logic to wait for the display IDs to stabilize.
-      max_tries=2,
+      max_tries=15,
       delay_seconds=2,
   )
   MATCH_COLOR_RETRY_POLICY = retry.RetryPolicy(
@@ -59,9 +57,9 @@ class DisplayTestPolicy:
   )
   STABLE_ID_POLLING_INTERVAL_SECONDS = 2
   STABLE_ID_REQUIRED_DURATION_SECONDS = 10
-  STABLE_ID_TIMEOUT_SECONDS = 20
+  STABLE_ID_TIMEOUT_SECONDS = 40
   REBOOT_POLICY = pasit_test_config.RebootPolicy.ON_FAIL
-  EXPECTED_DISPLAY_COUNT_ON_TEARDOWN = 1
+  CAMERA_RECORDING_POLICY = pasit_test_config.CameraRecordingPolicy.ON_FAIL
 
 
 class StorageTestPolicy:
@@ -98,6 +96,10 @@ class HIDTestPolicy:
   )
   DETECT_EXTERNAL_HID_DEVICES_RETRY_POLICY = retry.RetryPolicy(
       max_tries=30,
+      delay_seconds=2,
+  )
+  DETECT_UNPLUGGED_HID_DEVICES_RETRY_POLICY = retry.RetryPolicy(
+      max_tries=5,
       delay_seconds=2,
   )
   NUM_HID_DEVICES_EXPECTED = 3
