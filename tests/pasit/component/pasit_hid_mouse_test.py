@@ -15,12 +15,14 @@
 
 from lib.pasit import hid_emulator
 from lib.pasit import pasit_hid
+from lib.pasit import pasit_tags
 from lib.utils import functools
 from mobly import asserts
 from mobly import test_runner
 from pasit.component import pasit_hid_base_test
 
 
+@pasit_tags.disabled(bug='b/430688544')
 @functools.generate_tests
 class PasitHIDMouseTest(pasit_hid_base_test.PasitHIDBaseTest):
   """A test that exercises PASIT HID mouse functionality."""

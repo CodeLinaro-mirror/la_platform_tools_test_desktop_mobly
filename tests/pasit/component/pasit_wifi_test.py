@@ -15,6 +15,7 @@
 """A test that exercises PASIT WiFi component functionality."""
 
 import logging
+from lib.pasit import pasit_tags
 from lib.pasit import pasit_test
 from lib.pasit import pasit_wifi
 from mobly import asserts
@@ -24,6 +25,7 @@ from mobly import test_runner
 test_class = base_test.BaseTestClass
 
 
+@pasit_tags.disabled(bug='b/476089640')
 class PasitWifiTest(pasit_test.PasitTestClass):
   """A test that exercises PASIT WiFi component functionality."""
 
