@@ -19,7 +19,7 @@ from mobly import base_suite
 from mobly import config_parser
 from mobly import suite_runner
 from pasit.dock import dock_charging
-from pasit.dock import plug_in_dock
+from pasit.dock import plug_unplug_dock
 
 
 class PasitDockSuite(base_suite.BaseSuite):
@@ -29,7 +29,7 @@ class PasitDockSuite(base_suite.BaseSuite):
     """Initializes the suite and adds individual dock test classes."""
     passport_host.update_passport_host_config(config)
 
-    self.add_test_class(plug_in_dock.PlugInDockTest, config)
+    self.add_test_class(plug_unplug_dock.PlugUnplugDockTest, config)
     self.add_test_class(dock_charging.DockChargingTest, config)
 
 
