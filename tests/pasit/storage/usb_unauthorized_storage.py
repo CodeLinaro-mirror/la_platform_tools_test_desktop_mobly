@@ -18,6 +18,7 @@ import logging
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
+from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
 from lib.utils import functools
@@ -33,11 +34,12 @@ from pasit.storage import storage_base_test
     ],
 )
 @functools.generate_tests
+@pasit_tags.unstable(bug='b/504890463')
 class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
   """Verifies USB host authorization enforcement for storage devices."""
 
   def setup_test(self):
-    super().setup_test()
+    super().setup_test()  # pylint: disable=attribute-error
     self.dut.clear_usb_device_authorization_history()
     self.dut.reset_ui_watchers()
 
@@ -58,15 +60,11 @@ class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
         dut_state_manager.PowerAction.SHUTDOWN,
         login_on_power_on=False,
     )
-    self._plug_in_storage_and_verify_blocked(
-        connection_type, 'at login screen'
-    )
+    self._plug_in_storage_and_verify_blocked(connection_type, 'at login screen')
     # Log in and check that the storage is mounted. This is to ensure that the
     # test is passing not because the storage was not functioning.
     self.dut.user_tools.login()
-    self.verify_external_storage_mounted(
-        'Storage failed to mount after login.'
-    )
+    self.verify_external_storage_mounted('Storage failed to mount after login.')
 
   @functools.with_variants(
       dock=(peripheral_connector.ConnectionType.DOCK,),
@@ -126,8 +124,9 @@ class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
     asserts.assert_false(storage, f'Unauthorized storage detected,{msg}.')
 
   def _plug_in_storage_and_verify_blocked(
-      self, connection_type: peripheral_connector.ConnectionType,
-      context_msg: str
+      self,
+      connection_type: peripheral_connector.ConnectionType,
+      context_msg: str,
   ) -> None:
     """Plugs in storage and verifies it is blocked.
 
