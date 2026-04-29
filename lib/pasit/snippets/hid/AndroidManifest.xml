@@ -18,6 +18,7 @@
     <application
         android:name="androidx.multidex.MultiDexApplication"
         android:allowBackup="false"
+        android:label="HID Snippet"
         android:theme="@style/AppTheme">
         <meta-data
             android:name="mobly-snippets"

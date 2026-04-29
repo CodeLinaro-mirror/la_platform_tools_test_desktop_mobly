@@ -45,7 +45,7 @@ class GuestModeTest(hid_base_test.HIDBaseTest):
       self.hid.cleanup()
     super().teardown_test()  # pylint: disable=attribute-error
 
-  def test_keyboard_in_guest_mode(self) -> None:
+  def test_hid_in_guest_mode(self) -> None:
     """Verifies top row and character keys in Guest Mode."""
     self.dut.user_tools.guest_mode()
     # when a guest mode is entered, there is popup window "Touch & hold the
@@ -55,7 +55,7 @@ class GuestModeTest(hid_base_test.HIDBaseTest):
     # hid snippet needs to be loaded after guest mode is enabled
     self.hid = self.create(pasit_hid)
     self.helper.wait_for_hid_connected(self.hid)
-    self.validate_keyboard_input(self.hid)
+    self.verify_input(self.hid)
 
 
 if __name__ == '__main__':

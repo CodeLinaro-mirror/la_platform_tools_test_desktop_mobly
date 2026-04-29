@@ -23,8 +23,7 @@ python_test_host {
     srcs: ["bulk/*.py"],
     defaults: ["PASIT-defaults"],
     device_common_data: [
-        ":mobly-bundled-snippets",
-        ":snippet-uiautomator",
+        ":PasitMergedSnippet",
     ],
     test_options: {
         unit_test: false,

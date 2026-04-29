@@ -15,6 +15,7 @@
 """A test that exercises PASIT HID keyboard functionality."""
 
 import logging
+
 from lib.pasit import hid_keys
 from mobly import asserts
 from mobly import test_runner
@@ -58,7 +59,6 @@ class PasitHIDKeyboardTest(pasit_hid_base_test.PasitHIDBaseTest):
     Args:
       keys: The list of keys to verify.
     """
-    all_captured_keys = []
     all_expected_keys = []
     failed_keys = []
     for key in keys:
@@ -68,8 +68,12 @@ class PasitHIDKeyboardTest(pasit_hid_base_test.PasitHIDBaseTest):
         logging.exception('Failed to emulate keypress %s: %s', key, e)
         failed_keys.append(key)
         continue
-      all_captured_keys.append(self.hid.get_captured_key_events())
-      all_expected_keys.append(self.hid.get_expected_key_events(key))
+      all_expected_keys.extend(self.hid.get_expected_key_events(key))
+
+    all_captured_keys = self.helper.wait_for_captured_events(
+        all_expected_keys, self.hid.get_captured_key_events
+    )
+
     asserts.assert_equal(all_expected_keys, all_captured_keys)
     asserts.assert_equal(
         [], failed_keys, f'Failed to capture keys: {failed_keys}'

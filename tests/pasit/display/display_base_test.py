@@ -246,17 +246,25 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     )
 
   def map_displays_to_cameras_with_retries(
-      self,
+      self, display_ids: list[pasit_display.PasitDisplay.DisplayId] | None = None
   ) -> dict[pasit_display.PasitDisplay.DisplayId, str]:
-    """Maps the displays to cameras with retry every 10 seconds."""
+    """Maps the displays to cameras with retry every 10 seconds.
+
+    Args:
+      display_ids: Optional list of display IDs to be mapped. If None,
+        defaults to all detected displays.
+
+    Returns:
+      A dictionary mapping PasitDisplay.DisplayId to camera.
+    """
     # TODO: b/431215234 - Remove the retry once the bug is fixed.
     return retry.retry(
-        self.camera_mapper.map_displays_to_cameras,
+        lambda: self.camera_mapper.map_displays_to_cameras(display_ids),
         policy=test_policy.DisplayTestPolicy.MAP_DISPLAYS_TO_CAMERAS_RETRY_POLICY,
         exceptions=(display_camera_mapper.MapDisplaysToCamerasError,),
     )
 
-  def _verify_external_display_colors(
+  def verify_external_display_colors(
       self,
       display_id_to_camera_id: dict[pasit_display.PasitDisplay.DisplayId, str],
       external_display_ids: list[pasit_display.PasitDisplay.DisplayId],

@@ -19,37 +19,27 @@ import sys
 
 from mobly.controllers import android_device
 from mobly.controllers.android_device_lib import apk_utils
-from mobly.controllers.android_device_lib import snippet_client_v2
 from snippet_uiautomator import uiautomator
 
 
 class SnippetTools:
   """Utilities for installing and uninstalling snippets on Android devices.
 
-  Installs and uninstalls mobly bundled snippets and UI Automator APKs on
-  Android devices.
+  Installs and uninstalls mobly bundled snippets and UI Automator as a single
+  APK on Android devices.
   """
 
-  # snippet apk is in same directory as this mobly executable
   SNIPPET_APK_PATH = os.path.join(
       os.path.dirname(os.path.abspath(sys.argv[0])),
-      'mobly-bundled-snippets.apk',
+      'PasitMergedSnippet.apk',
   )
-  UIAUTOMATOR_APK_PATH = os.path.join(
-      os.path.dirname(os.path.abspath(sys.argv[0])),
-      'snippet-uiautomator.apk',
-  )
+  SNIPPET_PACKAGE_NAME = 'com.google.android.pasitmergedsnippet'
 
   def __init__(self, controller: android_device.AndroidDevice):
     self.controller = controller
 
-  def install_and_load_mbs(self, user_id: int):
+  def install(self, user_id: int):
     """Installs all required snippets."""
-    self.install_mbs(user_id)
-    self._load_mbs(user_id)
-
-  def install_mbs(self, user_id: int):
-    """Installs Mobly Bundled Snippets."""
     apk_utils.install(
         device=self.controller,
         apk_path=self.SNIPPET_APK_PATH,
@@ -59,30 +49,23 @@ class SnippetTools:
 
   def uninstall_all(self):
     """Uninstalls all snippets installed with SnippetTools."""
+    # TODO: b/498700329 - Clean this up.
+    # Keep this to make sure new snippets are installed without any conflicts
+    # with old snippets.
     apk_utils.uninstall(self.controller, android_device.MBS_PACKAGE)
     apk_utils.uninstall(self.controller, uiautomator.UIAUTOMATOR_PACKAGE_NAME)
+    apk_utils.uninstall(self.controller, self.SNIPPET_PACKAGE_NAME)
 
-  def register_uiautomator(self):
-    """Registers UI Automator service."""
-    snippet = uiautomator.Snippet()
-    snippet.file_path = str(self.UIAUTOMATOR_APK_PATH)
+  def register(self):
+    """Registers the MBS and UI Automator services."""
+    snippet = uiautomator.Snippet(
+        package_name=self.SNIPPET_PACKAGE_NAME,
+        ui_public_service_name='ui',  # Access UiAutomator methods via self.dut.ui
+        custom_service_name='mbs',  # Access MBS/Custom methods via self.dut.mbs
+    )
+    snippet.file_path = str(self.SNIPPET_APK_PATH)
     self.controller.services.register(
         uiautomator.ANDROID_SERVICE_NAME,
         uiautomator.UiAutomatorService,
         configs=uiautomator.UiAutomatorConfigs(snippet=snippet),
-    )
-
-  def reinstall_uiautomator(self):
-    """Reinstalls UI Automator APK without reregistering the service."""
-    apk_utils.install(
-        device=self.controller,
-        apk_path=self.UIAUTOMATOR_APK_PATH,
-        timeout=10,
-    )
-
-  def _load_mbs(self, user_id: int):
-    self.controller.load_snippet(
-        'mbs',
-        android_device.MBS_PACKAGE,
-        config=snippet_client_v2.Config(user_id=user_id),
     )

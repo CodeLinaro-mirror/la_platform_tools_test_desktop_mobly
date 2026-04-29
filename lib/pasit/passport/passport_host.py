@@ -64,7 +64,9 @@ def update_passport_host_params(
       host,
       port,
   )
-  passport_host_configs = controller_configs[MOBLY_CONTROLLER_CONFIG_NAME]
+  passport_host_configs = controller_configs.setdefault(
+      MOBLY_CONTROLLER_CONFIG_NAME, [{}]
+  )
   for passport_host_config in passport_host_configs:
     passport_host_config['service_host'] = host
     passport_host_config['service_port'] = port
@@ -300,11 +302,13 @@ class PassportHost:
       self,
       device_type: pasit_host_pb2.PasitHost.Device.Type,
       tag: str | None,
+      start_device_id: str,
   ) -> MutableSequence[pasit_host_pb2.PasitHost.Connection]:
     """Returns the path to the device with the given device type."""
     devices = self._path_to_device(
         lambda device: device.type == device_type,
         tag,
+        start_device_id,
         'Passport was unable to find any connections to any devices of type:'
         f' {pasit_host_pb2.PasitHost.Device.Type.Name(device_type)} in the'
         ' topology.',
@@ -315,11 +319,13 @@ class PassportHost:
       self,
       device_id: str,
       tag: str | None,
+      start_device_id: str,
   ) -> MutableSequence[pasit_host_pb2.PasitHost.Connection]:
     """Returns the path to the device with the given device ID."""
     devices = self._path_to_device(
         lambda device: device.id == device_id,
         tag,
+        start_device_id,
         'Passport was unable to find any connections to any devices with ID:'
         f' {device_id} in the topology.',
     )
@@ -329,10 +335,11 @@ class PassportHost:
       self,
       target_device_fn: Callable[[pasit_host_pb2.PasitHost.Device], bool],
       tag: str | None,
+      start_device_id: str,
       error_message: str,
   ) -> MutableSequence[str]:
     """Returns the first found path to the device that matches the given function."""
-    paths = self._paths_to_device(target_device_fn, tag)
+    paths = self._paths_to_device(target_device_fn, tag, start_device_id)
     if not paths:
       raise errors.DevicePathNotFoundError(error_message)
     return paths[0]
@@ -341,12 +348,25 @@ class PassportHost:
       self,
       target_device_fn: Callable[[pasit_host_pb2.PasitHost.Device], bool],
       tag: str | None,
+      start_device_id: str,
   ) -> MutableSequence[MutableSequence[str]]:
-    """Returns all paths to the device(s) that match the given function/tag."""
+    """Returns all paths to the device(s) that match the given function/tag.
+
+    Args:
+      target_device_fn: The function to check if the device is a target.
+      tag: Optional tag to filter the device path by, will only consider paths
+        where every connection in the path has this tag.
+      start_device_id: The device ID to start the search from.
+
+    Returns:
+      A list of paths of devices that match the given function/tag.
+    """
     paths: list[list[str]] = []
 
     # Helper function to perform the recursive search
-    def find_paths_recursive(current_node_id: str, current_path: list[str]):
+    def find_paths_recursive(
+        current_node_id: str, current_path: list[str]
+    ) -> None:
       # Check if the current node is a target
       if target_device_fn(self._devices[current_node_id]):
         # Add a copy of the found path to our results
@@ -368,7 +388,7 @@ class PassportHost:
         find_paths_recursive(child_id, current_path + [child_id])
 
     # Start the search from the root DUT
-    find_paths_recursive(self._dut_id, [self._dut_id])
+    find_paths_recursive(start_device_id, [start_device_id])
     return paths
 
   def _connections_in_path(
@@ -396,9 +416,12 @@ class PassportHost:
       device_type: The device type to check.
       tag: Optional tag to filter the device path by, will only consider paths
         where every connection in the path has this tag.
+
+    Returns:
+      True if the device type is present, False otherwise.
     """
     try:
-      self._connections_to_device_by_type(device_type, tag)
+      self._connections_to_device_by_type(device_type, tag, self._dut_id)
       return True
     except errors.DevicePathNotFoundError:
       return False
@@ -407,7 +430,14 @@ class PassportHost:
       self,
       device_type: pasit_host_pb2.PasitHost.Device.Type,
   ) -> int:
-    """Returns the number of devices of the given type in the topology."""
+    """Returns the number of devices of the given type in the topology.
+
+    Args:
+      device_type: The device type to count.
+
+    Returns:
+      The number of devices of the given type in the topology.
+    """
     return len([
         device for device in self.topology.devices if device.type == device_type
     ])
@@ -416,7 +446,14 @@ class PassportHost:
       self,
       device_type: pasit_host_pb2.PasitHost.Device.Type,
   ) -> list[str]:
-    """Returns the device IDs of the given type in the topology."""
+    """Returns the device IDs of the given type in the topology.
+
+    Args:
+      device_type: The device type to find.
+
+    Returns:
+      A list of device IDs matching the given type.
+    """
     return [
         device.id
         for device in self.topology.devices
@@ -427,6 +464,7 @@ class PassportHost:
       self,
       device_type: pasit_host_pb2.PasitHost.Device.Type,
       tag: str | None,
+      start_device_id: str | None = None,
   ) -> MutableSequence[MutableSequence[str]]:
     """Returns all paths of devices of the given type in the topology.
 
@@ -434,13 +472,17 @@ class PassportHost:
       device_type: The device type to check.
       tag: Optional tag to filter the device path by, will only consider paths
         where every connection in the path has this tag.
+      start_device_id: The device ID to start the search from.
 
     Returns:
       A list of paths of devices of the given type in the topology.
     """
+    if start_device_id is None:
+      start_device_id = self._dut_id
     return self._paths_to_device(
         lambda device: device.type == device_type,
         tag,
+        start_device_id,
     )
 
   def _set_device_enabled_state_by_id(
@@ -449,8 +491,14 @@ class PassportHost:
       enable: bool,
       tag: str | None,
   ) -> None:
-    """Activates or deactivates the device with the given device ID."""
-    connections = self._connections_to_device_by_id(device_id, tag)
+    """Sets enabled state of the topology path to the given device ID.
+
+    Activates or deactivates the components and switches along the topology
+    path to the device with the given device ID.
+    """
+    connections = self._connections_to_device_by_id(
+        device_id, tag, self._dut_id
+    )
     self._set_device_enabled_state_by_path(connections, enable)
 
   def _set_device_enabled_state_by_type(
@@ -460,9 +508,96 @@ class PassportHost:
       tag: str | None,
       set_power: bool = True,
   ) -> None:
-    """Activates or deactivates the device with the given device type."""
-    connections = self._connections_to_device_by_type(device_type, tag)
+    """Sets enabled state of the topology path to the given device type.
+
+    Activates or deactivates the components and switches along the topology
+    path to the device with the given device type.
+    """
+    connections = self._connections_to_device_by_type(
+        device_type, tag, self._dut_id
+    )
     self._set_device_enabled_state_by_path(connections, enable, set_power)
+
+  def connect_devices_by_type(
+      self,
+      source_device_type: pasit_host_pb2.PasitHost.Device.Type,
+      destination_device_type: pasit_host_pb2.PasitHost.Device.Type,
+      tag: str | None = None,
+  ) -> None:
+    """Enables the topology path between a source and destination device.
+
+    Finds a path between any device of source_device_type and any device of
+    destination_device_type, and activates all switches and power components
+    along that path.
+
+    Args:
+      source_device_type: The source device type to start the path from.
+      destination_device_type: The destination device type to end the path at.
+      tag: Optional tag to filter the device path by.
+
+    Raises:
+      DevicePathNotFoundError: If no path is found between the device types.
+    """
+    self._set_enabled_state_between_devices(
+        source_device_type, destination_device_type, True, tag
+    )
+
+  def disconnect_devices_by_type(
+      self,
+      source_device_type: pasit_host_pb2.PasitHost.Device.Type,
+      destination_device_type: pasit_host_pb2.PasitHost.Device.Type,
+      tag: str | None = None,
+  ) -> None:
+    """Disables the topology path between a source and destination device.
+
+    Finds a path between any device of source_device_type and any device of
+    destination_device_type, and deactivates all switches and power components
+    along that
+    path.
+
+    Args:
+      source_device_type: The source device type to start the path from.
+      destination_device_type: The destination device type to end the path at.
+      tag: Optional tag to filter the device path by.
+
+    Raises:
+      DevicePathNotFoundError: If no path is found between the device types.
+    """
+    self._set_enabled_state_between_devices(
+        source_device_type, destination_device_type, False, tag
+    )
+
+  def _set_enabled_state_between_devices(
+      self,
+      source_device_type: pasit_host_pb2.PasitHost.Device.Type,
+      destination_device_type: pasit_host_pb2.PasitHost.Device.Type,
+      enable: bool,
+      tag: str | None,
+      set_power: bool = True,
+  ) -> None:
+    """Sets enabled state of path between source and destination device.
+
+    Sets the enabled state of the components and switches along the topology
+    path between the given source and destination devices.
+    """
+    source_device_ids = self.get_device_ids_by_type(source_device_type)
+    for source_device_id in source_device_ids:
+      paths = self.get_paths_by_type(
+          device_type=destination_device_type,
+          tag=tag,
+          start_device_id=source_device_id,
+      )
+      if paths:
+        # use connections for the first path found
+        connections = self._connections_in_path(paths[0])
+        self._set_device_enabled_state_by_path(connections, enable, set_power)
+        return
+    # if no paths are found, raise an error
+    raise errors.DevicePathNotFoundError(
+        'No path found between device types'
+        f' {pasit_host_pb2.PasitHost.Device.Type.Name(source_device_type)} and'
+        f' {pasit_host_pb2.PasitHost.Device.Type.Name(destination_device_type)}.'
+    )
 
   def _set_device_enabled_state_by_path(
       self,
@@ -470,7 +605,11 @@ class PassportHost:
       enable: bool,
       set_power: bool = True,
   ) -> None:
-    """Activates or deactivates the device with the given connection path."""
+    """Sets enabled state of the given connection path.
+
+    Activates or deactivates the components and switches along the given
+    connection path.
+    """
     if not connections:
       self.log.warning('No connections found, skipping setting enabled state.')
       return
@@ -688,6 +827,9 @@ class PassportHost:
   def get_switch_ids(self) -> MutableSequence[str]:
     """Returns the switch IDs connected to the PassportHost.
 
+    Returns:
+      A list of switch IDs.
+
     Raises:
       PassportSwitchClientError: If the Passport was unable to get the switches.
     """
@@ -696,12 +838,23 @@ class PassportHost:
     return [switch.id for switch in resp.switches]
 
   def get_cameras(self) -> list[str]:
-    """Returns the camera IDs connected to the PassportHost."""
+    """Returns the camera IDs connected to the PassportHost.
+
+    Returns:
+      A list of camera IDs.
+    """
     resp = self.camera_client.get_cameras()
     return [camera.id for camera in resp.cameras]
 
   def get_device_by_id(self, device_id: str) -> pasit_host_pb2.PasitHost.Device:
-    """Returns the device with the given device ID."""
+    """Returns the device with the given device ID.
+
+    Args:
+      device_id: The ID of the device to retrieve.
+
+    Returns:
+      The device matching the given ID.
+    """
     return self._devices[device_id]
 
   def capture_image(
@@ -783,8 +936,7 @@ class PassportHost:
       duration_seconds: The duration of the video to capture in seconds.
     """
     logging.debug(
-        'Capturing video from cameras %s to directory with duration %d'
-        ' seconds',
+        'Capturing video from cameras %s to directory with duration %d seconds',
         camera_ids,
         duration_seconds,
     )
@@ -912,45 +1064,51 @@ class PassportHost:
       f.write(image_bytes)
 
   def save_topology_diagram(self, log_dir: str) -> None:
+    """Saves an HTML representation of the topology diagram to the log directory.
+
+    Args:
+      log_dir: The directory to save the topology diagram to.
+    """
     try:
-      graph_content = '''{
+      graph_content = """{
         node [shape=plain];
         ranksep = 1.2;
-      '''
+      """
       for device in self.topology.devices:
         ports = ''
         for connection in self.topology.connections:
           if device.id == connection.parent_id:
             if connection.parent_port:
-              conn_type = "" if connection.parent_port == '' else connection.parent_port
-              ports += f'<TR><TD PORT="p{connection.parent_port}"> Port {conn_type} </TD></TR>\n'
+              ports += (
+                  f'<TR><TD PORT="p{connection.parent_port}"> Port'
+                  f' {connection.parent_port} </TD></TR>\n'
+              )
 
-        graph_content += (
-            f'"{device.id}"'
-            f''' [label=<
+        graph_content += f'"{device.id}"' f""" [label=<
                   <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
                       <TR><TD>{device.id}<BR/>{pasit_host_pb2.PasitHost.Device.Type.Name(device.type)}</TD></TR>
                       {ports}
                   </TABLE>>];\n
-              '''
-      )
+              """
       for connection in self.topology.connections:
-        parent_port = f':"p{connection.parent_port}"' if connection.parent_port != '' else ''
+        parent_port = (
+            f':"p{connection.parent_port}"' if connection.parent_port else ''
+        )
         label = f'label="Tags: [{','.join(str(x) for x in connection.tags)}]"'
         label = label if label != 'label="Tags: []"' else ''
-        graph_content += (
-            f'''"{connection.parent_id}"{parent_port} -> "{connection.child_id}" [
+        graph_content += f""""{connection.parent_id}"{parent_port} -> "{connection.child_id}" [
                 labeldistance="10",
                 {label}
               ];\n
-            '''
-        )
+            """
 
-      graph_content += "}"
+      graph_content += '}'
 
-      topology_html = constants.HTML_GRAPH_TEMPLATE.format(content=graph_content)
+      topology_html = constants.HTML_GRAPH_TEMPLATE.format(
+          content=graph_content
+      )
 
-      with open(os.path.join(log_dir, "topology.html"), 'w') as f:
+      with open(os.path.join(log_dir, 'topology.html'), 'w') as f:
         f.write(topology_html)
     except Exception as e:
       # Don't fail the test if we can't save the image.

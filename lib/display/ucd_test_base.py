@@ -93,14 +93,14 @@ class UcdTestBase(pasit_test.PasitTestClass):
 
   def _apply_known_issues(self):
     """Applies known issues workarounds."""
-    board_name = platform_info_helper.get_current_device_name(self.dut)
-    known_issues = board_capabilities.get_board_known_issues(board_name)
+    model_name = platform_info_helper.get_current_model_name(self.dut)
+    known_issues = board_capabilities.get_model_known_issues(model_name)
     if known_issues:
       if known_issues.disable_dsc:
         logging.warning(
-            "Disabling DSC for device %s due to known issues: %s - please"
+            "Disabling DSC for model %s due to known issues: %s - please"
             " update the code when the bug(s) are resolved.",
-            board_name,
+            model_name,
             ", ".join(known_issues.bug_ids),
         )
         self._ucd_manager.set_dp_video_spec(

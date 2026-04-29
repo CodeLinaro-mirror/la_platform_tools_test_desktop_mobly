@@ -32,6 +32,9 @@ class TypecAndroidDevice:
   BOOT_COMPLETION_TIMEOUT_SECONDS = 3 * 60
   OFFLINE_TIMEOUT_SECONDS = 5
 
+  WAKELOCK_PATH = '/sys/power/wake_lock'
+  WAKEUNLOCK_PATH = '/sys/power/wake_unlock'
+
   DEFAULT_RETRY_INTERVAL_SECONDS = 2
   DEFAULT_MAX_RETRIES_OFFLINE = 10
   # add 10 seconds to the total sleep time to account for the time it takes
@@ -42,6 +45,7 @@ class TypecAndroidDevice:
 
   def __init__(self, an_dev: android_device.AndroidDevice):
     self.controller = an_dev
+    self._wakelock_held_before_suspend = False
 
   def _adb_shell_as_user(self, user_id: int | str, cmd: list[str]) -> bytes:
     """Runs adb as the specified user."""
@@ -66,6 +70,7 @@ class TypecAndroidDevice:
 
   def reboot(self):
     self.controller.reboot()
+    self.disable_sleep_capability()
 
   def suspend_with_wakeup_timer(self, wakeup_timeout_seconds: int):
     """Suspends the device with a wakeup timer. This is a blocking call.
@@ -113,25 +118,33 @@ class TypecAndroidDevice:
     )
     logging.debug('Starting services...')
     self.controller.services.start_all()
+    if self._wakelock_held_before_suspend:
+      self.disable_sleep_capability()
+      self._wakelock_held_before_suspend = False
 
   def suspend(self):
     self._stop_services()
     self._suspend()
 
-  def _stop_services(self):
-    logging.debug('Stopping services...')
-    self.controller.services.stop_all()
+  def wait_for_device_online(
+      self,
+      interval: int = DEFAULT_RETRY_INTERVAL_SECONDS,
+      max_retries: int = 30,
+  ) -> bool:
+    """Waits for the device to be online.
 
-  def _suspend(self):
-    # temporary test if the kernel wake lock is held
-    logging.debug(
-        'Held kernel wake lock: %s',
-        self.controller.adb.shell(['cat', '/sys/power/wake_lock']),
+    Args:
+      interval: The interval between retries.
+      max_retries: The maximum number of retries.
+
+    Returns:
+      True if the device is online, False if the device is offline.
+    """
+    return retry.retry(
+        lambda: self.is_device_online(self.OFFLINE_TIMEOUT_SECONDS),
+        until=lambda is_online: is_online,
+        policy=retry.RetryPolicy(max_tries=max_retries, delay_seconds=interval),
     )
-    self.controller.adb.shell(['cmd', 'power', 'sleep', '--disable-wakelocks'])
-    logging.debug('Waiting for device to suspend...')
-    if not self._wait_for_device_offline():
-      raise TypecAndroidDeviceError('DUT failed to suspend.')
 
   def is_device_online(self, timeout: int) -> bool:
     try:
@@ -147,6 +160,46 @@ class TypecAndroidDevice:
           'Unexpected error while checking if device is offline.'
       ) from e
     return True
+
+  def disable_sleep_capability(self, wakelock_name: str = 'typec_test_wakelock'):
+    """Takes a wakelock to prevent the device from sleeping."""
+    if not self.is_sleep_capability_disabled(wakelock_name):
+      logging.info('Taking wakelock: %s', wakelock_name)
+      self.controller.adb.shell(f'echo "{wakelock_name}" > {self.WAKELOCK_PATH}')
+
+  def enable_sleep_capability(self, wakelock_name: str = 'typec_test_wakelock'):
+    """Releases a previously taken wakelock."""
+    if self.is_sleep_capability_disabled(wakelock_name):
+      logging.info('Releasing wakelock: %s', wakelock_name)
+      self.controller.adb.shell(f'echo "{wakelock_name}" > {self.WAKEUNLOCK_PATH}')
+
+  def is_sleep_capability_disabled(self, wakelock_name: str = 'typec_test_wakelock') -> bool:
+    """Checks if a specific wakelock is held."""
+    output = self.controller.adb.shell(['cat', self.WAKELOCK_PATH])
+    if isinstance(output, bytes):
+      output = output.decode('utf-8')
+    is_held = wakelock_name in output
+    logging.debug('Wakelock %s held: %s', wakelock_name, is_held)
+    return is_held
+
+  def _stop_services(self):
+    logging.debug('Stopping services...')
+    self.controller.services.stop_all()
+
+  def _suspend(self):
+    self._wakelock_held_before_suspend = self.is_sleep_capability_disabled()
+    if self._wakelock_held_before_suspend:
+      self.enable_sleep_capability()
+
+    # temporary test if the kernel wake lock is held
+    logging.debug(
+        'Held kernel wake lock: %s',
+        self.controller.adb.shell(['cat', self.WAKELOCK_PATH]),
+    )
+    self.controller.adb.shell(['cmd', 'power', 'sleep', '--disable-wakelocks'])
+    logging.debug('Waiting for device to suspend...')
+    if not self._wait_for_device_offline():
+      raise TypecAndroidDeviceError('DUT failed to suspend.')
 
   def _wait_for_device_offline(
       self,

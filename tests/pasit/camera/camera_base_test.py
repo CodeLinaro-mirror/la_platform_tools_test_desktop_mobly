@@ -33,7 +33,7 @@ from mobly import signals
 class CameraBaseTest(pasit_test.PasitTestClass):
   """Base test for camera tests."""
 
-  _EXTERNAL_DISPLAY_TAG = 'DOCKLESS'
+  _EXTERNAL_DISPLAY_TAG = 'EXT_CAMERA_DISPLAY'
 
   camera: pasit_camera.PasitCamera
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_CAMERA
@@ -131,10 +131,13 @@ class CameraBaseTest(pasit_test.PasitTestClass):
       self, devices: Iterable[str]
   ) -> MutableSequence[str]:
     """Waits for the external camera devices to be detected."""
-    return retry.retry(
+    return retry.wait_for_stable_value(
         lambda: self._get_external_camera_devices(devices),
-        until=lambda result: result,
-        policy=test_policy.CameraTestPolicy.DETECT_EXTERNAL_CAMERA_DEVICES_RETRY_POLICY,
+        timeout_seconds=test_policy.CameraTestPolicy.STABLE_TIMEOUT_SECONDS,
+        delay_seconds=test_policy.CameraTestPolicy.STABLE_POLLING_INTERVAL_SECONDS,
+        required_stable_duration_seconds=test_policy.CameraTestPolicy.STABLE_REQUIRED_DURATION_SECONDS,
+        criteria=lambda result: result,
+        value_name='external camera devices',
     )
 
   def connect_external_camera(

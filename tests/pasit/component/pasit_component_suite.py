@@ -28,6 +28,7 @@ from pasit.component import pasit_hid_mouse_test
 from pasit.component import pasit_network_test
 from pasit.component import pasit_power_test
 from pasit.component import pasit_test_test
+from pasit.component import pasit_wifi_test
 
 
 class PasitComponentSuite(base_suite.BaseSuite):
@@ -46,6 +47,7 @@ class PasitComponentSuite(base_suite.BaseSuite):
     self.add_test_class(pasit_camera_test.PasitCameraTest, config)
     self.add_test_class(get_camera_exposure_test.GetCameraExposureTest, config)
     self.add_test_class(pasit_hid_mouse_test.PasitHIDMouseTest, config)
+    self.add_test_class(pasit_wifi_test.PasitWifiTest, config)
 
 
 def main() -> None:

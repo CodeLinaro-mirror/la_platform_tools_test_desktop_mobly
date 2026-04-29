@@ -22,6 +22,8 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
@@ -41,6 +43,9 @@ public class CaptureActivity extends AppCompatActivity
 
   private static final String TAG = "HIDDeviceSnippet";
 
+  private TextView mLogView;
+  private ScrollView mScrollView;
+
   // Store mouse position to avoid logging false move events when the actual cursor is not moving.
   private int mMouseX = 0;
   private int mMouseY = 0;
@@ -48,9 +53,12 @@ public class CaptureActivity extends AppCompatActivity
   @Override
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
+    setContentView(R.layout.activity_capture);
 
     instance = this;
     Toast.makeText(this, "CaptureActivity Started.", Toast.LENGTH_LONG).show();
+    mLogView = findViewById(R.id.log_view);
+    mScrollView = findViewById(R.id.log_scroll_view);
     View contentView = findViewById(android.R.id.content);
     if (contentView == null) {
       Log.e(TAG, "Could not find android.R.id.content");
@@ -116,41 +124,36 @@ public class CaptureActivity extends AppCompatActivity
   }
 
   /**
-   * Called when a key is pressed down.
+   * Captures key events from the keyboard, dpad, etc.
    *
-   * @param keyCode The physical key code.
-   * @param event The full key event object.
-   * @return boolean indicating if the event was consumed.
+   * <p>This method is called when a key event is dispatched to the activity.
+   *
+   * @param event The key event to be dispatched.
+   * @return true if the key event is consumed, false otherwise.
    */
   @Override
-  public boolean onKeyDown(int keyCode, KeyEvent event) {
-    Log.d(TAG, "onKeyDown: " + event.toString());
-
-    String keyName = KeyEvent.keyCodeToString(event.getKeyCode());
-    switch (event.getSource()) {
-      case InputDevice.SOURCE_MOUSE -> logMouseEvent(KeyEventType.DOWN, keyName);
-      case InputDevice.SOURCE_KEYBOARD -> logKeyEvent(KeyEventType.DOWN, keyName);
+  public boolean dispatchKeyEvent(KeyEvent event) {
+    Log.d(TAG, "dispatchKeyEvent: " + event.toString());
+    int keyCode = event.getKeyCode();
+    if (keyCode == KeyEvent.KEYCODE_BACK) {
+      // Let the system handle the back button so that it can trigger the OnBackInvokedCallback.
+      return super.dispatchKeyEvent(event);
     }
 
-    // Return true to not propagate the key event to other Activities.
-    return true;
-  }
+    int action = event.getAction();
+    if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) {
+      return super.dispatchKeyEvent(event);
+    }
 
-  /**
-   * Called when a key is released.
-   *
-   * @param keyCode The physical key code.
-   * @param event The full key event object.
-   * @return boolean indicating if the event was consumed.
-   */
-  @Override
-  public boolean onKeyUp(int keyCode, KeyEvent event) {
-    Log.d(TAG, "onKeyUp: " + event.toString());
 
-    String keyName = KeyEvent.keyCodeToString(event.getKeyCode());
-    switch (event.getSource()) {
-      case InputDevice.SOURCE_MOUSE -> logMouseEvent(KeyEventType.UP, keyName);
-      case InputDevice.SOURCE_KEYBOARD -> logKeyEvent(KeyEventType.UP, keyName);
+    KeyEventType type = (action == KeyEvent.ACTION_DOWN) ? KeyEventType.DOWN : KeyEventType.UP;
+    String keyName = KeyEvent.keyCodeToString(keyCode);
+
+    if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+      logMouseEvent(type, keyName);
+    } else {
+      // Capture all other key sources (keyboard, dpad, etc.) as keyboard events for the snippet.
+      logKeyEvent(type, keyName);
     }
 
     // Return true to not propagate the key event to other Activities.
@@ -158,14 +161,22 @@ public class CaptureActivity extends AppCompatActivity
   }
 
   private static void logKeyEvent(KeyEventType action, String keyName) {
+    String logEntry = action.name() + ": " + keyName;
     synchronized (HIDDeviceSnippet.mKeyLog) {
-      HIDDeviceSnippet.mKeyLog.add(action.name() + ": " + keyName);
+      HIDDeviceSnippet.mKeyLog.add(logEntry);
+    }
+    if (instance != null) {
+      instance.appendToLogView("Key: " + logEntry);
     }
   }
 
   private static void logMouseEvent(KeyEventType action, String button) {
+    String logEntry = action.name() + ": " + button;
     synchronized (HIDDeviceSnippet.mMouseLog) {
-      HIDDeviceSnippet.mMouseLog.add(action.name() + ": " + button);
+      HIDDeviceSnippet.mMouseLog.add(logEntry);
+    }
+    if (instance != null) {
+      instance.appendToLogView("Mouse: " + logEntry);
     }
   }
 
@@ -173,6 +184,20 @@ public class CaptureActivity extends AppCompatActivity
     synchronized (HIDDeviceSnippet.mMouseLog) {
       HIDDeviceSnippet.mMouseLog.add(event);
     }
+    if (instance != null) {
+      instance.appendToLogView("Mouse: " + event);
+    }
+  }
+
+  private void appendToLogView(String text) {
+    runOnUiThread(() -> {
+      if (mLogView != null) {
+        mLogView.append(text + "\n");
+        if (mScrollView != null) {
+          mScrollView.post(() -> mScrollView.fullScroll(View.FOCUS_DOWN));
+        }
+      }
+    });
   }
 
   private static String getButtonName(int button) {
