@@ -314,6 +314,11 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     """
     raise NotImplementedError
 
+  @abc.abstractmethod
+  def clear_usb_device_authorization_history(self) -> None:
+    """Clears the USB authorization history on the DUT."""
+    raise NotImplementedError
+
   def wait_for_device_online(self):
     """Waits for the device to be online.
 
