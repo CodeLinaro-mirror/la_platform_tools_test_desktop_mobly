@@ -82,3 +82,15 @@ class ThunderboltSysfs:
       if name_substr in name:
         return dev
     return None
+
+  def get_nvme_devices(self) -> List[str]:
+    """Returns a list of NVMe devices in /dev/."""
+    try:
+      res = (
+          self._ad.adb.shell('ls /dev/nvme* 2>/dev/null')
+          .decode('utf-8')
+          .split()
+      )
+      return [d for d in res if d]
+    except adb.AdbError:
+      return []
