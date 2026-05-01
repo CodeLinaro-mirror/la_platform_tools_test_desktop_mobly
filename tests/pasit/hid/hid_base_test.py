@@ -88,8 +88,8 @@ class HIDBaseTest(pasit_test.PasitTestClass):
 
   def initialize_and_verify_hid_emulator(self, hid: pasit_hid.PasitHID) -> None:
     """Initializes and verifies the HID emulator."""
-    self.helper.initialize_hid_emulator()
     self.helper.wait_for_hid_connected(hid)
+    self.helper.initialize_hid_emulator()
 
   def plug_in_hid_emulator_and_verify(self, hid: pasit_hid.PasitHID) -> None:
     """Plugs in the HID emulator to the DUT and initializes it."""
