@@ -351,11 +351,23 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     if not self.unexpected_reboots():
       return
     self._wait_for_boot_completion()
+    self._ui_watcher.remove_all()
+    # 1. Pause services (fatal if fails)
     try:
-      # pause before stop seems to work through the unexpected reboot, while
-      # _stop_services() alone does not.
       self.controller.services.pause_all()
+    except Exception as e:
+      raise PasitDeviceError('Failed to pause services during recovery.') from e
+
+    # 2. Try to stop services (expected to fail, so ignore)
+    try:
       self._stop_services()
+    except Exception as e:  # pylint: disable=broad-except
+      logging.warning(
+          'Failed to stop services during recovery, ignoring: %s', e
+      )
+
+    # 3. Power on and restart (fatal if fails)
+    try:
       self._power_on_routine(reinstall_snippets=True)
     except Exception as e:  # pylint: disable=broad-except
       raise PasitDeviceError('Failed to recover from unexpected reboot.') from e

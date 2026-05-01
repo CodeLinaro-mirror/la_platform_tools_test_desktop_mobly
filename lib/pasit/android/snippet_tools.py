@@ -43,7 +43,7 @@ class SnippetTools:
     apk_utils.install(
         device=self.controller,
         apk_path=self.SNIPPET_APK_PATH,
-        timeout=10,
+        timeout=30,
         user_id=user_id,
     )
 
@@ -60,8 +60,10 @@ class SnippetTools:
     """Registers the MBS and UI Automator services."""
     snippet = uiautomator.Snippet(
         package_name=self.SNIPPET_PACKAGE_NAME,
-        ui_public_service_name='ui',  # Access UiAutomator methods via self.dut.ui
-        custom_service_name='mbs',  # Access MBS/Custom methods via self.dut.mbs
+        # Access UiAutomator methods via self.dut.ui
+        ui_public_service_name='ui',
+        # Access MBS/Custom methods via self.dut.mbs
+        custom_service_name='mbs',
     )
     snippet.file_path = str(self.SNIPPET_APK_PATH)
     self.controller.services.register(
