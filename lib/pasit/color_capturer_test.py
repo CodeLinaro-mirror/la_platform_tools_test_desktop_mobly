@@ -15,6 +15,7 @@
 """Unit tests for color_capturer.py."""
 
 import itertools
+import logging
 import unittest
 from unittest import mock
 
@@ -80,9 +81,9 @@ class ExposureStabilityTrackerTest(unittest.TestCase):
     # 1st sample has 'under'
     self.tracker.add_sample({'under': 10.0})
     # 2nd sample missing 'under' (implicitly 0.0) -> diff 10.0 (> 2.0)
-    self.tracker.add_sample({'over': 1.0})
+    self.tracker.add_sample({'over': 15.0})
     # 3rd sample has 'under' = 1.0 -> diff 1.0 with 2nd sample (under=0.0)
-    self.tracker.add_sample({'over': 1.5, 'under': 1.0})
+    self.tracker.add_sample({'over': 15.5, 'under': 1.0})
 
     # Sequence for 'under': 10.0, 0.0, 1.0. Diffs: 10.0 and 1.0.
     # 10.0 is > 2.0, so unstable.
@@ -125,9 +126,9 @@ class ExposureStabilityTrackerTest(unittest.TestCase):
     )
 
   def test_get_feedback_not_balanced_if_above_threshold(self):
-    # 3 samples all 21% overexposed (above 20% threshold)
+    # 3 samples all 23% overexposed (above 22% threshold)
     for _ in range(3):
-      self.tracker.add_sample({'over': 21.0, 'under': 5.0})
+      self.tracker.add_sample({'over': 23.0, 'under': 5.0})
 
     # This should NOT be balanced, it should be OVEREXPOSED
     self.assertEqual(
@@ -261,8 +262,8 @@ class ColorCapturerTest(unittest.TestCase):
         max_exposure=1000,
     )
 
-    self.assertEqual(exposure, 31)
-    self.assertEqual(self.mock_passport.analyze_hsv.call_count, 5)
+    self.assertEqual(exposure, 125)
+    self.assertEqual(self.mock_passport.analyze_hsv.call_count, 3)
 
   def test_get_camera_exposure_fails_to_converge_max_iterations(self):
     # Always overexposed but never settles
@@ -282,7 +283,60 @@ class ColorCapturerTest(unittest.TestCase):
           camera_capture_prefix='test_fail',
       )
     # 15 iterations + 1 final call with built-in auto-exposure
-    self.assertEqual(self.mock_passport.analyze_hsv.call_count, 16)
+    self.assertEqual(self.mock_passport.analyze_hsv.call_count, 18)
+
+  def test_get_camera_exposure_stuck_near_limit(self):
+    # Simulate getting stuck near the 20% limit
+    self.mock_passport.analyze_hsv.side_effect = itertools.cycle([
+        {'under': 20.3},
+    ])
+    # With threshold 22.0, this should now converge
+    exposure = color_capturer.get_camera_exposure(
+        camera_id='camera0',
+        passport=self.mock_passport,
+        log_path='/tmp',
+        min_exposure=0,
+        max_exposure=50000,
+    )
+    self.assertGreater(exposure, 0)
+
+  def test_get_camera_exposure_oscillation(self):
+    # Simulate oscillation observed in logs for NightLightTest
+    hsv_values = [
+        {'over': 100.0},  # 25000
+        {'over': 99.98},  # 12500
+        {'over': 99.35},  # 6250
+        {'under': 0.07, 'over': 88.88},  # 3125
+        {'under': 1.79},  # 1562
+        {'over': 54.89, 'under': 0.27},  # 2343
+        {'under': 0.82, 'over': 20.15},  # 1952
+        {'under': 1.22, 'over': 3.50},  # 1757
+        {'under': 1.55, 'over': 0.001},  # 1659
+        {'over': 4.01, 'under': 1.23},  # 1708
+        {'over': 0.006, 'under': 1.55},  # 1683
+        {'under': 1.52, 'over': 0.003},  # 1695
+        {'under': 1.25, 'over': 3.66},  # 1701
+        {'under': 0.33, 'over': 48.18},  # oscillation point
+    ]
+
+    def side_effect(*_unused_args, **_unused_kwargs):
+      if not hsv_values:
+        raise StopIteration
+      val = hsv_values.pop(0)
+      logging.debug('Mock analyze_hsv called. Returning %s', val)
+      return val
+
+    self.mock_passport.analyze_hsv.side_effect = side_effect
+
+    # With relaxed thresholds, this should now converge
+    exposure = color_capturer.get_camera_exposure(
+        camera_id='camera0',
+        passport=self.mock_passport,
+        log_path='/tmp',
+        min_exposure=0,
+        max_exposure=50000,
+    )
+    self.assertGreater(exposure, 0)
 
 
 if __name__ == '__main__':
