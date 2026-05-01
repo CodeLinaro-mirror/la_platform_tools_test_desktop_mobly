@@ -71,10 +71,9 @@ class PasitTestClass(base_test.BaseTestClass):
   camera_recording_duration_seconds: int = 10
   _test_failed: bool = False
 
-  def run(self, test_names: list[str] | None = None) -> object:
-    """Overrides Mobly run to filter tests based on tags."""
-    if not test_names:
-      test_names = self.get_existing_test_names()
+  def _get_test_methods(self, test_names):
+    """Overrides Mobly _get_test_methods to filter tests based on tags."""
+    test_methods = super()._get_test_methods(test_names)
 
     include_tags = self.user_params.get('include_tags', [])
     exclude_tags = self.user_params.get('exclude_tags', [])
@@ -99,14 +98,10 @@ class PasitTestClass(base_test.BaseTestClass):
 
     class_tags = getattr(self.__class__, 'tags', [])
 
-    filtered_tests = []
-    for test_name in test_names:
-      method = getattr(self, test_name, None)
-      if not method:
-        filtered_tests.append(test_name)
-        continue
-
+    filtered_methods = []
+    for test_name, method in test_methods:
       tags = getattr(method, 'tags', [])
+      all_tags = list(tags) + list(class_tags)
 
       # Check for invalid test_regex on single test methods
       for t in tags:
@@ -115,8 +110,6 @@ class PasitTestClass(base_test.BaseTestClass):
               'test_regex is not supported on single test method'
               f" '{test_name}'."
           )
-
-      all_tags = list(tags) + list(class_tags)
 
       # Exclude takes precedence
       if exclude_tags and _matches_tags(all_tags, exclude_tags):
@@ -127,16 +120,21 @@ class PasitTestClass(base_test.BaseTestClass):
         logging.info('Filtering out test %s (not included).', test_name)
         continue
 
-      filtered_tests.append(test_name)
+      filtered_methods.append((test_name, method))
 
-    if not filtered_tests:
-      logging.info(
-          'Skipping test class %s due to tag filters.', self.__class__.__name__
-      )
-      self.results.requested = []
-      return self.results
+    return filtered_methods
 
-    return super().run(test_names=filtered_tests)
+  def generate_tests(self, test_logic, name_func, arg_sets):
+    """Overrides Mobly generate_tests to copy tags from test_logic."""
+    super().generate_tests(test_logic, name_func, arg_sets)
+    tags = getattr(test_logic, 'tags', [])
+    if not tags:
+      return
+    for args in arg_sets:
+      test_name = name_func(*args)
+      method = getattr(self, test_name, None)
+      if method:
+        setattr(method, 'tags', tags)
 
   def setup_class(self):
     """Setup steps before any test is executed."""

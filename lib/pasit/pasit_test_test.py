@@ -100,22 +100,19 @@ class PasitTestFilteringTest(unittest.TestCase):
     self.test_instance.test_a = test_a
     self.test_instance.test_b = test_b
 
-  @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_no_filters_runs_all(self, mock_super_run):
-    self.test_instance.run()
-    mock_super_run.assert_called_once_with(test_names=['test_a', 'test_b'])
+  def test_no_filters_runs_all(self):
+    methods = self.test_instance._get_test_methods(['test_a', 'test_b'])
+    self.assertEqual([m[0] for m in methods], ['test_a', 'test_b'])
 
-  @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_exclude_filter(self, mock_super_run):
+  def test_exclude_filter(self):
     self.test_instance.test_a.tags = [
         {'tag_name': 'unstable', 'bug': None, 'test_regex': None}
     ]
     self.test_instance.user_params['exclude_tags'] = ['unstable']
-    self.test_instance.run()
-    mock_super_run.assert_called_once_with(test_names=['test_b'])
+    methods = self.test_instance._get_test_methods(['test_a', 'test_b'])
+    self.assertEqual([m[0] for m in methods], ['test_b'])
 
-  @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_include_filter(self, mock_super_run):
+  def test_include_filter(self):
     self.test_instance.test_a.tags = [
         {'tag_name': 'tag1', 'bug': None, 'test_regex': None}
     ]
@@ -123,11 +120,10 @@ class PasitTestFilteringTest(unittest.TestCase):
         {'tag_name': 'tag2', 'bug': None, 'test_regex': None}
     ]
     self.test_instance.user_params['include_tags'] = ['tag1']
-    self.test_instance.run()
-    mock_super_run.assert_called_once_with(test_names=['test_a'])
+    methods = self.test_instance._get_test_methods(['test_a', 'test_b'])
+    self.assertEqual([m[0] for m in methods], ['test_a'])
 
-  @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_filtering_with_semicolon_string(self, mock_super_run):
+  def test_filtering_with_semicolon_string(self):
     self.test_instance.test_a.tags = [
         {'tag_name': 'unstable', 'bug': None, 'test_regex': None}
     ]
@@ -135,33 +131,28 @@ class PasitTestFilteringTest(unittest.TestCase):
         {'tag_name': 'disabled', 'bug': None, 'test_regex': None}
     ]
     self.test_instance.user_params['exclude_tags'] = 'unstable; disabled'
-    self.test_instance.run()
-    # all tests filtered run should not get called
-    mock_super_run.assert_not_called()
+    methods = self.test_instance._get_test_methods(['test_a', 'test_b'])
+    self.assertEqual(methods, [])
 
-  @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_precedence_exclude_takes_priority(self, mock_super_run):
+  def test_precedence_exclude_takes_priority(self):
     self.test_instance.test_a.tags = [
         {'tag_name': 'tag1', 'bug': None, 'test_regex': None}
     ]
     self.test_instance.user_params['include_tags'] = ['tag1']
     self.test_instance.user_params['exclude_tags'] = ['tag1']
-    self.test_instance.run()
-    # all tests filtered run should not get called
-    mock_super_run.assert_not_called()
+    methods = self.test_instance._get_test_methods(['test_a', 'test_b'])
+    self.assertEqual(methods, [])
 
-  @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_multiple_tags_per_method(self, mock_super_run):
+  def test_multiple_tags_per_method(self):
     self.test_instance.test_a.tags = [
         {'tag_name': 'tag1', 'bug': None, 'test_regex': None},
         {'tag_name': 'tag2', 'bug': None, 'test_regex': None},
     ]
     self.test_instance.user_params['include_tags'] = ['tag2']
-    self.test_instance.run()
-    mock_super_run.assert_called_once_with(test_names=['test_a'])
+    methods = self.test_instance._get_test_methods(['test_a', 'test_b'])
+    self.assertEqual([m[0] for m in methods], ['test_a'])
 
-  @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_filtering_unstable_and_disabled(self, mock_super_run):
+  def test_filtering_unstable_and_disabled(self):
     self.test_instance.test_a.tags = [
         {'tag_name': 'unstable', 'bug': None, 'test_regex': None}
     ]
@@ -169,12 +160,10 @@ class PasitTestFilteringTest(unittest.TestCase):
         {'tag_name': 'disabled', 'bug': None, 'test_regex': None}
     ]
     self.test_instance.user_params['exclude_tags'] = ['unstable', 'disabled']
-    self.test_instance.run()
-    # all tests filtered run should not get called
-    mock_super_run.assert_not_called()
+    methods = self.test_instance._get_test_methods(['test_a', 'test_b'])
+    self.assertEqual(methods, [])
 
-  @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_filtering_only_unstable(self, mock_super_run):
+  def test_filtering_only_unstable(self):
     self.test_instance.test_a.tags = [
         {'tag_name': 'unstable', 'bug': None, 'test_regex': None}
     ]
@@ -182,11 +171,10 @@ class PasitTestFilteringTest(unittest.TestCase):
         {'tag_name': 'disabled', 'bug': None, 'test_regex': None}
     ]
     self.test_instance.user_params['exclude_tags'] = ['unstable']
-    self.test_instance.run()
-    mock_super_run.assert_called_once_with(test_names=['test_b'])
+    methods = self.test_instance._get_test_methods(['test_a', 'test_b'])
+    self.assertEqual([m[0] for m in methods], ['test_b'])
 
-  @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_class_level_tagging(self, mock_super_run):
+  def test_class_level_tagging(self):
     class TaggedTestClass(pasit_test.PasitTestClass):
       tags = [{'tag_name': 'unstable', 'bug': None, 'test_regex': None}]
 
@@ -198,33 +186,109 @@ class PasitTestFilteringTest(unittest.TestCase):
 
     inst.test_c = test_c
     inst.get_existing_test_names = mock.MagicMock(return_value=['test_c'])
+    methods = inst._get_test_methods(['test_c'])
+    self.assertEqual(methods, [])
 
-    inst.run()
-    # all tests filtered run should not get called
-    mock_super_run.assert_not_called()
-
-  @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_single_method_with_regex_raises_error_at_runtime(
-      self, mock_super_run
-  ):
+  def test_single_method_with_regex_raises_error_at_runtime(self):
     self.test_instance.test_a.tags = [
         {'tag_name': 'generic_tag', 'bug': None, 'test_regex': 'dock'}
     ]
     with self.assertRaises(ValueError) as cm:
-      self.test_instance.run()
+      self.test_instance._get_test_methods(['test_a'])
     self.assertEqual(
         str(cm.exception),
         "test_regex is not supported on single test method 'test_a'.",
     )
-    mock_super_run.assert_not_called()
 
-  @mock.patch('mobly.base_test.BaseTestClass.run')
-  def test_user_scenario_untagged_test_filtered(self, mock_super_run):
+  def test_user_scenario_untagged_test_filtered(self):
     self.test_instance.user_params['exclude_tags'] = ['disabled']
     self.test_instance.user_params['include_tags'] = ['unstable']
-    self.test_instance.run()
-    # all tests filtered run should not get called
-    mock_super_run.assert_not_called()
+    methods = self.test_instance._get_test_methods(['test_a', 'test_b'])
+    self.assertEqual(methods, [])
+
+  def test_generate_tests_copies_tags(self):
+    def my_logic():
+      pass
+
+    my_logic.tags = [{'tag_name': 'tag1'}]
+
+    def mock_generate_tests(test_logic, name_func, arg_sets):
+      _ = test_logic
+      for args in arg_sets:
+        name = name_func(*args)
+        setattr(self.test_instance, name, lambda: None)
+
+    with mock.patch.object(
+        pasit_test.base_test.BaseTestClass,
+        'generate_tests',
+        side_effect=mock_generate_tests,
+    ):
+      self.test_instance.generate_tests(
+          test_logic=my_logic,
+          name_func=lambda x: f'test_gen_{x}',
+          arg_sets=[('param1',), ('param2',)],
+      )
+
+    self.assertTrue(hasattr(self.test_instance.test_gen_param1, 'tags'))
+    self.assertEqual(
+        self.test_instance.test_gen_param1.tags, [{'tag_name': 'tag1'}]
+    )
+    self.assertTrue(hasattr(self.test_instance.test_gen_param2, 'tags'))
+    self.assertEqual(
+        self.test_instance.test_gen_param2.tags, [{'tag_name': 'tag1'}]
+    )
+
+  def test_generate_tests_no_tags(self):
+    def my_logic():
+      pass
+
+    def mock_generate_tests(test_logic, name_func, arg_sets):
+      _ = test_logic
+      for args in arg_sets:
+        name = name_func(*args)
+        setattr(self.test_instance, name, lambda: None)
+
+    with mock.patch.object(
+        pasit_test.base_test.BaseTestClass,
+        'generate_tests',
+        side_effect=mock_generate_tests,
+    ):
+      self.test_instance.generate_tests(
+          test_logic=my_logic,
+          name_func=lambda x: f'test_gen_{x}',
+          arg_sets=[('param1',)],
+      )
+
+    self.assertFalse(hasattr(self.test_instance.test_gen_param1, 'tags'))
+
+  def test_generate_tests_no_tags_exclude_filter_runs(self):
+    def my_logic():
+      pass
+
+    def mock_generate_tests(test_logic, name_func, arg_sets):
+      _ = test_logic
+      for args in arg_sets:
+        name = name_func(*args)
+        setattr(self.test_instance, name, lambda: None)
+
+    with mock.patch.object(
+        pasit_test.base_test.BaseTestClass,
+        'generate_tests',
+        side_effect=mock_generate_tests,
+    ):
+      self.test_instance.generate_tests(
+          test_logic=my_logic,
+          name_func=lambda x: f'test_gen_{x}',
+          arg_sets=[('param1',)],
+      )
+
+    self.test_instance.user_params['exclude_tags'] = ['disabled']
+    self.test_instance.get_existing_test_names.return_value = [
+        'test_gen_param1'
+    ]
+
+    methods = self.test_instance._get_test_methods(['test_gen_param1'])
+    self.assertEqual([m[0] for m in methods], ['test_gen_param1'])
 
 
 if __name__ == '__main__':
