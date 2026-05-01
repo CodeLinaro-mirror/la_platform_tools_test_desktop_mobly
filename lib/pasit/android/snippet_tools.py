@@ -49,11 +49,6 @@ class SnippetTools:
 
   def uninstall_all(self):
     """Uninstalls all snippets installed with SnippetTools."""
-    # TODO: b/498700329 - Clean this up.
-    # Keep this to make sure new snippets are installed without any conflicts
-    # with old snippets.
-    apk_utils.uninstall(self.controller, android_device.MBS_PACKAGE)
-    apk_utils.uninstall(self.controller, uiautomator.UIAUTOMATOR_PACKAGE_NAME)
     apk_utils.uninstall(self.controller, self.SNIPPET_PACKAGE_NAME)
 
   def register(self):
