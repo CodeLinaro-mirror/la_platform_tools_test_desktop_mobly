@@ -41,8 +41,12 @@ class DockBaseTest(pasit_test.PasitTestClass):
   def teardown_test(self):
     """Handle the teardown for the test: restore servo power."""
     logging.info('Enabling servo power.')
-    self.dut.enable_servo_power()
-    super().teardown_test()  # pylint:disable=attribute-error
+    try:
+      self.dut.enable_servo_power()
+    except Exception:  # pylint: disable=broad-except
+      logging.exception('Failed to enable servo power during teardown.')
+    finally:
+      super().teardown_test()  # pylint:disable=attribute-error
 
   def plug_in_dock(self, set_power: bool = True) -> None:
     """Plugs in the dock to the DUT."""
