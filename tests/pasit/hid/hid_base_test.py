@@ -66,8 +66,12 @@ class HIDBaseTest(pasit_test.PasitTestClass):
 
   def teardown_test(self):
     """Handle the teardown for the test."""
-    self.dut.stop_input_recording(self.current_test_info.output_path)
-    super().teardown_test()
+    try:
+      self.dut.stop_input_recording(self.current_test_info.output_path)
+    except Exception:  # pylint: disable=broad-except
+      logging.exception('Exception during hid teardown_test steps.')
+    finally:
+      super().teardown_test()
 
   def teardown_class(self):
     """Handle the teardown for the class."""
