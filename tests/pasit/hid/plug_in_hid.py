@@ -56,9 +56,11 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
     self.hid = self.create(pasit_hid)
 
   def teardown_test(self):
-    self.hid.stop_key_capture()
-    self.dut.set_tablet_mode(enabled=False)
-    super().teardown_test()  # pylint: disable=attribute-error
+    try:
+      self.hid.stop_key_capture()
+      self.dut.set_tablet_mode(enabled=False)
+    finally:
+      super().teardown_test()  # pylint: disable=attribute-error
 
   def teardown_class(self):
     if hasattr(self, 'hid'):
