@@ -41,10 +41,12 @@ class HIDWakeTest(persistent_hid_base_test.PersistentHIDBaseTest):
   """
 
   def teardown_test(self) -> None:
-    if not self.dut.power_on_if_offline():
-      # If the DUT was already online, perform the wakeup routine.
-      self.dut.wakeup(wakeup_routine_only=True)
-    super().teardown_test()  # pylint: disable=attribute-error
+    try:
+      if not self.dut.power_on_if_offline():
+        # If the DUT was already online, perform the wakeup routine.
+        self.dut.wakeup(wakeup_routine_only=True)
+    finally:
+      super().teardown_test()  # pylint: disable=attribute-error
 
   def test_wake_on_keyboard_keypress(self) -> None:
     """Verify DUT wakes from suspend on key press."""

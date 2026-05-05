@@ -36,9 +36,12 @@ class PersistentHIDBaseTest(hid_base_test.HIDBaseTest):
 
   def teardown_class(self):
     """Handle the teardown for the class."""
-    if hasattr(self, 'hid'):
-      self.hid.cleanup()
-    super().teardown_class()
+    try:
+      if hasattr(self, 'hid'):
+        self.hid.cleanup()
+    finally:
+      self.passport_host.reset()
+      super().teardown_class()
 
   def teardown_test(self):
     # ensure that fixtures are not disabled between tests by not calling the
