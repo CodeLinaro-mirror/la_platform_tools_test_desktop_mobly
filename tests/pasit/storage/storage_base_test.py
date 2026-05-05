@@ -81,6 +81,17 @@ class StorageBaseTest(pasit_test.PasitTestClass):
         self.DEVICE_TYPE_STORAGE, path_tag
     )
 
+  def _verify_single_external_storage_present(self) -> None:
+    """Verifies that exactly one external storage device is present."""
+    blkdevs = self._try_get_external_storage_blkdevs()
+    if not blkdevs:
+      raise signals.TestError('No external storage device found.')
+    elif len(blkdevs) > 1:
+      raise signals.TestError(
+          f'Expected exactly one external storage disk, got {len(blkdevs)}:'
+          f' {blkdevs}.',
+      )
+
   def verify_external_storage_mounted_or_reformat(self, message: str) -> str:
     """Wait to mount, reformat and retry if failed.
 
@@ -91,14 +102,7 @@ class StorageBaseTest(pasit_test.PasitTestClass):
     Raises:
       TestError: If formatting external storage failed.
     """
-    blkdevs = self._try_get_external_storage_blkdevs()
-    if not blkdevs:
-      raise signals.TestError('No external storage device found.')
-    elif len(blkdevs) > 1:
-      raise signals.TestError(
-          f'Expected exactly one external storage disk, got {len(blkdevs)}:'
-          f' {blkdevs}.',
-      )
+    self._verify_single_external_storage_present()
     mount_point = self._try_get_external_mount_point()
     if not mount_point:
       logging.info('External storage not mounted, formatting and trying again.')
@@ -136,6 +140,7 @@ class StorageBaseTest(pasit_test.PasitTestClass):
 
   def verify_external_storage_mounted(self, message: str) -> str:
     """Blocks until an external removable storage is mounted."""
+    self._verify_single_external_storage_present()
     mount_point = self._try_get_external_mount_point()
     asserts.assert_true(mount_point, message)
     logging.info('External storage mounted at: %s.', mount_point)
