@@ -45,8 +45,10 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
 
   def teardown_test(self):
     """Handle the teardown for the test."""
-    self.dut.set_lid_open()
-    super().teardown_test()  # pylint: disable=attribute-error
+    try:
+      self.dut.set_lid_open()
+    finally:
+      super().teardown_test()  # pylint: disable=attribute-error
 
   @functools.with_dimensions(
       reboot=dut_state_manager.PowerAction.REBOOT,
