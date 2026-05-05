@@ -67,34 +67,30 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
 
   def teardown_test(self):
     """Handle the teardown for the test."""
-    if self.dut.is_device_offline():
-      logging.warning('DUT is offline, skipping display teardown.')
-      super().teardown_test()
-      return
-
-    self.display.save_debug_info(self.current_test_info.output_path)
-    self.painter.safe_clean_color_on_display()
-
     teardown_display_count_matches_expected = True
     error_message = None
-    if hasattr(self, 'helper'):
-      self.passport_host.reset()
-      is_display_setup_correct, error_message = (
-          self.helper.is_display_setup_correct(expected_display_count=1)
-      )
-      if not is_display_setup_correct:
-        teardown_display_count_matches_expected = False
-        # ensure that reboot policy is triggered if the display count is not
-        # as expected.
-        self.mark_test_failed()
+    try:
+      self.display.save_debug_info(self.current_test_info.output_path)
+      self.painter.safe_clean_color_on_display()
 
-    super().teardown_test()
-    # Assert for the failure after super().teardown_test() which will trigger
-    # the reboot policy.
-    asserts.assert_true(
-        teardown_display_count_matches_expected,
-        error_message,
-    )
+      if hasattr(self, 'helper'):
+        self.passport_host.reset()
+        is_display_setup_correct, error_message = (
+            self.helper.is_display_setup_correct(expected_display_count=1)
+        )
+        if not is_display_setup_correct:
+          teardown_display_count_matches_expected = False
+          # ensure that reboot policy is triggered if the display count is not
+          # as expected.
+          self.mark_test_failed()
+    finally:
+      super().teardown_test()
+      # Assert for the failure after super().teardown_test() which will trigger
+      # the reboot policy.
+      asserts.assert_true(
+          teardown_display_count_matches_expected,
+          error_message,
+      )
 
   def teardown_class(self):
     """Handle the teardown for the class."""
@@ -246,13 +242,14 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     )
 
   def map_displays_to_cameras_with_retries(
-      self, display_ids: list[pasit_display.PasitDisplay.DisplayId] | None = None
+      self,
+      display_ids: list[pasit_display.PasitDisplay.DisplayId] | None = None,
   ) -> dict[pasit_display.PasitDisplay.DisplayId, str]:
     """Maps the displays to cameras with retry every 10 seconds.
 
     Args:
-      display_ids: Optional list of display IDs to be mapped. If None,
-        defaults to all detected displays.
+      display_ids: Optional list of display IDs to be mapped. If None, defaults
+        to all detected displays.
 
     Returns:
       A dictionary mapping PasitDisplay.DisplayId to camera.
