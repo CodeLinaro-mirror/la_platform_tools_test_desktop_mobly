@@ -251,7 +251,7 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
-  def stop_screen_recording(self, output_path: str):
+  def stop_screen_recording(self, output_path: str | None):
     """Stops screen recording on the device."""
     raise NotImplementedError
 
@@ -261,8 +261,18 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
-  def stop_input_recording(self, output_path: str):
+  def stop_input_recording(self, output_path: str | None):
     """Stops input recording on the device."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def start_dmesg_recording(self):
+    """Starts dmesg recording on the device."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def stop_dmesg_recording(self, output_path: str | None):
+    """Stops dmesg recording on the device."""
     raise NotImplementedError
 
   @property
