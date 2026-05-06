@@ -294,6 +294,6 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
       self.verify_captured_color(
           display_id_to_camera_id[display_id],
           color,
-          f'{color}_on_external_{display_id}',
-          f'External display {display_id} failed to show {color}.',
+          f'{color.name}_on_external_{display_id}',
+          f'The color {color.name} is not detected by display {display_id!r}.',
       )
