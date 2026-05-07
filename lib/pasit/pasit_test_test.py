@@ -291,5 +291,61 @@ class PasitTestFilteringTest(unittest.TestCase):
     self.assertEqual([m[0] for m in methods], ['test_gen_param1'])
 
 
+class PasitTestExecutionTest(unittest.TestCase):
+  """Unit tests for PasitTestClass execution flow control."""
+
+  def setUp(self):
+    super().setUp()
+    self.pasit_test_instance = pasit_test.PasitTestClass(mock.MagicMock())
+    self.pasit_test_instance.dut = mock.MagicMock()
+    self.pasit_test_instance._test_failed = False
+    self.pasit_test_instance.user_params = {}
+
+  def test_get_test_methods_caches_results(self):
+    with mock.patch.object(
+        pasit_test.base_test.BaseTestClass, '_get_test_methods'
+    ) as mock_get_methods:
+      mock_get_methods.return_value = [('test_foo', None)]
+
+      methods = self.pasit_test_instance._get_test_methods(['test_foo'])
+
+      self.assertEqual(methods, [('test_foo', None)])
+      self.assertEqual(
+          self.pasit_test_instance._cached_test_methods, [('test_foo', None)]
+      )
+
+  def test_get_test_methods_caches_empty_results(self):
+    with mock.patch.object(
+        pasit_test.base_test.BaseTestClass, '_get_test_methods'
+    ) as mock_get_methods:
+      mock_get_methods.return_value = []
+
+      methods = self.pasit_test_instance._get_test_methods(['test_foo'])
+
+      self.assertEqual(methods, [])
+      self.assertEqual(self.pasit_test_instance._cached_test_methods, [])
+
+  def test_setup_class_skips_if_no_tests(self):
+    self.pasit_test_instance._cached_test_methods = []
+
+    with mock.patch.object(
+        pasit_test.base_test.BaseTestClass, 'setup_class'
+    ) as mock_super_setup:
+      self.pasit_test_instance.setup_class()
+
+      mock_super_setup.assert_not_called()
+      self.assertFalse(hasattr(self.pasit_test_instance, 'passport_host'))
+
+  def test_teardown_class_skips_if_no_tests(self):
+    self.pasit_test_instance._cached_test_methods = []
+
+    with mock.patch.object(
+        pasit_test.base_test.BaseTestClass, 'teardown_class'
+    ) as mock_super_teardown:
+      self.pasit_test_instance.teardown_class()
+
+      mock_super_teardown.assert_not_called()
+
+
 if __name__ == '__main__':
   unittest.main()
