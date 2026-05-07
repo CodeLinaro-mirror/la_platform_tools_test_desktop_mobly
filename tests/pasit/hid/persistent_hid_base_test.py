@@ -40,7 +40,8 @@ class PersistentHIDBaseTest(hid_base_test.HIDBaseTest):
       if hasattr(self, 'hid'):
         self.hid.cleanup()
     finally:
-      self.passport_host.reset()
+      if hasattr(self, 'passport_host'):
+        self.passport_host.reset()
       super().teardown_class()
 
   def teardown_test(self):
