@@ -23,6 +23,7 @@ import time
 from lib.pasit.android import android_ui_tools
 from lib.pasit.android import android_user_tools
 from lib.pasit.android import device_state_parser
+from lib.pasit.android import dmesg_recorder
 from lib.pasit.android import dumpsys_battery_parser
 from lib.pasit.android import input_recorder
 from lib.pasit.android import process_monitor_group
@@ -389,7 +390,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   def start_screen_recording(self):
     self._process_monitor_group.start(screen_recorder.ScreenRecorder)
 
-  def stop_screen_recording(self, output_path: str):
+  def stop_screen_recording(self, output_path: str | None):
     self._process_monitor_group.stop(
         screen_recorder.ScreenRecorder, output_path
     )
@@ -397,8 +398,14 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   def start_input_recording(self):
     self._process_monitor_group.start(input_recorder.InputRecorder)
 
-  def stop_input_recording(self, output_path: str):
+  def stop_input_recording(self, output_path: str | None):
     self._process_monitor_group.stop(input_recorder.InputRecorder, output_path)
+
+  def start_dmesg_recording(self):
+    self._process_monitor_group.start(dmesg_recorder.DmesgRecorder)
+
+  def stop_dmesg_recording(self, output_path: str | None):
+    self._process_monitor_group.stop(dmesg_recorder.DmesgRecorder, output_path)
 
   @property
   def user_tools(self) -> base_user_tools.BaseUserTools:

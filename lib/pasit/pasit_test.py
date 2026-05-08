@@ -231,6 +231,7 @@ class PasitTestClass(base_test.BaseTestClass):
     """Setup steps before each test is executed."""
     super().setup_test()
     self._test_failed = False
+    self.dut.start_dmesg_recording()
     if self.screen_recording_policy.should_record():
       self.dut.start_screen_recording()
     # login() will print an error if the launcher does not appear after login
@@ -243,15 +244,15 @@ class PasitTestClass(base_test.BaseTestClass):
     # 1) Reset the passport host after each test to ensure that the passport
     #    fixtures are disabled.
     self._reset_passport_host()
-    # 2) stop the screen recording before cold reset in power_on_if_offline()
-    self._stop_screen_recording()
+    # 2) stop the recordings before cold reset in power_on_if_offline()
+    self._stop_recordings()
     # 3) power on the DUT if it is offline after the test
     dut_offline_detected = self._handle_dut_offline_after_test()
     unexpected_reboot_detected = self._handle_unexpected_reboot()
 
     # 4) if the DUT is online, copy the screen recording files to the test
     #    output path.
-    self._stop_screen_recording(self.current_test_info.output_path)
+    self._stop_recordings(self.current_test_info.output_path)
     # 5) if dut was detected offline ensure test is marked as failed
     if dut_offline_detected:
       asserts.fail('DUT offline at end of test.')
@@ -342,14 +343,15 @@ class PasitTestClass(base_test.BaseTestClass):
 
     if hasattr(self, 'dut'):
       # stop the screen recording here in case teardown_test was not executed
-      self._stop_screen_recording(self.root_output_path)
+      self._stop_recordings(self.root_output_path)
       self.dut.cleanup()
     super().teardown_class()
 
-  def _stop_screen_recording(self, output_path: str | None = None) -> None:
+  def _stop_recordings(self, output_path: str | None = None) -> None:
     """Stops the screen recording and copies the files to the output path."""
     if self.screen_recording_policy.should_record():
       self.dut.stop_screen_recording(output_path)
+    self.dut.stop_dmesg_recording(output_path)
 
   def create(self, module: types.ModuleType) -> Any:
     """Create a component utility instance for the test Mobly controller.
@@ -539,14 +541,14 @@ class PasitTestClass(base_test.BaseTestClass):
         test_method()
         # stop the screen recording before capturing the bugreport because
         # bugreport may take a DUT offline
-        self._stop_screen_recording()
+        self._stop_recordings()
         self._capture_bugreport(False)
       # pylint: disable-next=try-except-raise
       except (signals.TestPass, signals.TestAbortSignal, signals.TestSkip):
         raise
       except Exception as e:
         self._test_failed = True
-        self._stop_screen_recording()
+        self._stop_recordings()
         self._try_capture_camera_recordings()
         self._capture_bugreport(True)
         self._try_capture_screenshots()
