@@ -137,16 +137,16 @@ class PasitTestClass(base_test.BaseTestClass):
       if method:
         setattr(method, 'tags', tags)
 
-  def setup_class(self):
-    """Setup steps before any test is executed."""
-    # Skip PASIT setup if no tests are selected to run. This avoids
-    # expensive setup (15-30s) and potential errors if the DUT is offline.
+  def _setup_class(self):
     if hasattr(self, '_cached_test_methods') and not self._cached_test_methods:
       logging.info(
-          'No tests to run after filtering, skipping PASIT setup_class.'
+          'No tests to run after filtering, skipping PASIT _setup_class.'
       )
       return
+    return super()._setup_class()
 
+  def setup_class(self):
+    """Setup steps before any test is executed."""
     super().setup_class()
     self.passport_host = self._create_passport_controller()
     asserts.abort_class_if(
@@ -332,15 +332,16 @@ class PasitTestClass(base_test.BaseTestClass):
       )
     return dut_offline_after_test
 
-  def teardown_class(self):
-    """Teardown steps after all tests are executed."""
-    # Skip PASIT teardown if no tests were run.
+  def _teardown_class(self):
     if hasattr(self, '_cached_test_methods') and not self._cached_test_methods:
       logging.info(
-          'No tests were run after filtering, skipping PASIT teardown_class.'
+          'No tests were run after filtering, skipping PASIT _teardown_class.'
       )
       return
+    super()._teardown_class()
 
+  def teardown_class(self):
+    """Teardown steps after all tests are executed."""
     if hasattr(self, 'dut'):
       # stop the screen recording here in case teardown_test was not executed
       self._stop_recordings(self.root_output_path)

@@ -329,22 +329,30 @@ class PasitTestExecutionTest(unittest.TestCase):
     self.pasit_test_instance._cached_test_methods = []
 
     with mock.patch.object(
-        pasit_test.base_test.BaseTestClass, 'setup_class'
+        pasit_test.base_test.BaseTestClass, '_setup_class'
     ) as mock_super_setup:
-      self.pasit_test_instance.setup_class()
+      self.pasit_test_instance._setup_class()
 
       mock_super_setup.assert_not_called()
-      self.assertFalse(hasattr(self.pasit_test_instance, 'passport_host'))
 
   def test_teardown_class_skips_if_no_tests(self):
     self.pasit_test_instance._cached_test_methods = []
 
     with mock.patch.object(
-        pasit_test.base_test.BaseTestClass, 'teardown_class'
+        pasit_test.base_test.BaseTestClass, '_teardown_class'
     ) as mock_super_teardown:
-      self.pasit_test_instance.teardown_class()
+      self.pasit_test_instance._teardown_class()
 
       mock_super_teardown.assert_not_called()
+
+  def test_no_results_reported_when_no_tests(self):
+    self.pasit_test_instance._cached_test_methods = []
+    self.pasit_test_instance.results = mock.MagicMock()
+
+    self.pasit_test_instance._setup_class()
+    self.pasit_test_instance._teardown_class()
+
+    self.pasit_test_instance.results.add_record.assert_not_called()
 
 
 if __name__ == '__main__':
