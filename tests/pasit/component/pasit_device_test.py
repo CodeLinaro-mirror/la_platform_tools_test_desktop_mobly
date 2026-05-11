@@ -31,6 +31,13 @@ class PasitDeviceTest(base_test.BaseTestClass):
   def setup_class(self):
     self.dut = pasit_device.create(self)
 
+  def teardown_class(self):
+    try:
+      if hasattr(self, 'dut'):
+        self.dut.cleanup()
+    finally:
+      super().teardown_class()
+
   def teardown_test(self):
     if self.dut.power_on_if_offline():
       logging.error('DUT was offline after test.')
