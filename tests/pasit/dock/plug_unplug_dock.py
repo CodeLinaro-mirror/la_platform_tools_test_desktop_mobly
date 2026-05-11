@@ -129,8 +129,8 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
         self.plug_in_device_via_dock(device_type)
       else:
         self.passport_host.connect_devices_by_type(
-            source_device_type=device_type,
-            destination_device_type=self.DEVICE_TYPE_DOCK,
+            source_device_type=self.DEVICE_TYPE_DOCK,
+            destination_device_type=device_type,
         )
 
   def _verify_dock_peripherals(self):
