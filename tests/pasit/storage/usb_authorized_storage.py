@@ -38,9 +38,11 @@ class USBAuthorizedStorageTests(
 ):
   """Test previously authorized external storage is available without prompt."""
 
-  def setup_class(self):
-    super().setup_class()
+  def setup_test(self):
+    """Sets up the test by clearing history and resetting UI state."""
+    super().setup_test()
     self.dut.clear_usb_device_authorization_history()
+    self.dut.reset_ui_watchers()
 
   def teardown_test(self):
     auth_window_appeared = self.dut.resume_usb_device_authorization_watcher()
@@ -52,22 +54,21 @@ class USBAuthorizedStorageTests(
 
   def _pre_authorize_storage(
       self, connection_type: peripheral_connector.ConnectionType
-  )-> None:
+  ) -> None:
     """Authorizes the storage device and unplugs it before the test starts."""
     logging.info('Pre-authorizing storage for %s', connection_type)
 
     self.plug_in_external_storage(connection_type=connection_type)
-
     self.verify_external_storage_mounted(
-        f'Failed to pre-authorize storage for {connection_type}'
+        f'Failed to detect storage for pre-authorization: {connection_type}'
     )
-    self.unplug_external_storage()
+    self.unplug_external_storage(connection_type=connection_type)
     self.verify_external_storage_unmounted(
         'External storage not unmounted after unplugging.'
     )
     triggered = self.dut.suspend_usb_device_authorization_watcher()
-    asserts.assert_false(
-        triggered, 'Prompt was triggered before storage was even plugged in.'
+    asserts.assert_true(
+        triggered, 'USB auth prompt was not shown during pre-authorization.'
     )
 
   @functools.with_variants(
@@ -108,7 +109,6 @@ class USBAuthorizedStorageTests(
     self.plug_in_external_storage(connection_type=connection_type)
 
     blkdevs = self._try_get_external_storage_blkdevs()
-
     asserts.assert_equal(
         len(blkdevs),
         1,
@@ -134,7 +134,6 @@ class USBAuthorizedStorageTests(
       self.plug_in_external_storage(connection_type=connection_type)
 
     blkdevs = self._try_get_external_storage_blkdevs()
-
     asserts.assert_equal(
         len(blkdevs),
         1,
