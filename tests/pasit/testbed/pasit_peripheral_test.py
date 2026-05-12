@@ -83,6 +83,10 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
       self.network.cleanup()
       delattr(self, 'network')
 
+    if hasattr(self, 'hid'):
+      self.hid.cleanup()
+      delattr(self, 'hid')
+
     # Assert for the failure after super().teardown_test() which will trigger
     # the reboot policy.
     asserts.assert_true(
@@ -188,7 +192,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     hid_client = self.passport_host.hid_client
     if hid_client is None:
       raise signals.TestError('Passport does not have a HID client.')
-    hid = self.create(pasit_hid)
+    self.hid = self.create(pasit_hid)
 
     logging.info('Testing HID device: %s', device_id)
     self.passport_host.activate_device_by_id(device_id)
@@ -203,7 +207,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
         'Expected passport to have an HID device after activation.',
     )
     hid_emulator_devices = retry.retry(
-        hid.get_hid_emulator_devices,
+        self.hid.get_hid_emulator_devices,
         until=lambda hid_devices: len(hid_devices)
         == test_policy.HIDTestPolicy.NUM_HID_DEVICES_EXPECTED,
         policy=test_policy.HIDTestPolicy.DETECT_EXTERNAL_HID_DEVICES_RETRY_POLICY,
