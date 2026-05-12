@@ -290,6 +290,18 @@ class PasitTestFilteringTest(unittest.TestCase):
     methods = self.test_instance._get_test_methods(['test_gen_param1'])
     self.assertEqual([m[0] for m in methods], ['test_gen_param1'])
 
+  def test_get_test_methods_updates_results_requested(self):
+    self.test_instance.test_a.tags = [
+        {'tag_name': 'unstable', 'bug': None, 'test_regex': None}
+    ]
+    self.test_instance.user_params['exclude_tags'] = ['unstable']
+    self.test_instance.results.requested = ['test_a', 'test_b']
+
+    methods = self.test_instance._get_test_methods(['test_a', 'test_b'])
+
+    self.assertEqual([m[0] for m in methods], ['test_b'])
+    self.assertEqual(self.test_instance.results.requested, ['test_b'])
+
 
 class PasitTestExecutionTest(unittest.TestCase):
   """Unit tests for PasitTestClass execution flow control."""
