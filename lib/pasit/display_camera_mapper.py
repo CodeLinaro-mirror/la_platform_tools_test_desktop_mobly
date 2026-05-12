@@ -22,6 +22,64 @@ from lib.pasit import pasit_display
 from lib.pasit.passport import passport_host
 from lib.utils import image
 
+# Persistent caching mechanism implemented at the python module level.
+# Since Python modules are loaded once per interpreter session, this dictionary
+# acts as a shared, suite-wide cache across multiple test classes and instances
+# of DisplayCameraMapper running sequentially in the same test execution.
+_display_to_camera_cache: dict[str, str] = {}
+
+
+def _get_stable_key(
+    display_id: pasit_display.PasitDisplay.DisplayId,
+    all_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+) -> str:
+  """Returns a stable string key for a DisplayId.
+
+  Prioritizes the human_readable_id (e.g., 'DELL P2725DE') as it survives
+  hotplug events reliably. If multiple active displays share the identical
+  human_readable_id, we disambiguate by appending the hardware unique_id.
+
+  Args:
+    display_id: The DisplayId to get the stable key for.
+    all_display_ids: List of all currently active DisplayIds context.
+  """
+  hr_id = getattr(display_id, 'human_readable_id', '')
+  if hr_id:
+    # Check if human_readable_id is unique among the active displays
+    duplicates = [
+        d
+        for d in all_display_ids
+        if getattr(d, 'human_readable_id', '') == hr_id
+    ]
+    if len(duplicates) > 1:
+      # Ambiguous duplicate displays: fallback to appending unique_id
+      uid = getattr(display_id, 'unique_id', display_id.id)
+      return f'{hr_id}_{uid}'
+    return hr_id
+
+  if hasattr(display_id, 'unique_id'):
+    return display_id.unique_id
+  return display_id.id
+
+
+def _get_cached_camera(
+    display_id: pasit_display.PasitDisplay.DisplayId,
+    all_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+) -> str | None:
+  """Checks the cache for the given display mapping."""
+  key = _get_stable_key(display_id, all_display_ids)
+  return _display_to_camera_cache.get(key)
+
+
+def _cache_camera(
+    display_id: pasit_display.PasitDisplay.DisplayId,
+    camera_id: str,
+    all_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+):
+  """Caches the display to camera mapping."""
+  key = _get_stable_key(display_id, all_display_ids)
+  _display_to_camera_cache[key] = camera_id
+
 
 class UnexpectedDisplayCountError(Exception):
   """Error when the number of displays detected is unexpected."""
@@ -79,13 +137,13 @@ class DisplayCameraMapper:
 
   def map_displays_to_cameras(
       self,
-      display_ids: list[pasit_display.PasitDisplay.DisplayId] | None = None
+      display_ids: list[pasit_display.PasitDisplay.DisplayId] | None = None,
   ) -> dict[pasit_display.PasitDisplay.DisplayId, str]:
     """Maps the displays to cameras.
 
-    This sets up the rgb images on the displays and then tries to match the
-    camera captured color to the display color using HSV analysis.  It will try
-    multiple exposure times if the camera doesn't match any color.
+    This will first check the persistent module-level cache for mappings. If any
+    display is missing from the cache, it will fall back to the runtime
+    color-matching algorithm to resolve all displays, and update the cache.
 
     Args:
       display_ids: Optional list of display ids to be mapped to camera.
@@ -97,7 +155,47 @@ class DisplayCameraMapper:
       MapDisplaysToCamerasError: If mapping fails.
     """
     logging.info('Mapping displays to cameras')
-    display_ids = self.display.get_display_ids() if display_ids is None else display_ids
+    display_ids = (
+        self.display.get_display_ids() if display_ids is None else display_ids
+    )
+
+    resolved_mapping = {}
+    unmapped_display_ids = []
+
+    for display_id in display_ids:
+      cached_camera = _get_cached_camera(display_id, display_ids)
+      if cached_camera:
+        resolved_mapping[display_id] = cached_camera
+        logging.info(
+            'Cached mapping: display %r -> camera %s',
+            display_id,
+            cached_camera,
+        )
+      else:
+        unmapped_display_ids.append(display_id)
+
+    if not unmapped_display_ids:
+      logging.info('All displays resolved from cache: %s', resolved_mapping)
+      return resolved_mapping
+
+    logging.info(
+        'Missing mappings for displays: %s. Running fallback runtime mapping.',
+        unmapped_display_ids,
+    )
+
+    # Fallback: run full runtime matching
+    runtime_mapping = self._run_runtime_color_mapping(display_ids)
+
+    # Update module-level cache with results
+    for display_id, camera_id in runtime_mapping.items():
+      _cache_camera(display_id, camera_id, display_ids)
+
+    return runtime_mapping
+
+  def _run_runtime_color_mapping(
+      self, display_ids: list[pasit_display.PasitDisplay.DisplayId]
+  ) -> dict[pasit_display.PasitDisplay.DisplayId, str]:
+    """Original color-matching runtime mapping algorithm."""
     display_id_to_color = self._open_rgb_images_on_displays(display_ids)
     mapping_result = {}
     unmapped_cameras_to_color = {}
@@ -140,7 +238,7 @@ class DisplayCameraMapper:
       )
       raise MapDisplaysToCamerasError(error_message)
 
-    logging.debug('Mapping result: %s', mapping_result)
+    logging.debug('Runtime mapping result: %s', mapping_result)
     return mapping_result
 
   def _create_map_displays_error_message(
@@ -233,7 +331,7 @@ class DisplayCameraMapper:
     return False
 
   def _open_rgb_images_on_displays(
-      self, display_ids : list[pasit_display.PasitDisplay.DisplayId]
+      self, display_ids: list[pasit_display.PasitDisplay.DisplayId]
   ) -> dict[pasit_display.PasitDisplay.DisplayId, image.NamedColor]:
     """Opens RGB images on the displays.
 
@@ -308,6 +406,10 @@ class DisplayCameraMapper:
     Iterates through the exposure times using binary search, for each exposure
     time, captures an image from the camera, and uses the data from the passport
     HSV analysis to find a matched color. Yields image.NamedColor.
+
+    Args:
+      camera_id: The unique ID of the camera to get the color from.
+      camera_capture_prefix: The prefix to use for the camera capture filename.
     """
     return color_capturer.MatchedColorIterator(
         self.passport,
