@@ -122,6 +122,7 @@ class PasitTestClass(base_test.BaseTestClass):
 
       filtered_methods.append((test_name, method))
 
+    self.results.requested = [name for name, _ in filtered_methods]
     self._cached_test_methods = filtered_methods
     return filtered_methods
 
