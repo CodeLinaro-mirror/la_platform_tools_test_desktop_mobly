@@ -75,7 +75,7 @@ class PlugUnplugExternalStorageTest(
     ):
       self.plug_in_external_storage(connection_type=connection_type)
 
-    external_storage_path = self.verify_external_storage_mounted_or_reformat(
+    external_storage_path = self.verify_external_storage_mounted(
         'External storage not mounted after plugging in.'
     )
     external_storage_file_path = self.copy_file_to_external_storage(
@@ -111,7 +111,7 @@ class PlugUnplugExternalStorageTest(
     self.skip_if_servo_needed_and_not_configured(state_when_unplug_storage)
 
     self.plug_in_external_storage(connection_type=connection_type)
-    self.verify_external_storage_mounted_or_reformat(
+    self.verify_external_storage_mounted(
         'External storage not mounted after plugging in.'
     )
 
@@ -154,7 +154,7 @@ class PlugUnplugExternalStorageTest(
 
     self.plug_in_external_storage(connection_type=connection_type)
 
-    self.verify_external_storage_mounted_or_reformat(
+    self.verify_external_storage_mounted(
         'External storage not mounted or usable before power action.'
     )
     dut_state_manager.execute_power_action(self.dut, target_action)
