@@ -242,9 +242,6 @@ class AndroidPasitHID(base_pasit_hid.BasePasitHID):
     self.ui_tools.wait_app_open(
         android_ui_tools.AndroidUIApplication.HID_SNIPPET
     )
-    self.ui_tools.maximize_app_window(
-        android_ui_tools.AndroidUIApplication.HID_SNIPPET
-    )
 
   def _stop_capture_activity(self) -> None:
     """Stops the capture activity using the Mobly snippet."""
