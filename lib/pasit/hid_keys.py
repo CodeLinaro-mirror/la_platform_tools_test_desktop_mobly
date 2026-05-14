@@ -99,6 +99,11 @@ class Special(enum.StrEnum):
   META_RIGHT = 'RMeta'
   POWER = 'Power'
 
+  # Media
+  AUDIO_VOLUME_MUTE = 'AudioVolumeMute'
+  AUDIO_VOLUME_UP = 'AudioVolumeUp'
+  AUDIO_VOLUME_DOWN = 'AudioVolumeDown'
+
 
 class Function(enum.StrEnum):
   """Represents a function key.
@@ -177,8 +182,5 @@ class Media(enum.StrEnum):
 
   BROWSER_REFRESH = 'Refresh'
   MEDIA_PLAY_PAUSE = 'MediaPlayPause'
-  AUDIO_VOLUME_MUTE = 'AudioVolumeMute'
   MEDIA_TRACK_NEXT = 'MediaTrackNext'
   MEDIA_TRACK_PREVIOUS = 'MediaTrackPrevious'
-  AUDIO_VOLUME_UP = 'AudioVolumeUp'
-  AUDIO_VOLUME_DOWN = 'AudioVolumeDown'
