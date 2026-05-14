@@ -20,7 +20,6 @@ from android.platform.test.annotations import DesktopTest
 from lib.pasit import hid_emulator
 from lib.pasit import hid_keys
 from lib.pasit import pasit_device
-from lib.pasit import pasit_tags
 from mobly import asserts
 from mobly import test_runner
 from pasit.hid import persistent_hid_base_test
@@ -32,7 +31,6 @@ from pasit.hid import persistent_hid_base_test
         'b/471033230',  # Keyboard/mouse work after suspend/resume
     ],
 )
-@pasit_tags.unstable(bug='b/378512640')
 class HIDWakeTest(persistent_hid_base_test.PersistentHIDBaseTest):
   """Wake DUT from suspend using keyboard HID (Dock path only).
 
