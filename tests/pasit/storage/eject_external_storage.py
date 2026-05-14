@@ -61,7 +61,7 @@ class EjectExternalStorageTest(storage_base_test.StorageBaseTest):
       connection_type: The connection type of the external storage.
     """
     self.plug_in_external_storage(connection_type=connection_type)
-    self.verify_external_storage_mounted_or_reformat(
+    self.verify_external_storage_mounted(
         'External storage not mounted after plugging in.'
     )
 

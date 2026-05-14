@@ -121,6 +121,17 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
         1,
         f'Expected exactly one external storage device, got {len(blkdevs)}.',
     )
+    mount_point = _try_get_external_mount_point(storage)
+    if not mount_point:
+      logging.info('External storage not mounted, formatting and trying again.')
+      asserts.assert_true(
+          storage.format_external_storage(),
+          'Formatting external storage failed: no USB storage device found.',
+      )
+      mount_point = _try_get_external_mount_point(storage)
+
+    asserts.assert_true(mount_point, 'External storage not mounted.')
+    logging.info('External storage mounted at: %s', mount_point)
 
   def _camera_test_logic(self, device_id: str):
     """Tests that we can activate and detect a specific camera device."""
@@ -440,14 +451,23 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     self._generate_ethernet_tests(topology)
 
 
-def _is_network_cable_connected(
-    networks: dict[str, pasit_network.NetworkInfo], iface_name: str
-) -> bool:
-  """Checks if the network cable is connected."""
-  default_network_info = pasit_network.NetworkInfo(
-      '', '', False, pasit_network.NetworkState.UNKNOWN, '', {}
+def _try_get_external_mount_point(
+    storage: pasit_storage.PasitStorage,
+) -> str:
+  """Blocks until an external removable storage mount point is found.
+
+  Args:
+    storage: The storage test interface.
+
+  Returns:
+    A path for the external removable storage. Empty string if not found.
+  """
+  logging.info('Waiting for external storage to mount...')
+  return retry.retry(
+      storage.get_external_mount_point,
+      until=lambda mount_point: mount_point,
+      policy=test_policy.StorageTestPolicy.EXTERNAL_STORAGE_MOUNTED_RETRY_POLICY,
   )
-  return networks.get(iface_name, default_network_info).lower_up
 
 
 if __name__ == '__main__':

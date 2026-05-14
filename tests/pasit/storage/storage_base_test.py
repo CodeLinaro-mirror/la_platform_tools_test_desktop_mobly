@@ -92,30 +92,6 @@ class StorageBaseTest(pasit_test.PasitTestClass):
           f' {blkdevs}.',
       )
 
-  def verify_external_storage_mounted_or_reformat(self, message: str) -> str:
-    """Wait to mount, reformat and retry if failed.
-
-    Returns:
-      The path to the external storage. Use the first mount point as the
-      external storage path for testing.
-
-    Raises:
-      TestError: If formatting external storage failed.
-    """
-    self._verify_single_external_storage_present()
-    mount_point = self._try_get_external_mount_point()
-    if not mount_point:
-      logging.info('External storage not mounted, formatting and trying again.')
-      if not self.storage.format_external_storage():
-        raise signals.TestError(
-            'Formatting external storage failed: no USB storage device found.'
-        )
-      mount_point = self._try_get_external_mount_point()
-
-    asserts.assert_true(mount_point, message)
-    logging.info('External storage mounted at: %s', mount_point)
-    return mount_point
-
   def _try_get_external_mount_point(self) -> str:
     """Blocks until an external removable storage mount point is found.
 
