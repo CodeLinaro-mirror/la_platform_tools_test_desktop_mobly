@@ -27,7 +27,6 @@ from lib.utils import retry
 from mobly.controllers import android_device
 from mobly.controllers.android_device_lib import apk_utils
 
-
 PasitHIDError: TypeAlias = base_pasit_hid.BasePasitHID.Error
 KeyboardShortcut: TypeAlias = base_pasit_hid.BasePasitHID.KeyboardShortcut
 MouseAction: TypeAlias = base_pasit_hid.BasePasitHID.MouseAction
@@ -94,11 +93,8 @@ _OVERRIDE_CAPTURED_KEY_EVENTS_MAP = {
     hid_keys.Numpad.NUMPAD_SUBTRACT: ['KEYCODE_NUMPAD_SUBTRACT'],
     # Media
     hid_keys.Media.MEDIA_PLAY_PAUSE: ['KEYCODE_MEDIA_PLAY_PAUSE'],
-    hid_keys.Media.AUDIO_VOLUME_MUTE: ['KEYCODE_VOLUME_MUTE'],
     hid_keys.Media.MEDIA_TRACK_NEXT: ['KEYCODE_MEDIA_NEXT'],
     hid_keys.Media.MEDIA_TRACK_PREVIOUS: ['KEYCODE_MEDIA_PREVIOUS'],
-    hid_keys.Media.AUDIO_VOLUME_UP: ['KEYCODE_VOLUME_UP'],
-    hid_keys.Media.AUDIO_VOLUME_DOWN: ['KEYCODE_VOLUME_DOWN'],
 }
 
 _OVERRIDE_CAPTURED_MOUSE_EVENTS_MAP = {
