@@ -85,7 +85,12 @@ class USBUnauthorizedHIDTests(hid_base_test.HIDBaseTest):
 
     self.dut.user_tools.lock()
     self._suspend_watcher_and_verify_hid_blocked('at lock screen')
-    self._resume_watcher_and_verify_hid('at lock screen')
+    clicked = self.dut.resume_usb_device_authorization_watcher()
+    asserts.assert_false(
+        clicked,
+        'Authorization prompt appeared on the lock screen '
+    )
+    logging.info('No auth prompt appeared on the lock screen.')
 
   def _suspend_watcher_and_verify_hid_blocked(self, msg: str) -> None:
     """Suspends watcher, plugs in HID and asserts that no HID is detected."""
