@@ -12,11 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Unit tests for the DisplayCameraMapper caching logic."""
+"""Unit tests for the DisplayCameraMapper caching and fixed mapping logic."""
 
 import unittest
 from unittest import mock
 
+from chromiumos.test.lab.api import pasit_host_pb2
 from lib.pasit import display_camera_mapper
 from lib.pasit import display_painter
 from lib.pasit import pasit_display
@@ -51,6 +52,85 @@ class DisplayCameraMapperCacheTest(unittest.TestCase):
 
     # Reset the module level cache before each test
     display_camera_mapper._display_to_camera_cache = {}
+    self.mock_passport.topology = None
+
+  def _setup_mock_passport(
+      self,
+      devices_with_cameras: list[tuple[str, int, str | None, str]],
+  ):
+    """Setups mock passport with devices.
+
+    Args:
+      devices_with_cameras: A list of tuples containing (device_id, device_type,
+        model, camera_id). model can be None for DUT.
+    """
+    observing_cameras = {}
+    mock_devices = {}
+
+    for device_id, device_type, model, camera_id in devices_with_cameras:
+      observing_cameras[device_id] = camera_id
+      mock_device = mock.MagicMock()
+      mock_device.id = device_id
+      mock_device.type = device_type
+      if model is not None:
+        mock_device.model = model
+      mock_devices[device_id] = mock_device
+
+    self.mock_passport.get_observing_cameras.return_value = observing_cameras
+    self.mock_passport.get_device_by_id.side_effect = (
+        lambda dev_id, md=mock_devices: md[dev_id]
+    )
+
+  def test_fixed_mapping_resolves_cleanly(self):
+    """Tests mapping internal and external display directly from static topology."""
+    display_internal = FakeAndroidDisplayId('0', 'local:0', 'Built-in Screen')
+    display_external = FakeAndroidDisplayId('1', 'local:1', 'DELL P2725DE')
+    self.mock_display.get_display_ids.return_value = [
+        display_internal,
+        display_external,
+    ]
+
+    self._setup_mock_passport([
+        (
+            'dut_id',
+            pasit_host_pb2.PasitHost.Device.Type.DUT,
+            None,
+            'camera_internal',
+        ),
+        (
+            'monitor_id',
+            pasit_host_pb2.PasitHost.Device.Type.MONITOR,
+            'DELL P2725DE',
+            'camera_external',
+        ),
+    ])
+
+    mapper = display_camera_mapper.DisplayCameraMapper(
+        self.mock_passport, self.mock_display, self.mock_painter, '/tmp'
+    )
+
+    with mock.patch.object(
+        mapper, '_run_runtime_color_mapping'
+    ) as mock_runtime:
+      result = mapper.map_displays_to_cameras()
+
+      # Verify runtime color matching fallback is bypassed entirely
+      mock_runtime.assert_not_called()
+      self.assertEqual(
+          result,
+          {
+              display_internal: 'camera_internal',
+              display_external: 'camera_external',
+          },
+      )
+      # Verify fixed mapping successfully populates persistent cache
+      self.assertEqual(
+          display_camera_mapper._display_to_camera_cache,
+          {
+              'Built-in Screen': 'camera_internal',
+              'DELL P2725DE': 'camera_external',
+          },
+      )
 
   def test_unique_human_readable_id_caches_cleanly(self):
     """Tests that unique display names are cached using human_readable_id."""
@@ -70,7 +150,6 @@ class DisplayCameraMapperCacheTest(unittest.TestCase):
 
       mock_runtime.assert_called_once_with([display_id])
       self.assertEqual(result, {display_id: 'camera_1'})
-      # Verify key is purely the stable human_readable_id
       self.assertEqual(
           display_camera_mapper._display_to_camera_cache,
           {'DELL P2725DE': 'camera_1'},
@@ -95,7 +174,6 @@ class DisplayCameraMapperCacheTest(unittest.TestCase):
 
       mock_runtime.assert_called_once_with([display_1, display_2])
       self.assertEqual(result, {display_1: 'camera_1', display_2: 'camera_2'})
-      # Verify keys embed hardware UID to disambiguate active duplicates safely
       self.assertEqual(
           display_camera_mapper._display_to_camera_cache,
           {
@@ -152,6 +230,157 @@ class DisplayCameraMapperCacheTest(unittest.TestCase):
           display_camera_mapper._display_to_camera_cache,
           {'Built-in Screen': 'camera_1', 'DELL P2725DE': 'camera_2'},
       )
+
+  def test_fixed_mapping_fuzzy_match_ignores_dissimilar_models(self):
+    """Tests that fuzzy matching ignores models that are too dissimilar (ratio < 0.65)."""
+    display_external = FakeAndroidDisplayId('1', 'local:1', 'DELL P2725DE')
+    self.mock_display.get_display_ids.return_value = [display_external]
+
+    self._setup_mock_passport([
+        (
+            'monitor_id',
+            pasit_host_pb2.PasitHost.Device.Type.MONITOR,
+            'DELL P2419H',
+            'camera_external',
+        ),
+    ])
+
+    mapper = display_camera_mapper.DisplayCameraMapper(
+        self.mock_passport, self.mock_display, self.mock_painter, '/tmp'
+    )
+
+    with mock.patch.object(
+        mapper, '_run_runtime_color_mapping'
+    ) as mock_runtime:
+      # We expect it to fallback to runtime mapping because fixed mapping
+      # should fail
+      mock_runtime.return_value = {display_external: 'camera-runtime'}
+      result = mapper.map_displays_to_cameras()
+
+      mock_runtime.assert_called_once()
+      self.assertEqual(result, {display_external: 'camera-runtime'})
+
+  def test_fixed_mapping_excludes_duplicate_models(self):
+    """Tests that duplicate models in topology are excluded from fixed mapping."""
+    display_1 = FakeAndroidDisplayId('1', 'local:1', 'DELL P2725DE')
+    display_2 = FakeAndroidDisplayId('2', 'local:2', 'DELL P2725DE')
+    self.mock_display.get_display_ids.return_value = [display_1, display_2]
+
+    self._setup_mock_passport([
+        (
+            'monitor_1_id',
+            pasit_host_pb2.PasitHost.Device.Type.MONITOR,
+            'DELL P2725DE',
+            'camera-1',
+        ),
+        (
+            'monitor_2_id',
+            pasit_host_pb2.PasitHost.Device.Type.MONITOR,
+            'DELL P2725DE',
+            'camera-2',
+        ),
+    ])
+
+    mapper = display_camera_mapper.DisplayCameraMapper(
+        self.mock_passport, self.mock_display, self.mock_painter, '/tmp'
+    )
+
+    with mock.patch.object(
+        mapper, '_run_runtime_color_mapping'
+    ) as mock_runtime:
+      # Should fallback to runtime mapping for both because they are duplicate
+      mock_runtime.return_value = {display_1: 'camera-1', display_2: 'camera-2'}
+      result = mapper.map_displays_to_cameras()
+
+      mock_runtime.assert_called_once()
+      self.assertEqual(result, {display_1: 'camera-1', display_2: 'camera-2'})
+
+  def test_fixed_mapping_known_models(self):
+    """Tests matching for all known models from topology and EDID."""
+    known_cases = [
+        # (topo_model, edid_model, should_match)
+        ('Dell_P2725DE', 'DELL P2725DE', True),
+        ('T32UD-40', 'T32UD-40', True),
+        ('DELL_3225QE', 'DELL 3225QE', True),
+        ('T27QD-40', 'T27QD-40', True),
+        ('DELL P2725DE', 'DELL P2419H', False),  # Dissimilar
+        (
+            'T32UD-40',
+            'T27QD-40',
+            False,
+        ),  # Similar but should not match (ratio 0.625 < 0.65)
+    ]
+
+    for topo_model, edid_model, should_match in known_cases:
+      with self.subTest(topo_model=topo_model, edid_model=edid_model):
+        display_camera_mapper._display_to_camera_cache = {}
+        display = FakeAndroidDisplayId('1', 'local:1', edid_model)
+        self.mock_display.get_display_ids.return_value = [display]
+
+        self._setup_mock_passport([
+            (
+                'monitor_id',
+                pasit_host_pb2.PasitHost.Device.Type.MONITOR,
+                topo_model,
+                'camera-1',
+            ),
+        ])
+
+        mapper = display_camera_mapper.DisplayCameraMapper(
+            self.mock_passport, self.mock_display, self.mock_painter, '/tmp'
+        )
+
+        with mock.patch.object(
+            mapper, '_run_runtime_color_mapping'
+        ) as mock_runtime:
+          if should_match:
+            result = mapper.map_displays_to_cameras()
+            mock_runtime.assert_not_called()
+            self.assertEqual(result, {display: 'camera-1'})
+          else:
+            mock_runtime.return_value = {display: 'camera-runtime'}
+            result = mapper.map_displays_to_cameras()
+            mock_runtime.assert_called_once()
+            self.assertEqual(result, {display: 'camera-runtime'})
+
+  def test_fixed_mapping_raises_value_error_for_invalid_device_type(self):
+    """Tests that ValueError is raised if a device with camera is not DUT/MONITOR."""
+    display = FakeAndroidDisplayId('1', 'local:1', 'DELL P2725DE')
+    self.mock_display.get_display_ids.return_value = [display]
+
+    # Device type 2 (e.g. SWITCH or something else, not DUT or MONITOR)
+    self._setup_mock_passport([
+        ('invalid_device_id', 2, 'SomeModel', 'camera-1'),
+    ])
+
+    mapper = display_camera_mapper.DisplayCameraMapper(
+        self.mock_passport, self.mock_display, self.mock_painter, '/tmp'
+    )
+
+    with self.assertRaisesRegex(ValueError, 'neither DUT nor MONITOR'):
+      mapper.map_displays_to_cameras()
+
+  def test_fixed_mapping_raises_value_error_for_monitor_without_model(self):
+    """Tests that ValueError is raised if a MONITOR device has no model name."""
+    display = FakeAndroidDisplayId('1', 'local:1', 'DELL P2725DE')
+    self.mock_display.get_display_ids.return_value = [display]
+
+    # MONITOR with empty model
+    self._setup_mock_passport([
+        (
+            'monitor_id',
+            pasit_host_pb2.PasitHost.Device.Type.MONITOR,
+            '',
+            'camera-1',
+        ),
+    ])
+
+    mapper = display_camera_mapper.DisplayCameraMapper(
+        self.mock_passport, self.mock_display, self.mock_painter, '/tmp'
+    )
+
+    with self.assertRaisesRegex(ValueError, 'has no model name'):
+      mapper.map_displays_to_cameras()
 
 
 if __name__ == '__main__':

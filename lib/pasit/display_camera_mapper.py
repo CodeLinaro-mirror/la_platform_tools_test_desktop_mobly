@@ -14,15 +14,17 @@
 
 """Helper class for mapping displays to cameras."""
 
+import difflib
 import logging
 
+from chromiumos.test.lab.api import pasit_host_pb2
 from lib.pasit import color_capturer
 from lib.pasit import display_painter
 from lib.pasit import pasit_display
 from lib.pasit.passport import passport_host
 from lib.utils import image
 
-# Persistent caching mechanism implemented at the python module level.
+# Persistent caching mechanism implemented at the Python module level.
 # Since Python modules are loaded once per interpreter session, this dictionary
 # acts as a shared, suite-wide cache across multiple test classes and instances
 # of DisplayCameraMapper running sequentially in the same test execution.
@@ -135,15 +137,102 @@ class DisplayCameraMapper:
     self.painter = painter
     self.log_path = log_path
 
+  def _get_fixed_mapping(
+      self, display_ids: list[pasit_display.PasitDisplay.DisplayId]
+  ) -> dict[pasit_display.PasitDisplay.DisplayId, str]:
+    """Retrieves fixed display-to-camera mappings from the static topology.
+
+    DUT devices map to the internal screen.
+    MONITOR devices map to external screens via fuzzy matching on model
+    strings using difflib.get_close_matches.
+
+    Args:
+      display_ids: List of DisplayIds to check for fixed mapping.
+
+    Returns:
+      A dictionary mapping DisplayId to camera ID strings.
+    """
+    fixed_mapping = {}
+    observing_cameras = self.passport.get_observing_cameras()
+    if not observing_cameras:
+      return fixed_mapping
+
+    monitor_models = {}
+    duplicate_models = set()
+
+    for device_id, camera_id in observing_cameras.items():
+      device = self.passport.get_device_by_id(device_id)
+      logging.debug(
+          'Topology device inspect: id=%s, type=%s (type_str=%r), model=%s,'
+          ' camera=%s',
+          device.id,
+          device.type,
+          str(device.type),
+          device.model,
+          camera_id,
+      )
+
+      if device.type == pasit_host_pb2.PasitHost.Device.Type.DUT:
+        model = 'Built-in Screen'
+      elif device.type == pasit_host_pb2.PasitHost.Device.Type.MONITOR:
+        model = device.model
+        if not model:
+          raise ValueError(
+              f'Monitor device {device.id} has observing camera {camera_id} '
+              'but has no model name'
+          )
+      else:
+        raise ValueError(
+            f'Device {device.id} has observing camera {camera_id} but is '
+            f'neither DUT nor MONITOR (type: {device.type})'
+        )
+
+      if model:
+        norm_model = model.lower()
+        if norm_model in duplicate_models:
+          continue
+        if norm_model in monitor_models:
+          duplicate_models.add(norm_model)
+          del monitor_models[norm_model]
+          logging.info(
+              'Duplicate display model detected in topology: %s (%s). '
+              'Excluding from fixed mapping.',
+              norm_model,
+              model,
+          )
+        else:
+          monitor_models[norm_model] = camera_id
+
+    for display_id in display_ids:
+      hr_id = getattr(display_id, 'human_readable_id', '')
+      if hr_id and monitor_models:
+        norm_hr_id = hr_id.lower()
+        matches = difflib.get_close_matches(
+            norm_hr_id, monitor_models.keys(), n=1, cutoff=0.8
+        )
+        if matches:
+          matched_model = matches[0]
+          camera_id = monitor_models[matched_model]
+          fixed_mapping[display_id] = camera_id
+          logging.info(
+              'Fixed mapping: display %r matched topology model %s ->'
+              ' camera %s',
+              display_id,
+              matched_model,
+              camera_id,
+          )
+    return fixed_mapping
+
   def map_displays_to_cameras(
       self,
       display_ids: list[pasit_display.PasitDisplay.DisplayId] | None = None,
   ) -> dict[pasit_display.PasitDisplay.DisplayId, str]:
     """Maps the displays to cameras.
 
-    This will first check the persistent module-level cache for mappings. If any
-    display is missing from the cache, it will fall back to the runtime
-    color-matching algorithm to resolve all displays, and update the cache.
+    This will first check the fixed mapping declared in the testbed topology,
+    then check the persistent module-level cache. If any display remains
+    unmapped, it falls back to the runtime color-matching algorithm to resolve
+    all displays, and updates the cache.
 
     Args:
       display_ids: Optional list of display ids to be mapped to camera.
@@ -162,7 +251,17 @@ class DisplayCameraMapper:
     resolved_mapping = {}
     unmapped_display_ids = []
 
+    # 1. Query fixed mapping from topology
+    fixed_mapping = self._get_fixed_mapping(display_ids)
+    for display_id, camera_id in fixed_mapping.items():
+      resolved_mapping[display_id] = camera_id
+      # Update cache with fixed mapping to speed up future lookups
+      _cache_camera(display_id, camera_id, display_ids)
+
+    # 2. Query module cache for remaining unmapped displays
     for display_id in display_ids:
+      if display_id in resolved_mapping:
+        continue
       cached_camera = _get_cached_camera(display_id, display_ids)
       if cached_camera:
         resolved_mapping[display_id] = cached_camera
@@ -175,7 +274,9 @@ class DisplayCameraMapper:
         unmapped_display_ids.append(display_id)
 
     if not unmapped_display_ids:
-      logging.info('All displays resolved from cache: %s', resolved_mapping)
+      logging.info(
+          'All displays resolved from topology/cache: %s', resolved_mapping
+      )
       return resolved_mapping
 
     logging.info(
