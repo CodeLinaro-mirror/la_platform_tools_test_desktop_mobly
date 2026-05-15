@@ -101,6 +101,14 @@ class WrappedDisplayBaseTest(
         f'{self.display_manager.GetMaxDisplays()}',
     )
 
+  def skip_if_display_count_not_supported(self, display_count: int):
+    """Skips the test if the display count to test is greater than the maximum supported displays."""
+    asserts.skip_if(
+        display_count > self.max_tested_displays,
+        f'{display_count} is greater than the maximum supported'
+        f' {self.max_tested_displays}.',
+    )
+
   def setup_test(self):
     super().setup_test()
     if self.display_manager and self.num_default_displays > 0:
@@ -147,7 +155,8 @@ class WrappedDisplayBaseTest(
 
     if not os.path.exists(path):
       raise signals.TestError(
-          f'Unable to find binary at path "{resource_name}"')
+          f"Unable to find binary at path '{resource_name}'"
+      )
     return path
 
   def get_install_path(self, module_name: str) -> str:
@@ -187,11 +196,12 @@ class WrappedDisplayBaseTest(
     self.dut.controller.adb.push([path, device_path])
     self.dut.shell(['chmod', '+x', device_path])
 
-  def run_all_gtest_test(self, path) -> bool:
+  def run_all_gtest_test(self, path, test_name_suffix: str = '') -> bool:
     """Runs all tests in a GTest binary and creates a record for each subtest.
 
     Args:
       path: Path to the GTest binary on the DUT.
+      test_name_suffix: Suffix to append to the test name in reports.
 
     Returns:
       a bool indicating if all tests in the binary passed
@@ -202,30 +212,40 @@ class WrappedDisplayBaseTest(
     logging.info('Got GTest output:\n%s', output)
 
     all_pass = True
-    results = self._parse_gtest_result(output)
+    results = self._parse_gtest_result(output, test_name_suffix)
     logging.debug('Parsed GTest result: %s', results)
+
+    # Consolidate results into logs and check for overall success.
+    # We do NOT add individual subtest records to self.results to avoid
+    # redundancy in the runner output (e.g. atest summary). The parent Mobly
+    # test will represent the status of all internal IGT subtests.
     for method, record in results.items():
-      logging.info('Writing record for: %s', method)
-      self.results.add_record(record)
-      self.summary_writer.dump(
-          record.to_dict(), records.TestSummaryEntryType.RECORD
-      )
-      if record.result != records.TestResultEnums.TEST_RESULT_PASS:
+      details = getattr(record.termination_signal, 'details', '')
+      if record.result == records.TestResultEnums.TEST_RESULT_SKIP:
+        logging.info('[IGT SKIP] %s: %s', method, details)
+      elif record.result == records.TestResultEnums.TEST_RESULT_FAIL:
+        logging.error('[IGT FAIL] %s: %s', method, details)
+
+      if record.result not in (
+          records.TestResultEnums.TEST_RESULT_PASS,
+          records.TestResultEnums.TEST_RESULT_SKIP,
+      ):
         all_pass = False
 
     return all_pass
 
   def _create_record(self, test_name: str) -> records.TestResultRecord:
+    """Creates a new TestResultRecord."""
     return records.TestResultRecord(
         t_name=test_name,
         t_class=self.TAG,
     )
 
   def _parse_gtest_result(
-      self, output: str
+      self, output: str, test_name_suffix: str = ''
   ) -> dict[str, records.TestResultRecord]:
     # pylint: disable=line-too-long
-    """Parses the output of a GTest run.
+    """Parses the output of a GTest run, including potential IGT subtests.
 
     Sample format of output expected:
       Running main() from external/googletest/googletest/src/gtest_main.cc
@@ -252,18 +272,12 @@ class WrappedDisplayBaseTest(
       [       OK ] KmsAtomicTests/KmsAtomicTests.RunSubTests/PlaneImmutableZpos (1883 ms)
       [----------] 5 tests from KmsAtomicTests/KmsAtomicTests (13428 ms total)
 
-      [----------] Global test environment tear-down
-      [==========] 5 tests from 1 test suite ran. (13428 ms total)
-      [  PASSED  ] 4 tests.
-      [  SKIPPED ] 1 test, listed below:
-      [  SKIPPED ] KmsAtomicTests/KmsAtomicTests.RunSubTests/PlanePrimaryOverlayMutableZpos
-
     Args:
       output: The stdout from the GTest binary.
+      test_name_suffix: Suffix to append to the parsed test names.
 
     Returns:
       A dictionary mapping test names to their result records.
-
     """
     # See: tools/tradefederation/core/test_framework/com/android/tradefed/testtype/GTestResultParser.java;l=229-242?
     # pylint: enable=line-too-long
@@ -273,48 +287,101 @@ class WrappedDisplayBaseTest(
     failed_pattern = re.compile(rf'\[  FAILED  \] ({test_name_pattern}).*')
     skipped_pattern = re.compile(rf'\[  SKIPPED \] ({test_name_pattern}).*')
 
-    running = False
-    details = []
+    # IGT specific patterns
+    igt_subtest_start_pattern = re.compile(
+        r'^Starting (?:dynamic )?subtest: (.*)$'
+    )
+    igt_subtest_result_pattern = re.compile(
+        r'^(?:Dynamic )?Subtest (.*):'
+        r' (SUCCESS|SKIP|FAIL|CRASH|TIMEOUT|INCOMPLETE)(?: \((.*)s\))?.*'
+    )
+
+    running_gtest = False
+    gtest_details = []
+
+    current_igt_name = None
+    igt_details = []
+
     test_results = {}
+
     for line in output.splitlines():
-      match = run_pattern.match(line)
-      if match:
-        # New run block so clear details.
-        details.clear()
-        running = True
+      stripped_line = line.strip()
+
+      # Check for GTest START
+      if run_pattern.match(line):
+        gtest_details = []
+        running_gtest = True
         continue
 
-      if not running:
+      if not running_gtest:
         continue
 
-      match = ok_pattern.match(line)
-      if match:
-        test_name = match.group(1)
-        tr_record = self._create_record(test_name)
-        tr_record.test_pass(e=signals.TestPass(details='\n'.join(details)))
-        test_results[test_name] = tr_record
-        running = False
+      # Check for IGT subtest START
+      if match := igt_subtest_start_pattern.match(stripped_line):
+        current_igt_name = match.group(1)
+        igt_details = [line]
+        gtest_details.append(line)
         continue
 
-      match = failed_pattern.match(line)
-      if match:
-        test_name = match.group(1)
-        tr_record = self._create_record(test_name)
-        tr_record.test_fail(e=signals.TestFail(details='\n'.join(details)))
-        test_results[test_name] = tr_record
-        running = False
+      # Check for IGT subtest END
+      if match := igt_subtest_result_pattern.match(stripped_line):
+        sub_name, sub_result = match.group(1), match.group(2)
+        sub_duration_str = match.group(3)
+
+        full_igt_name = sub_name + test_name_suffix
+        tr_record = self._create_record(full_igt_name)
+
+        if sub_duration_str:
+          try:
+            sub_duration_ms = int(float(sub_duration_str) * 1000)
+            # Use relative time for duration representation
+            tr_record.begin_time = 0
+            tr_record.end_time = sub_duration_ms
+          except ValueError:
+            pass
+
+        details_str = '\n'.join(igt_details + [line])
+        if sub_result == 'SUCCESS':
+          tr_record.test_pass(e=signals.TestPass(details=details_str))
+        elif sub_result == 'SKIP':
+          tr_record.test_skip(e=signals.TestSkip(details=details_str))
+        else:
+          tr_record.test_fail(e=signals.TestFail(details=details_str))
+
+        test_results[full_igt_name] = tr_record
+        current_igt_name = None
+        gtest_details.append(line)
         continue
 
-      match = skipped_pattern.match(line)
-      if match:
-        test_name = match.group(1)
-        tr_record = self._create_record(test_name)
-        tr_record.test_skip(e=signals.TestSkip(details='\n'.join(details)))
-        test_results[test_name] = tr_record
-        running = False
-        continue
+      # Collect details
+      if current_igt_name:
+        igt_details.append(line)
+      gtest_details.append(line)
 
-      details.append(line)
+      # Check for GTest END
+      gtest_end_name = None
+      if match := ok_pattern.match(line):
+        gtest_end_name = match.group(1)
+        gtest_result_method = 'test_pass'
+        gtest_signal_class = signals.TestPass
+      elif match := failed_pattern.match(line):
+        gtest_end_name = match.group(1)
+        gtest_result_method = 'test_fail'
+        gtest_signal_class = signals.TestFail
+      elif match := skipped_pattern.match(line):
+        gtest_end_name = match.group(1)
+        gtest_result_method = 'test_skip'
+        gtest_signal_class = signals.TestSkip
+
+      if gtest_end_name:
+        full_gtest_name = gtest_end_name + test_name_suffix
+        tr_record = self._create_record(full_gtest_name)
+        details_str = '\n'.join(gtest_details)
+        getattr(tr_record, gtest_result_method)(
+            e=gtest_signal_class(details=details_str)
+        )
+
+        test_results[full_gtest_name] = tr_record
+        running_gtest = False
 
     return test_results
-
