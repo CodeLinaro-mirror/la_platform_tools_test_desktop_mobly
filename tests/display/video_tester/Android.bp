@@ -259,7 +259,8 @@ python_test_host {
     name: "WrappedIgtTest",
     main: "wrapped_igt_test.py",
     srcs: [
-        "*_igt_test.py",
+        "wrapped_igt_test.py",
+        "wrapped_dynamic_igt_test.py",
     ],
     defaults: ["PASIT-defaults"],
     test_options: {

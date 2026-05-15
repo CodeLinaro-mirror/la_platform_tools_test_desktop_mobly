@@ -1,0 +1,177 @@
+// Copyright (C) 2026 The Android Open Source Project
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+    default_team: "trendy_team_desktop_peripherals",
+}
+
+python_library_host {
+    name: "py-igt-base",
+    srcs: ["igt_base.py"],
+    libs: ["py-display-utils"],
+    pkg_path: "pasit/display/videotester/wrapped_tests",
+}
+
+python_defaults {
+    name: "IgtUcdSuite-defaults",
+    defaults: ["PASIT-defaults"],
+    device_common_data: [
+        ":PasitMergedSnippet",
+    ],
+    libs: [
+        "py-igt-base",
+        "py-display-utils",
+        "py-pasit-test",
+    ],
+    target: {
+        linux: {
+            enabled: select(soong_config_variable("ANDROID", "TARGET_SUPPORTS_64_BIT_APPS"), {
+                true: true,
+                default: false,
+            }),
+        },
+    },
+    pkg_path: "pasit/display/videotester/wrapped_tests",
+}
+
+python_test_host {
+    name: "TestIgtAtomicUcd",
+    main: "test_igt_atomic.py",
+    srcs: ["test_igt_atomic.py"],
+    defaults: ["IgtUcdSuite-defaults"],
+    device_first_data: [
+        ":IgtKmsAtomicTestCases",
+        ":kms_atomic",
+        ":IgtKmsAtomicInterruptibleTestCases",
+        ":kms_atomic_interruptible",
+        ":IgtKmsAtomicTransitionTestCases",
+        ":kms_atomic_transition",
+        ":IgtKmsConcurrentTestCases",
+        ":kms_concurrent",
+    ],
+    test_options: {
+        unit_test: false,
+        runner: "mobly",
+        tags: ["mobly"],
+    },
+}
+
+python_test_host {
+    name: "TestIgtConnectivityUcd",
+    main: "test_igt_connectivity.py",
+    srcs: ["test_igt_connectivity.py"],
+    defaults: ["IgtUcdSuite-defaults"],
+    device_first_data: [
+        ":IgtKmsDisplayModesTestCases",
+        ":kms_display_modes",
+        ":IgtKmsSetmodeTestCases",
+        ":kms_setmode",
+        ":IgtKmsVBlankTestCases",
+        ":kms_vblank",
+        ":IgtKmsTiledDisplayTestCases",
+        ":kms_tiled_display",
+        ":IgtKmsBwTestCases",
+        ":kms_bw",
+        ":IgtKmsVrrTestCases",
+        ":kms_vrr",
+        ":IgtKmsContentProtectionTestCases",
+        ":kms_content_protection",
+    ],
+    test_options: {
+        unit_test: false,
+        runner: "mobly",
+        tags: ["mobly"],
+    },
+}
+
+python_test_host {
+    name: "TestIgtCoreUcd",
+    main: "test_igt_core.py",
+    srcs: ["test_igt_core.py"],
+    defaults: ["IgtUcdSuite-defaults"],
+    device_first_data: [
+        ":IgtKmsAddfbBasicTestCases",
+        ":kms_addfb_basic",
+        ":IgtKmsPropBlobTestCases",
+        ":kms_prop_blob",
+        ":IgtKmsPropertiesTestCases",
+        ":kms_properties",
+        ":IgtKmsInvalidModeTestCases",
+        ":kms_invalid_mode",
+        ":IgtKmsSysfsEdidTimingTestCases",
+        ":kms_sysfs_edid_timing",
+    ],
+    test_options: {
+        unit_test: false,
+        runner: "mobly",
+        tags: ["mobly"],
+    },
+}
+
+python_test_host {
+    name: "TestIgtPlaneUcd",
+    main: "test_igt_plane.py",
+    srcs: ["test_igt_plane.py"],
+    defaults: ["IgtUcdSuite-defaults"],
+    device_first_data: [
+        ":IgtKmsPlaneTestCases",
+        ":kms_plane",
+        ":IgtKmsPlaneCursorTestCases",
+        ":kms_plane_cursor",
+        ":IgtKmsPlaneLowresTestCases",
+        ":kms_plane_lowres",
+        ":IgtKmsPlaneScalingTestCases",
+        ":kms_plane_scaling",
+        ":IgtKmsPlaneMultipleTestCases",
+        ":kms_plane_multiple",
+        ":IgtKmsUniversalPlaneTestCases",
+        ":kms_universal_plane",
+        ":IgtKmsScalingModesTestCases",
+        ":kms_scaling_modes",
+    ],
+    test_options: {
+        unit_test: false,
+        runner: "mobly",
+        tags: ["mobly"],
+    },
+}
+
+python_test_host {
+    name: "TestIgtRenderingUcd",
+    main: "test_igt_rendering.py",
+    srcs: ["test_igt_rendering.py"],
+    defaults: ["IgtUcdSuite-defaults"],
+    device_first_data: [
+        ":IgtKmsPipeCrcBasicTestCases",
+        ":kms_pipe_crc_basic",
+        ":IgtKmsCursorCrcTestCases",
+        ":kms_cursor_crc",
+        ":IgtKmsCursorEdgeWalkTestCases",
+        ":kms_cursor_edge_walk",
+        ":IgtKmsRotationCrcTestCases",
+        ":kms_rotation_crc",
+        ":IgtKmsColorTestCases",
+        ":kms_color",
+        ":IgtKmsColorOpTestCases",
+        ":kms_colorop",
+        ":IgtKmsHdrTestCases",
+        ":kms_hdr",
+    ],
+    test_options: {
+        unit_test: false,
+        runner: "mobly",
+        tags: ["mobly"],
+    },
+}
