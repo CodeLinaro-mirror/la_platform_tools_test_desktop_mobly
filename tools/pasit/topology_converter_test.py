@@ -26,11 +26,13 @@ import topology_converter
 TEST_DATA = [
     {
         'name': 'simple',
-        'json': """{
+        'json': (
+            """{
 	"devices":  [
 		{
 			"id":  "dut_hostname",
-			"type":  "DUT"
+			"type":  "DUT",
+			"observingCamera": "camera-serial-number-internal"
 		},
 		{
 			"id":  "child_1",
@@ -38,7 +40,8 @@ TEST_DATA = [
 		},
 		{
 			"id":  "child_2",
-			"type":  "MONITOR"
+			"type":  "MONITOR",
+			"observingCamera": "camera-serial-number-external"
 		}
 	],
 	"connections":  [
@@ -54,8 +57,10 @@ TEST_DATA = [
 		}
 	]
 }
-""",
-        'yaml': """TestBeds:
+"""
+        ),
+        'yaml': (
+            """TestBeds:
 - Name: pasit-android-testbed
   TestParams:
     servo_host: localhost
@@ -69,10 +74,12 @@ TEST_DATA = [
         devices:
         - id: dut_hostname
           type: DUT
+          observingCamera: camera-serial-number-internal
         - id: child_1
           type: SWITCH_FIXTURE
         - id: child_2
           type: MONITOR
+          observingCamera: camera-serial-number-external
         connections:
         - parentId: dut_hostname
           childId: child_1
@@ -80,8 +87,10 @@ TEST_DATA = [
         - parentId: child_1
           childId: child_2
           type: CHILD_TYPE_2
-""",
-        'dot': b"""digraph Topology {
+"""
+        ),
+        'dot': (
+            b"""digraph Topology {
     node [shape=plain];
     ranksep = 1.2;
   "dut_hostname" [label=<
@@ -112,11 +121,13 @@ TEST_DATA = [
             
           ];
 
-        }""",
+        }"""
+        ),
     },
     {
         'name': 'multiple_paths',
-        'json': """{
+        'json': (
+            """{
 	"devices":  [
 		{
 			"id":  "dut_hostname",
@@ -158,8 +169,10 @@ TEST_DATA = [
 		}
 	]
 }
-""",
-        'yaml': """TestBeds:
+"""
+        ),
+        'yaml': (
+            """TestBeds:
 - Name: pasit-android-testbed
   TestParams:
     servo_host: localhost
@@ -192,8 +205,10 @@ TEST_DATA = [
         - parentId: dut_hostname
           childId: child_3
           type: CHILD_TYPE_3
-""",
-        'dot': b"""digraph Topology {
+"""
+        ),
+        'dot': (
+            b"""digraph Topology {
     node [shape=plain];
     ranksep = 1.2;
   "dut_hostname" [label=<
@@ -240,11 +255,13 @@ TEST_DATA = [
             
           ];
 
-        }""",
+        }"""
+        ),
     },
     {
         'name': 'circular_topology',
-        'json': """{
+        'json': (
+            """{
 	"devices":  [
 		{
 			"id":  "dut_hostname",
@@ -277,8 +294,10 @@ TEST_DATA = [
 		}
 	]
 }
-""",
-        'yaml': """TestBeds:
+"""
+        ),
+        'yaml': (
+            """TestBeds:
 - Name: pasit-android-testbed
   TestParams:
     servo_host: localhost
@@ -306,8 +325,10 @@ TEST_DATA = [
         - parentId: child_2
           childId: dut_hostname
           type: CHILD_TYPE_CIRCULAR_PATH
-""",
-        'dot': b"""digraph Topology {
+"""
+        ),
+        'dot': (
+            b"""digraph Topology {
     node [shape=plain];
     ranksep = 1.2;
   "dut_hostname" [label=<
@@ -343,7 +364,8 @@ TEST_DATA = [
             
           ];
 
-        }""",
+        }"""
+        ),
     },
 ]
 
@@ -435,10 +457,11 @@ class TopologyConverterTest(unittest.TestCase):
           )
 
   def test_json_formatting(self):
-    JSON_FORMATTING_TEST_DATA = [
+    json_formatting_test_data = [
         {
             'name': 'no_port',
-            'json': """{
+            'json': (
+                """{
   "devices": [
     {
       "id": "dock",
@@ -451,11 +474,13 @@ class TopologyConverterTest(unittest.TestCase):
     }
   ]
 }
-""",
+"""
+            ),
         },
         {
             'name': 'with_port',
-            'json': """{
+            'json': (
+                """{
   "devices": [
     {
       "id": "dock",
@@ -468,10 +493,11 @@ class TopologyConverterTest(unittest.TestCase):
     }
   ]
 }
-""",
+"""
+            ),
         },
     ]
-    for _, case in enumerate(JSON_FORMATTING_TEST_DATA):
+    for _, case in enumerate(json_formatting_test_data):
       json_data = case['json']
       with self.subTest(name=f'test_case_{case["name"]}'):
         with open(self.test_json_file, 'w') as f:

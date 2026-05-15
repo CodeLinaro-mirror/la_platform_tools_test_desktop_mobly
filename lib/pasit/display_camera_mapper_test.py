@@ -95,13 +95,13 @@ class DisplayCameraMapperCacheTest(unittest.TestCase):
             'dut_id',
             pasit_host_pb2.PasitHost.Device.Type.DUT,
             None,
-            'camera_internal',
+            'camera-serial-number-internal',
         ),
         (
             'monitor_id',
             pasit_host_pb2.PasitHost.Device.Type.MONITOR,
             'DELL P2725DE',
-            'camera_external',
+            'camera-serial-number-external',
         ),
     ])
 
@@ -119,16 +119,16 @@ class DisplayCameraMapperCacheTest(unittest.TestCase):
       self.assertEqual(
           result,
           {
-              display_internal: 'camera_internal',
-              display_external: 'camera_external',
+              display_internal: 'camera-serial-number-internal',
+              display_external: 'camera-serial-number-external',
           },
       )
       # Verify fixed mapping successfully populates persistent cache
       self.assertEqual(
           display_camera_mapper._display_to_camera_cache,
           {
-              'Built-in Screen': 'camera_internal',
-              'DELL P2725DE': 'camera_external',
+              'Built-in Screen': 'camera-serial-number-internal',
+              'DELL P2725DE': 'camera-serial-number-external',
           },
       )
 
@@ -241,7 +241,7 @@ class DisplayCameraMapperCacheTest(unittest.TestCase):
             'monitor_id',
             pasit_host_pb2.PasitHost.Device.Type.MONITOR,
             'DELL P2419H',
-            'camera_external',
+            'camera-serial-number-external',
         ),
     ])
 

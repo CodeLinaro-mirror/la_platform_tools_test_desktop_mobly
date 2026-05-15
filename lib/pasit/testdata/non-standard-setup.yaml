@@ -12,6 +12,7 @@ TestBeds:
         devices:
         - id: my-dut
           type: DUT
+          observingCamera: camera-serial-number-internal
         - id: '1912902'
           type: SWITCH_FIXTURE
         - id: '2406802'
@@ -35,12 +36,13 @@ TestBeds:
               port: 8080
             powerUnitOutlet: '1'
             type: RPM_TYPE_IP9850
-        - id: camera
+        - id: camera-serial-number-external
           type: CAMERA
         - id: storage
           type: STORAGE
         - id: monitor_1
           type: MONITOR
+          observingCamera: camera-serial-number-external
         - id: monitor_2
           type: MONITOR
         - id: network_1
@@ -88,7 +90,7 @@ TestBeds:
           childId: '2001905'
           type: USBA
         - parentId: '2001905'
-          childId: camera
+          childId: camera-serial-number-external
           type: USBA
         - parentId: my-dut
           childId: '2001903'

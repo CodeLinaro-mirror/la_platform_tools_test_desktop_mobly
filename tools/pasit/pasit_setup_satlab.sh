@@ -501,6 +501,10 @@ function generate_config() {
   if [[ -z "${CONFIG_OUTPUT_FILE}" ]]; then
     return
   fi
+  if [[ -f "${CONFIG_OUTPUT_FILE}" ]] && grep -q "# MANUAL_EDIT" "${CONFIG_OUTPUT_FILE}"; then
+    echo "Config file ${CONFIG_OUTPUT_FILE} has manual edits. Skipping generation."
+    return
+  fi
   TOPOLOGY_CONVERTER_CMD="topology_converter"
   if [[ -x ${SCRIPT_DIR}/topology_converter ]]; then
     # allow using prebuilt binary from shared prebuilt dir
