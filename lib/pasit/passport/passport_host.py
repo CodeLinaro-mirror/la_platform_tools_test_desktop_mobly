@@ -92,12 +92,6 @@ def destroy(devices: list['PassportHost']) -> None:
       logging.exception('Failed to clean up properly.')
 
 
-def _get_dock_power(address: str, outlet: str) -> ip_power.PassportRPM | None:
-  """Returns the dock power if it is online, otherwise returns None."""
-  dock_power = ip_9850.IP9850(address, outlet)
-  return dock_power if dock_power.is_online() else None
-
-
 class PassportHost:
   """A device that hosts a PassportHost API.
 
@@ -262,7 +256,12 @@ class PassportHost:
         self._ip_power_clients[device.id] = ip_9850.IP9850(
             endpoint, device.rpm.power_unit_outlet
         )
-        if not self._ip_power_clients[device.id].is_online():
+        is_online = retry.retry(
+            self._ip_power_clients[device.id].is_online,
+            until=lambda is_online: is_online,
+            policy=retry.RetryPolicy(),
+        )
+        if not is_online:
           raise errors.PassportRPMError(
               f'IP power client for device {device.id}  at {endpoint} is not'
               ' online',
