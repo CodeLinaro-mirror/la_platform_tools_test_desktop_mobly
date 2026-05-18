@@ -281,9 +281,18 @@ class AndroidPasitHID(base_pasit_hid.BasePasitHID):
     # place the cursor inside the window while avoiding system edge gestures
     # and status bars.
     emulator.mouse_move(200, 200)
-    # Wait for mouse to move to the new position.
-    retry.retry(
-        self.get_captured_mouse_events,
-        until=lambda mouse_log: 'ACTION_HOVER_MOVE' in mouse_log,
-        policy=retry.RetryPolicy(max_tries=2, delay_seconds=1),
-    )
+    # Consume any leftover hover/move events until they stabilize (no new
+    # events).
+    try:
+      retry.wait_for_stable_value(
+          self.get_captured_mouse_events,
+          timeout_seconds=3,
+          delay_seconds=1,
+          required_stable_duration_seconds=1,
+          criteria=lambda mouse_log: len(mouse_log) == 0,
+          value_name='leftover mouse events',
+      )
+    except retry.StabilizationTimeoutError:
+      logging.warning(
+          'Timeout waiting for leftover mouse events to stabilize. Moving on...'
+      )
