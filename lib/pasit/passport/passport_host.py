@@ -709,7 +709,7 @@ class PassportHost:
       # delay to allow time for the IP power switches to turn off and any
       # capacitors in chargers to discharge, without this flaky behavior may
       # occur with docks
-      time.sleep(2)
+      time.sleep(10)
 
   def teardown(self):
     """Tears down the PassportHost."""
