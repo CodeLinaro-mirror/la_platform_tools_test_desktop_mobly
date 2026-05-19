@@ -79,12 +79,16 @@ class DisplayCameraMapper:
 
   def map_displays_to_cameras(
       self,
+      display_ids: list[pasit_display.PasitDisplay.DisplayId] | None = None
   ) -> dict[pasit_display.PasitDisplay.DisplayId, str]:
     """Maps the displays to cameras.
 
     This sets up the rgb images on the displays and then tries to match the
     camera captured color to the display color using HSV analysis.  It will try
     multiple exposure times if the camera doesn't match any color.
+
+    Args:
+      display_ids: Optional list of display ids to be mapped to camera.
 
     Returns:
       A dictionary of display ID to camera ID.
@@ -93,7 +97,8 @@ class DisplayCameraMapper:
       MapDisplaysToCamerasError: If mapping fails.
     """
     logging.info('Mapping displays to cameras')
-    display_id_to_color = self._open_rgb_images_on_displays()
+    display_ids = self.display.get_display_ids() if display_ids is None else display_ids
+    display_id_to_color = self._open_rgb_images_on_displays(display_ids)
     mapping_result = {}
     unmapped_cameras_to_color = {}
 
@@ -228,9 +233,12 @@ class DisplayCameraMapper:
     return False
 
   def _open_rgb_images_on_displays(
-      self,
+      self, display_ids : list[pasit_display.PasitDisplay.DisplayId]
   ) -> dict[pasit_display.PasitDisplay.DisplayId, image.NamedColor]:
     """Opens RGB images on the displays.
+
+    Args:
+      display_ids: List of display IDs where RGB images will be opened.
 
     Returns:
       A dictionary of display ID to color.
@@ -238,7 +246,6 @@ class DisplayCameraMapper:
     Raises:
       UnexpectedDisplayCountError: If there are too many displays detected.
     """
-    display_ids = self.display.get_display_ids()
     if len(display_ids) > len(self._COLORS):
       raise UnexpectedDisplayCountError(
           'Too many displays detected. Expected at most'

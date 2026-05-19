@@ -16,6 +16,7 @@
 from mobly import base_suite
 from mobly import config_parser
 from mobly import suite_runner
+import test_config
 import test_connection
 import test_evemu
 import test_file
@@ -25,6 +26,7 @@ class HmrApiSuite(base_suite.BaseSuite):
   """HMR API Validation Test Suite."""
 
   def setup_suite(self, config: config_parser.TestRunConfig):
+    self.add_test_class(test_config.TestConfig,)
     self.add_test_class(test_connection.TestConnection,)
     self.add_test_class(test_evemu.TestEvemuRecord,)
     self.add_test_class(test_file.TestFileUploadAndDelete,)

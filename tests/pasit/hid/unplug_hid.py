@@ -67,7 +67,6 @@ class UnplugHIDTest(hid_base_test.HIDBaseTest):
         self.dut,
         state_when_unplug_hid,
     ):
-      logging.info('Unplugging HID emulator from DUT')
       self.unplug_hid_emulator()
 
     hid_devices = retry.retry(
@@ -75,7 +74,6 @@ class UnplugHIDTest(hid_base_test.HIDBaseTest):
         until=lambda hids: len(hids) == 0,
         policy=test_policy.HIDTestPolicy.DETECT_UNPLUGGED_HID_DEVICES_RETRY_POLICY,
     )
-
     asserts.assert_equal(
         0,
         len(hid_devices),
@@ -87,8 +85,8 @@ class UnplugHIDTest(hid_base_test.HIDBaseTest):
     # Re-plug and verify functionality
     self.plug_in_hid_emulator_and_verify(self.hid)
 
-    logging.info('Verifying Keyboard operability')
-    self.validate_keyboard_input(self.hid)
+    logging.info('Verify HID operability')
+    self.verify_input(self.hid)
 
 
 if __name__ == '__main__':

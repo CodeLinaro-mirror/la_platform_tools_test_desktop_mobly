@@ -23,6 +23,7 @@ from lib.pasit import hid_emulator
 from lib.pasit import hid_keys
 from lib.pasit.android import android_ui_tools
 from lib.pasit.base import base_pasit_hid
+from lib.utils import retry
 from mobly.controllers import android_device
 from mobly.controllers.android_device_lib import apk_utils
 
@@ -287,3 +288,9 @@ class AndroidPasitHID(base_pasit_hid.BasePasitHID):
     # place the cursor inside the window while avoiding system edge gestures
     # and status bars.
     emulator.mouse_move(200, 200)
+    # Wait for mouse to move to the new position.
+    retry.retry(
+        self.get_captured_mouse_events,
+        until=lambda mouse_log: 'ACTION_HOVER_MOVE' in mouse_log,
+        policy=retry.RetryPolicy(max_tries=2, delay_seconds=1),
+    )

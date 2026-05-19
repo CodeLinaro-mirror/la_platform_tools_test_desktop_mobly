@@ -59,13 +59,18 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   TMP_DIR = '/data/local/tmp/'
 
   _PROCESS_NOT_RESPONDING_PARAMS = ui_watcher.UIWatcherParams(
-      text_to_match="Process system isn't responding",
+      text_pattern_to_match="Process system isn't responding",
       text_to_click='Close app',
   )
 
   _ANDROID_SETUP_KEEPS_STOPPING_PARAMS = ui_watcher.UIWatcherParams(
-      text_to_match='Android Setup keeps stopping',
+      text_pattern_to_match='Android Setup keeps stopping',
       text_to_click='Close app',
+  )
+
+  _USB_DEVICE_AUTHORIZATION_PARAMS = ui_watcher.UIWatcherParams(
+      text_pattern_to_match=r'Allow USB devices? to connect\?',
+      text_to_click='Allow',
   )
 
   def __init__(
@@ -97,10 +102,11 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._user_tools.logout()
     # uninstall apks to avoid INSTALL_FAILED_UPDATE_INCOMPATIBLE errors
     self._snippets.uninstall_all()
-    self._snippets.install_and_load_mbs(android_user_tools.LOGIN_SCREEN_USER_ID)
-    self._snippets.register_uiautomator()
+    self._snippets.install(android_user_tools.LOGIN_SCREEN_USER_ID)
+    self._snippets.register()
     self._ui_watcher.add(self._PROCESS_NOT_RESPONDING_PARAMS)
     self._ui_watcher.add(self._ANDROID_SETUP_KEEPS_STOPPING_PARAMS)
+    self._ui_watcher.add(self._USB_DEVICE_AUTHORIZATION_PARAMS)
     self._user_tools.login()
     self._boot_id = None
     self._update_boot_id()
@@ -175,10 +181,14 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     # if device was previously suspended ensure that the wakelocks are restored
     self._set_wakup_timeout(0)
 
-  def _power_on_routine(self, login: bool = True):
+  def _power_on_routine(
+      self, login: bool = True, reinstall_snippets: bool = False
+  ):
     self._wait_for_boot_completion()
     self._update_boot_id()
     self.controller.root_adb()
+    if reinstall_snippets:
+      self._snippets.install(android_user_tools.LOGIN_SCREEN_USER_ID)
     # resume process monitors after root_adb
     self._process_monitor_group.resume_all()
 
@@ -327,13 +337,13 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   def recover_unexpected_reboot(self):
     if not self.unexpected_reboots():
       return
+    self._wait_for_boot_completion()
     try:
       # pause before stop seems to work through the unexpected reboot, while
       # _stop_services() alone does not.
       self.controller.services.pause_all()
       self._stop_services()
-      self._snippets.reinstall_uiautomator()
-      self._power_on_routine()
+      self._power_on_routine(reinstall_snippets=True)
     except Exception as e:  # pylint: disable=broad-except
       raise PasitDeviceError('Failed to recover from unexpected reboot.') from e
     # check uiautomator after recovery to ensure that mobly services/snippets

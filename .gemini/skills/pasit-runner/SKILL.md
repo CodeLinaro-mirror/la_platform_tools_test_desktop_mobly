@@ -37,8 +37,9 @@ Use the `run_pasit_test.sh` script to automate setup, and test execution:
         `<TestModule>[:class name[#test method]]` eg
         `DesktopPASITDisplayTests:PlugInExternalDisplayTest#test_plug_in_display_when_dut_on_dock`
     -   `-i <N>`: Run the test N times.
-    -   `--skip-setup`: Use if tunnels and config are already established or
-        re-running a test.
+    -   `-o <OFFSET>`: Port offset for tunnels (use for multiple DUTs).
+    -   `-f`: Force setup (take over port if offset is in use).
+    -   `-q`: Query active sessions and exit.
 
 ## Reference
 

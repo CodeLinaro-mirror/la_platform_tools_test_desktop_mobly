@@ -12,14 +12,21 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Test that verifies HID keyboard functionality across DUT power states."""
+"""Test that verifies HID functionality across DUT power states."""
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_hid
+from lib.pasit.base import base_pasit_device
 from lib.utils import functools
+from mobly import asserts
 from mobly import test_runner
 from pasit.hid import hid_base_test
+
+FORM_FACTORS_SUPPORTING_TABLET_MODE = [
+    base_pasit_device.FormFactor.CONVERTIBLE,
+    base_pasit_device.FormFactor.DETACHABLE,
+]
 
 
 @DesktopTest(
@@ -28,7 +35,14 @@ from pasit.hid import hid_base_test
         'b/379290543',  # USB HID Device (mouse, keyboard) to dock works
         'b/471032780',  # Keyboard/mouse functional after reboot
         'b/471033230',  # Keyboard/mouse work after suspend/resume
-        'b/471032468',  # Keyboard/mouse work after unplug/plug back in
+        'b/471032468',  # Keyboard/mouse work after unplug/plug back in,
+        'b/384771339',  # Keyboard/mouse work in tablet mode
+        'b/352597842',  # P0 keys from the universal keycode library
+        'b/369447611',  # P1 keys from the universal keycode library
+        'b/369446958',  # P2 keys from the universal keycode library
+        'b/471033476',  # Keyboard/mouse functional when connected through dock
+        'b/379290972',  # Mice buttons forward, back to be supported by device
+        'b/355664957',  # Mouse: click, right click, double click, drag
     ],
 )
 @functools.generate_tests
@@ -41,6 +55,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
 
   def teardown_test(self):
     self.hid.stop_key_capture()
+    self.dut.set_tablet_mode(enabled=False)
     super().teardown_test()  # pylint: disable=attribute-error
 
   def teardown_class(self):
@@ -56,7 +71,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
   def test_plug_in_hid_when_dut(
       self, target_state: dut_state_manager.PowerState
   ):
-    """Scenario: Verify keyboard functionality while in a static power state.
+    """Scenario: Verify HID functionality while in a static power state.
 
     Args:
       target_state: The PowerState to evaluate.
@@ -65,7 +80,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
       self.plug_in_hid_emulator()
 
     self.initialize_and_verify_hid_emulator(self.hid)
-    self.validate_keyboard_input(self.hid)
+    self.verify_input(self.hid)
 
   @functools.with_variants(
       shutdown=(dut_state_manager.PowerAction.SHUTDOWN,),
@@ -73,7 +88,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
       reboot=(dut_state_manager.PowerAction.REBOOT,),
   )
   def test_plug_in_hid_then(self, target_action: dut_state_manager.PowerAction):
-    """Scenario: Verify keyboard functionality after a power action.
+    """Scenario: Verify HID functionality after a power action.
 
     Args:
       target_action: Power Action to be performed on DUT.
@@ -82,7 +97,31 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
     dut_state_manager.execute_power_action(self.dut, target_action)
 
     self.initialize_and_verify_hid_emulator(self.hid)
-    self.validate_keyboard_input(self.hid)
+    self.verify_input(self.hid)
+
+  def test_plug_in_hid_then_switch_to_tablet_mode(self) -> None:
+    """Verifies HID when switching to tablet mode after HID plug in."""
+
+    asserts.skip_if(
+        self.dut.get_form_factor() not in FORM_FACTORS_SUPPORTING_TABLET_MODE,
+        f'Device form factor ({self.dut.get_form_factor()}) does not support '
+        'tablet mode. Skipping test.'
+    )
+    self.plug_in_hid_emulator_and_verify(self.hid)
+    self.dut.set_tablet_mode(enabled=True)
+    self.verify_input(self.hid)
+
+  def test_plug_in_hid_when_in_tablet_mode(self) -> None:
+    """Verifies HID plug-in and functionality while already in tablet mode."""
+
+    asserts.skip_if(
+        self.dut.get_form_factor() not in FORM_FACTORS_SUPPORTING_TABLET_MODE,
+        f'Device form factor ({self.dut.get_form_factor()}) does not support '
+        'tablet mode. Skipping test.'
+    )
+    self.dut.set_tablet_mode(enabled=True)
+    self.plug_in_hid_emulator_and_verify(self.hid)
+    self.verify_input(self.hid)
 
 
 if __name__ == '__main__':

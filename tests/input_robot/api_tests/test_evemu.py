@@ -58,7 +58,7 @@ class TestEvemuRecord(hmr_base_test.HmrTestClass):
     with open('./test-evemu.log', 'r') as f:
       lines = f.readlines()
       print(f'== length of file: {len(lines)} ==')
-      asserts.assert_greater(lines, 0)
+      asserts.assert_greater(len(lines), 0, 'No evemu events recorded.')
 
 
 if __name__ == '__main__':

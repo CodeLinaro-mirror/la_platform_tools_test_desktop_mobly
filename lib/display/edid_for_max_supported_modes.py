@@ -57,3 +57,14 @@ edid_8k_30Hz_Timings = EdidForMaxMode(
     refresh_rate_tolerance_hz=1,
     Edid=edids_list.DELL_UP3218K,
 )
+
+# TODO(b/504628067): Replace `edid_sapphire_dummy_8k_160hz_timings` with the
+# EDID for Sapphire once one is available UNLESS one of the above EDIDs is
+# sufficient.
+edid_sapphire_dummy_8k_160hz_timings = EdidForMaxMode(
+    Hactive=7680,
+    Vactive=4320,
+    RefreshRate=160,
+    refresh_rate_tolerance_hz=1,
+    Edid=edids_list.SAPPHIRE_DUMMY_EDID,
+)

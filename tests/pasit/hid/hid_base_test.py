@@ -14,7 +14,6 @@
 
 """Base class for HID tests."""
 
-import enum
 import logging
 
 from lib.pasit import hid_emulator
@@ -22,7 +21,6 @@ from lib.pasit import hid_helper
 from lib.pasit import hid_keys
 from lib.pasit import pasit_hid
 from lib.pasit import pasit_test
-from lib.utils import retry
 from mobly import asserts
 
 
@@ -38,6 +36,22 @@ class HIDBaseTest(pasit_test.PasitTestClass):
   helper: hid_helper.HIDHelper
 
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_HID
+
+  _EMULATOR_TO_PASIT_MOUSE_BUTTON = {
+      hid_emulator.MouseButton.LEFT: pasit_hid.PasitHID.MouseButton.LEFT,
+      hid_emulator.MouseButton.RIGHT: pasit_hid.PasitHID.MouseButton.RIGHT,
+      hid_emulator.MouseButton.MIDDLE: pasit_hid.PasitHID.MouseButton.MIDDLE,
+      hid_emulator.MouseButton.BACK: pasit_hid.PasitHID.MouseButton.BACK,
+      hid_emulator.MouseButton.FORWARD: pasit_hid.PasitHID.MouseButton.FORWARD,
+  }
+
+  _MOUSE_BUTTONS_TO_VERIFY = [
+      hid_emulator.MouseButton.LEFT,
+      hid_emulator.MouseButton.RIGHT,
+      hid_emulator.MouseButton.MIDDLE,
+      hid_emulator.MouseButton.BACK,
+      hid_emulator.MouseButton.FORWARD,
+  ]
 
   def setup_class(self):
     """Handle the setup for the test."""
@@ -82,12 +96,12 @@ class HIDBaseTest(pasit_test.PasitTestClass):
     self.plug_in_hid_emulator()
     self.initialize_and_verify_hid_emulator(hid)
 
-  def validate_keyboard_input(self, hid: pasit_hid.PasitHID) -> None:
-    """Validates keyboard input for function and alphanumeric keys."""
+  def verify_keyboard_input(self, hid: pasit_hid.PasitHID) -> None:
+    """Verify keyboard input for function and alphanumeric keys."""
     hid.start_key_capture()
     self.capture_screenshots('key_capture_started')
 
-    logging.info('Validating keyboard input...')
+    logging.info('Verify keyboard input...')
     for key_enum in (
         hid_keys.Function,
         hid_keys.Alphanumeric,
@@ -95,18 +109,11 @@ class HIDBaseTest(pasit_test.PasitTestClass):
         hid_keys.ArrowPad,
         hid_keys.ControlPad,
     ):
-      logging.info('Verifying %s keys...', key_enum.__name__)
-      self._verify_all_keys_captured(hid, key_enum)
-    logging.info('Keyboard input validation complete.')
+      logging.info('Verify %s keys...', key_enum.__name__)
+      _ = [self._verify_single_key_captured(hid, key) for key in key_enum]
 
+    logging.info('Keyboard input verification complete.')
     hid.stop_key_capture()
-
-  def _verify_all_keys_captured(
-      self, hid: pasit_hid.PasitHID, keys: enum.StrEnum
-  ) -> None:
-    """Iterates through keys and asserts they are captured by the DUT."""
-    for key in keys:
-      self._verify_single_key_captured(hid, key)
 
   def _verify_single_key_captured(
       self, hid: pasit_hid.PasitHID, key: str
@@ -114,15 +121,76 @@ class HIDBaseTest(pasit_test.PasitTestClass):
     """Verifies a single key is captured by the DUT."""
     self.emulator.keypress([key])
     expected = hid.get_expected_key_events(key)
-
-    captured = []
-    retry.retry(
-        lambda: captured.extend(hid.get_captured_key_events()),
-        until=lambda _: captured == expected,
-        # The number of retries is chosen based on the number of events expected
-        # to receive back (1 for key press and 1 for key release), the delay
-        # should be minimal (may even be 0.5 once we update delay_seconds to
-        # float).
-        policy=retry.RetryPolicy(max_tries=2, delay_seconds=1),
+    asserts.assert_equal(
+        expected,
+        self.helper.wait_for_captured_events(
+            expected, hid.get_captured_key_events
+        ),
+        f'Key events mismatch for {key}',
     )
-    asserts.assert_equal(expected, captured, f'Key events mismatch for {key}')
+
+  def verify_mouse_input(self, hid: pasit_hid.PasitHID) -> None:
+    """Verify mouse input for buttons, movement, and scrolling."""
+    hid.start_mouse_capture(self.emulator)
+    self.capture_screenshots('mouse_capture_started')
+
+    logging.info('Verify mouse buttons...')
+    for mouse_button in self._MOUSE_BUTTONS_TO_VERIFY:
+      self.emulator.mouse_click(mouse_button)
+      self._verify_mouse_events(
+          hid,
+          pasit_hid.PasitHID.MouseAction.CLICK,
+          'Mouse button events mismatch for'
+          f' {hid_emulator.MouseButton.Name(mouse_button)}',
+          self._EMULATOR_TO_PASIT_MOUSE_BUTTON[mouse_button],
+      )
+
+    logging.info('Verify mouse movement...')
+    self.emulator.mouse_move(100, 100)
+    self._verify_mouse_events(
+        hid, pasit_hid.PasitHID.MouseAction.MOVE, 'Mouse move events mismatch'
+    )
+
+    logging.info('Verify mouse scroll...')
+    self.emulator.mouse_scroll(10)
+    self._verify_mouse_events(
+        hid,
+        pasit_hid.PasitHID.MouseAction.SCROLL,
+        'Mouse scroll events mismatch',
+    )
+
+    logging.info('Mouse input verification complete.')
+    hid.stop_mouse_capture()
+
+  def _verify_mouse_events(
+      self,
+      hid: pasit_hid.PasitHID,
+      action: pasit_hid.PasitHID.MouseAction,
+      message: str,
+      *args,
+      **kwargs,
+  ) -> None:
+    """Verify mouse input for click, move, and scroll.
+
+    Args:
+      hid: The PasitHID object to use for verifying the HID emulator devices.
+      action: The mouse action to verify.
+      message: The message to use for the assertion.
+      *args: Additional arguments for get_expected_mouse_events.
+      **kwargs: Additional keyword arguments for get_expected_mouse_events.
+    """
+    expected = hid.get_expected_mouse_events(action, *args, **kwargs)
+    asserts.assert_equal(
+        expected,
+        self.helper.wait_for_captured_events(
+            expected, hid.get_captured_mouse_events
+        ),
+        message,
+    )
+
+  def verify_input(self, hid: pasit_hid.PasitHID) -> None:
+    """Verify both keyboard and mouse input."""
+    logging.info('Starting comprehensive HID input verification...')
+    self.verify_keyboard_input(hid)
+    self.verify_mouse_input(hid)
+    logging.info('Comprehensive HID input verification complete.')

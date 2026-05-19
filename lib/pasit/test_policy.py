@@ -24,6 +24,8 @@ from lib.utils import retry
 
 
 class CameraTestPolicy:
+  """Test policies for Camera tests."""
+
   DETECT_EXTERNAL_CAMERA_DEVICES_RETRY_POLICY = retry.RetryPolicy(
       max_tries=30, delay_seconds=2
   )
@@ -36,6 +38,9 @@ class CameraTestPolicy:
   VERIFY_EXTERNAL_CAMERA_COLOR_RETRY_POLICY = retry.RetryPolicy(
       max_tries=3, delay_seconds=1
   )
+  STABLE_POLLING_INTERVAL_SECONDS = 2
+  STABLE_REQUIRED_DURATION_SECONDS = 10
+  STABLE_TIMEOUT_SECONDS = 60
 
 
 class DisplayTestPolicy:

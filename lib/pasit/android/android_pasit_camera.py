@@ -22,6 +22,7 @@ from lib.pasit.android import android_ui_tools
 from lib.pasit.base import base_pasit_camera
 from lib.utils import retry
 from mobly.controllers import android_device
+from mobly.snippet import errors
 
 CameraError: TypeAlias = base_pasit_camera.BasePasitCamera.Error
 Mode: TypeAlias = base_pasit_camera.BasePasitCamera.Mode
@@ -113,10 +114,22 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
     return bool(output)
 
   def switch_camera(self):
-    if not self.controller.ui(
-        pkg=self.package_name, desc='Switch camera'
-    ).click():
-      raise CameraError('Failed to click switch camera button')
+    try:
+      clicked = retry.retry(
+          lambda: self.controller.ui(
+              pkg=self.package_name, desc='Switch camera'
+          ).click(),
+          policy=retry.RetryPolicy(max_tries=3, delay_seconds=1),
+          # Catch ApiError which is thrown by the snippet client when
+          # UI operations fail, covering StaleObjectException from Java.
+          exceptions=(errors.ApiError,),
+      )
+      if not clicked:
+        raise CameraError('Failed to click switch camera button')
+    except Exception as e:  # pylint: disable=broad-except
+      # Catching the exception here prevents less debuggable stale object
+      # exceptions from UIAutomator being reported as the error reason.
+      raise CameraError('Failed to click switch camera button') from e
 
   def switch_mode(self, mode: Mode) -> bool:
     # Both the photo and video mode buttons are in the same view. Clicking

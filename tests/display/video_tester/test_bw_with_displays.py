@@ -38,18 +38,18 @@ class BwWithDisplaysTest(ucd_test_base.UcdTestBase):
 
     original_spec, original_dsc = self._ucd_manager.get_dp_video_spec()
     try:
-      # Setup UCD as a sink with required max resolution per board
-      board_name = platform_info_helper.get_current_board_name(self.dut)
-      board_caps = board_capabilities.get_board_display_capabilities(board_name)
+      # Setup UCD as a sink with required max resolution per model
+      model_name = platform_info_helper.get_current_model_name(self.dut)
+      model_caps = board_capabilities.get_model_display_capabilities(model_name)
       asserts.assert_true(
-          board_caps,
-          f"No Display Capabilities found for board: '{board_name}'",
+          model_caps,
+          f"No Display Capabilities found for model: '{model_name}'",
       )
 
       self._ucd_manager.set_dp_video_spec(
-          board_caps.dp_spec, dsc=board_caps.dsc
+          model_caps.dp_spec, dsc=model_caps.dsc
       )
-      edid_for_max_mode = board_caps.edid_for_max_mode
+      edid_for_max_mode = model_caps.edid_for_max_mode
 
       self._ucd_manager.replug_displays(
           display_count=1,

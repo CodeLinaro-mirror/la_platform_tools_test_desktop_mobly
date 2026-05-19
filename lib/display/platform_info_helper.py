@@ -19,33 +19,8 @@ from lib.pasit import pasit_device
 from mobly import asserts
 
 
-def get_current_device_name(dut: pasit_device.PasitDevice) -> str | None:
-  """Gets the device name (e.g., "redrix", "fatcat").
-
-  Args:
-      dut: The Pasit DUT.
-
-  Returns:
-      str or None: The current device name if the command is successful,
-          otherwise None.
-  """
-  try:
-    cmd = "getprop ro.product.device"
-    device_name = (
-        dut.shell(cmd.split()).decode("utf-8", errors="ignore").strip()
-    )
-    logging.debug("Current board under test device name is: %s", device_name)
-    asserts.assert_true(
-        device_name,
-        "Could not get the current device name",
-    )
-    return device_name
-  except RuntimeError:
-    return None
-
-
 def get_current_model_name(dut: pasit_device.PasitDevice) -> str | None:
-  """Gets the board name (e.g., "redrix", "mithrax").
+  """Gets the model name (e.g., "redrix", "sapphire").
 
   Args:
       dut: The Pasit DUT.
@@ -56,30 +31,12 @@ def get_current_model_name(dut: pasit_device.PasitDevice) -> str | None:
   """
   try:
     cmd = "getprop vendor.device.product.name"
-    mode_name = dut.shell(cmd.split()).decode("utf-8", errors="ignore").strip()
-    logging.info("Current board under test model name is: %s", mode_name)
+    model_name = dut.shell(cmd.split()).decode("utf-8", errors="ignore").strip()
+    logging.info("Current model under test is: %s", model_name)
     asserts.assert_true(
-        mode_name,
+        model_name,
         "Could not get the current model name",
     )
-    return mode_name
+    return model_name
   except RuntimeError:
     return None
-
-
-# TODO(b/485856853): We can no longer query board, device is now the mode.
-# Drop this from Compliance tests.
-def get_current_board_model_names(
-    dut: pasit_device.PasitDevice,
-) -> tuple[str, str]:
-  """Gets the board and model names (e.g., "brya", "redrix").
-
-  Args:
-      dut: The Pasit DUT.
-
-  Returns:
-      tuple[str, str]: A tuple containing the board and model names.
-  """
-  device_name = get_current_device_name(dut)
-  model_name = get_current_model_name(dut)
-  return device_name, model_name

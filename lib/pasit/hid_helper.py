@@ -15,6 +15,7 @@
 """Helper class for HID testing tools for PASIT tests."""
 
 import logging
+from typing import Callable, List
 
 from lib.pasit import hid_emulator
 from lib.pasit import pasit_hid
@@ -64,6 +65,28 @@ class HIDHelper:
         value_name='HID emulator devices',
     )
     logging.info('HID emulator devices seen by DUT: %s', hid_emulator_devices)
+
+  def wait_for_captured_events(
+      self,
+      expected_events: List[str],
+      get_captured_events: Callable[[], List[str]],
+  ) -> List[str]:
+    """Waits for the captured key events to match the expected key events.
+
+    Args:
+      expected_events: The expected events to be captured.
+      get_captured_events: A function that returns the captured events.
+
+    Returns:
+      The list of captured events.
+    """
+    captured = []
+    retry.retry(
+        lambda: captured.extend(get_captured_events()),
+        until=lambda _: captured == expected_events,
+        policy=retry.RetryPolicy(max_tries=2, delay_seconds=1),
+    )
+    return captured
 
   def _get_hid_emulator_devices(
       self, hid: pasit_hid.PasitHID

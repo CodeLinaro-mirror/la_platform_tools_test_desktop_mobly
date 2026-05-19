@@ -59,31 +59,45 @@ class PasitHIDMouseTest(pasit_hid_base_test.PasitHIDBaseTest):
   ):
     """Tests that the mouse click is captured correctly."""
     self.emulator.mouse_click(mouse_button)
+    expected_events = self.hid.get_expected_mouse_events(
+        pasit_hid.PasitHID.MouseAction.CLICK, hid_mouse_button
+    )
     asserts.assert_equal(
-        self.hid.get_expected_mouse_events(
-            pasit_hid.PasitHID.MouseAction.CLICK, hid_mouse_button
+        expected_events,
+        self.helper.wait_for_captured_events(
+            expected_events,
+            self.hid.get_captured_mouse_events,
         ),
-        self.hid.get_captured_mouse_events(),
     )
 
   @functools.with_variants(positive=(100, 100), negative=(-100, -100))
   def test_capture_mouse_move(self, x: int, y: int):
     """Tests that the mouse move is captured correctly."""
     self.emulator.mouse_move(x, y)
+    expected_events = self.hid.get_expected_mouse_events(
+        pasit_hid.PasitHID.MouseAction.MOVE
+    )
     asserts.assert_equal(
-        self.hid.get_expected_mouse_events(pasit_hid.PasitHID.MouseAction.MOVE),
-        self.hid.get_captured_mouse_events(),
+        expected_events,
+        self.helper.wait_for_captured_events(
+            expected_events,
+            self.hid.get_captured_mouse_events,
+        ),
     )
 
   @functools.with_variants(positive=(10,), negative=(-10,))
   def test_capture_mouse_scroll(self, offset: int):
     """Tests that the mouse scroll is captured correctly."""
     self.emulator.mouse_scroll(offset)
+    expected_events = self.hid.get_expected_mouse_events(
+        pasit_hid.PasitHID.MouseAction.SCROLL
+    )
     asserts.assert_equal(
-        self.hid.get_expected_mouse_events(
-            pasit_hid.PasitHID.MouseAction.SCROLL
+        expected_events,
+        self.helper.wait_for_captured_events(
+            expected_events,
+            self.hid.get_captured_mouse_events,
         ),
-        self.hid.get_captured_mouse_events(),
     )
 
 

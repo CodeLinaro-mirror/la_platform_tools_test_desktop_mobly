@@ -28,8 +28,7 @@ python_test_host {
         tags: ["mobly"],
     },
     device_common_data: [
-        ":mobly-bundled-snippets",
-        ":snippet-uiautomator",
+        ":PasitMergedSnippet",
     ],
     libs: ["py-typec-base"],
 }

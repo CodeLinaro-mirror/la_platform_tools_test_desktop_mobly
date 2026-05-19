@@ -27,6 +27,8 @@ from pasit.display import display_base_test
 @DesktopTest(
     cujs=[
         'b/471032860',  # Dock and peripherals work after reboot/suspend
+        'b/498336015',  # Identify displays over reconnects and power states
+        'b/498336497',  # Displays work after disconnect and reconnect
     ],
     manual=[
         'al_connect_disconnect_scenarios.disconnect_display_while_al_device_suspended',
