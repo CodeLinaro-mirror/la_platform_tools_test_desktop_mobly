@@ -136,19 +136,29 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
   def _verify_dock_peripherals(self):
     """Verifies dock power and peripherals connectivity."""
     logging.info('Verifying all peripherals.')
+    failed_peripherals = []
+
     self.verify_dut_powered()
-    self._verify_external_storage_mounted('External storage not mounted.')
+
+    if not self._is_external_storage_mounted():
+      failed_peripherals.append('External Storage')
+
     is_display_setup_correct, error_message = (
         self.helper.is_display_setup_correct(expected_display_count=2)
     )
-    asserts.assert_true(
-        is_display_setup_correct,
-        'Display count is not 2, expected 1 internal + 1 external displays.',
-        extras=error_message,
-    )
-    self._verify_dock_ethernet_interface_is_active()
+    if not is_display_setup_correct:
+      failed_peripherals.append(f'Display ({error_message})')
 
-  def _verify_dock_ethernet_interface_is_active(self):
+    if not self._is_dock_ethernet_interface_active():
+      failed_peripherals.append('Ethernet Interface')
+
+    asserts.assert_false(
+        failed_peripherals,
+        f'Peripheral verification failed for: {", ".join(failed_peripherals)}'
+    )
+
+  def _is_dock_ethernet_interface_active(self) -> bool:
+    """Returns True if the ethernet interface is active, False otherwise."""
     networks = self.network.get_network_infos()
     active_eth_count = sum(
         1
@@ -156,20 +166,20 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
         if n.name.lower().startswith('eth')
         and n.state == pasit_network.NetworkState.UP
     )
-    asserts.assert_equal(
-        active_eth_count,
-        1,
-        f'Expected 1 active Ethernet, found {active_eth_count}.',
-    )
+    return active_eth_count == 1
+    logging.info('Found %d active ethernet interfaces.', active_eth_count)
 
-  def _verify_external_storage_mounted(self, message: str):
+  def _is_external_storage_mounted(self) -> bool:
+    """Returns True if external storage is mounted, False otherwise."""
     mount_point = retry.retry(
         self.storage.get_external_mount_point,
         until=lambda mount_point: mount_point,  # check if not empty
         policy=test_policy.StorageTestPolicy.EXTERNAL_STORAGE_MOUNTED_RETRY_POLICY,
     )
-    asserts.assert_true(mount_point, message)
-    logging.info('External storage mounted at: %s.', mount_point)
+    if mount_point:
+      logging.info('External storage mounted at: %s.', mount_point)
+      return True
+    return False
 
 
 if __name__ == '__main__':
