@@ -172,12 +172,17 @@ class DumpsysDisplayParser:
       mBaseDisplayInfo=DisplayInfo{"Built-in Screen", displayId 0, ...
     """
     display_info_lines = self._get_base_display_info()
-    display_id_match = (
-        f'displayId {display_id}' if display_id else 'Built-in Screen'
-    )
-    display_info_lines = [
-        line for line in display_info_lines if display_id_match in line
-    ]
+    if display_id:
+      display_id_match = f'displayId {display_id}'
+      display_info_lines = [
+          line for line in display_info_lines if display_id_match in line
+      ]
+    else:
+      display_id_match = 'type INTERNAL'
+      display_info_lines = [
+          line for line in display_info_lines if 'type INTERNAL' in line
+      ]
+
     if len(display_info_lines) != 1:
       raise ValueError(
           f'Expected 1 display info line for {display_id_match}, but got'
@@ -189,5 +194,5 @@ class DumpsysDisplayParser:
     """Returns the display info lines for all external displays."""
     display_info_lines = self._get_base_display_info()
     return [
-        line for line in display_info_lines if 'Built-in Screen' not in line
+        line for line in display_info_lines if 'type INTERNAL' not in line
     ]
