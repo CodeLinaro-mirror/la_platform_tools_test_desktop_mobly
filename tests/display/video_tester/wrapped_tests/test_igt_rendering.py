@@ -14,11 +14,14 @@
 
 """IGT Rendering Test Suite."""
 
-from mobly import test_runner
+from lib.pasit.passport import passport_host
+from mobly import base_suite
+from mobly import config_parser
+from mobly import suite_runner
 from pasit.display.videotester.wrapped_tests import igt_base
 
 
-class TestIgtRenderingUcd(igt_base.IgtTestBase):
+class IgtRenderingTest(igt_base.IgtTestBase):
   igt_modules_map = {
       'IgtKmsPipeCrcBasicTestCases': 'kms_pipe_crc_basic',
       'IgtKmsCursorCrcTestCases': 'kms_cursor_crc',
@@ -30,5 +33,18 @@ class TestIgtRenderingUcd(igt_base.IgtTestBase):
   }
 
 
+class IgtRenderingTestSuite(base_suite.BaseSuite):
+  """Test suite for IGT Rendering tests."""
+
+  def setup_suite(self, config: config_parser.TestRunConfig):
+    passport_host.update_passport_host_config(config)
+
+    self.add_test_class(IgtRenderingTest, config)
+
+
+def main() -> None:
+  suite_runner.run_suite_class()
+
+
 if __name__ == '__main__':
-  test_runner.main()
+  main()

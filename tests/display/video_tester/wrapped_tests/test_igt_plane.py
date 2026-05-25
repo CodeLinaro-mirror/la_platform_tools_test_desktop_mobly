@@ -14,11 +14,14 @@
 
 """IGT Plane Test Suite."""
 
-from mobly import test_runner
+from lib.pasit.passport import passport_host
+from mobly import base_suite
+from mobly import config_parser
+from mobly import suite_runner
 from pasit.display.videotester.wrapped_tests import igt_base
 
 
-class TestIgtPlaneUcd(igt_base.IgtTestBase):
+class IgtPlaneTest(igt_base.IgtTestBase):
   igt_modules_map = {
       'IgtKmsPlaneTestCases': 'kms_plane',
       'IgtKmsPlaneCursorTestCases': 'kms_plane_cursor',
@@ -30,5 +33,18 @@ class TestIgtPlaneUcd(igt_base.IgtTestBase):
   }
 
 
+class IgtPlaneTestSuite(base_suite.BaseSuite):
+  """Test suite for IGT Plane tests."""
+
+  def setup_suite(self, config: config_parser.TestRunConfig):
+    passport_host.update_passport_host_config(config)
+
+    self.add_test_class(IgtPlaneTest, config)
+
+
+def main() -> None:
+  suite_runner.run_suite_class()
+
+
 if __name__ == '__main__':
-  test_runner.main()
+  main()
