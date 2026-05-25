@@ -18,9 +18,11 @@ import logging
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
+from lib.pasit import pasit_display
 from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
+from lib.utils import image
 from mobly import test_runner
 from pasit.display import display_base_test
 
@@ -34,6 +36,7 @@ from pasit.display import display_base_test
         'b/498337446',  # Internal display works with external displays
         'b/498337466',  # Connect to an external display
         'b/498338005',  # Connect external displays via dock
+        'b/498336015',  # Settings persist after reconnect or state change
     ],
     manual=[
         'al_connect_disconnect_scenarios.boot_al_device_with_new_display_connected',
@@ -45,6 +48,13 @@ from pasit.display import display_base_test
 @functools.generate_tests
 class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that plugs in external displays when DUT is in different states."""
+
+  def teardown_test(self):
+    """Cleans up the display state after each test case execution."""
+    try:
+      self.display.set_mirror_mode(enabled=False)
+    finally:
+      super().teardown_test()
 
   @pasit_tags.unstable(bug='b/506997762', test_regex='two_displays')
   @functools.with_dimensions(
@@ -106,27 +116,64 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
           peripheral_connector.ConnectionType.DAISY_CHAIN,
       ),
   )
+  @functools.with_dimensions(
+      mirror_on=True,
+      mirror_off=False,
+  )
   def test_plug_in_display_then(
       self,
       target_action: dut_state_manager.PowerAction,
       external_display_count: int,
       connection_type: peripheral_connector.ConnectionType,
+      mirror_mode_enabled: bool,
   ):
     """Tests display persistence across different power actions."""
     self.skip_if_servo_needed_and_not_configured(target_action)
 
     self.plug_in_external_displays(external_display_count, connection_type)
+    self.verify_display_count(external_display_count + 1, 'after plug-in')
+    display_map = self.map_displays_to_cameras_with_retries()
+    external_display_ids = self.helper.get_external_display_ids(
+        external_display_count
+    )
+    self.display.set_mirror_mode(enabled=mirror_mode_enabled)
+    self.verify_mirror_mode(
+        mirror_mode_enabled,
+        f'before {target_action.name}',
+    )
     dut_state_manager.execute_power_action(self.dut, target_action)
 
     self.verify_display_count(
         external_display_count + 1, f'after {target_action.name}'
     )
-    display_map = self.map_displays_to_cameras_with_retries()
-    external_display_ids = self.helper.get_external_display_ids(
-        external_display_count
+    self.verify_mirror_mode(
+        mirror_mode_enabled,
+        f'after {target_action.name}',
     )
+    if mirror_mode_enabled:
+      self._verify_external_display_colors_in_mirror_mode(
+          display_map, external_display_ids
+      )
+    else:
+      self.verify_external_display_colors(display_map, external_display_ids)
 
-    self.verify_external_display_colors(display_map, external_display_ids)
+  def _verify_external_display_colors_in_mirror_mode(
+      self,
+      display_map: dict[pasit_display.PasitDisplay.DisplayId, str],
+      external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+  ) -> None:
+
+    internal_display_id = self.helper.get_internal_display_id()
+    color = image.NamedColor.RED
+    self.painter.show_color_on_display(color.value, internal_display_id)
+    for display_id in external_display_ids:
+      self.verify_captured_color(
+          display_map[display_id],
+          color,
+          f'{display_id}_mirror_mode',
+          f'External window ({color.name}) not on external display '
+          f'{display_id} during mirror mode.',
+      )
 
 
 if __name__ == '__main__':
