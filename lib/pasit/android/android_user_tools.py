@@ -68,6 +68,24 @@ class AndroidUserTools(base_user_tools.BaseUserTools):
       else:
         raise e
 
+    # Wait for SetupWizard to exit to avoid deadlock during subsequent user
+    # switch.
+    # Note: We cannot use _ui_package_exists() here because this is called
+    # during device initialization before the UiAutomator snippet is
+    # registered. We must use adb pgrep instead.
+    self.controller.log.debug('Waiting for Setup Wizard to exit...')
+    setup_wizard_running = retry.retry(
+        self._is_setup_wizard_running,
+        until=lambda running: not running,
+        policy=retry.RetryPolicy(max_tries=10, delay_seconds=1),
+    )
+    if setup_wizard_running:
+      self.controller.log.warning(
+          'Setup Wizard (OOBE) did not exit after skip attempt.'
+      )
+    else:
+      self.controller.log.debug('Setup Wizard exited.')
+
   def login(self) -> None:
     """Switches to the logged in user."""
     self._switch_user(LOGGED_IN_USER_ID)
@@ -179,6 +197,13 @@ class AndroidUserTools(base_user_tools.BaseUserTools):
         error_to_ignore in str(e.stderr)
         for error_to_ignore in self._IGNORABLE_OOBE_ERRORS
     )
+
+  def _is_setup_wizard_running(self) -> bool:
+    try:
+      self.controller.adb.shell(['pgrep', '-f', self._OOBE_PACKAGE_NAME])
+      return True
+    except adb.AdbError:
+      return False
 
   def _is_launcher_active(self) -> bool:
     if self._ui_package_exists(self._LAUNCHER_PACKAGE_NAME):
