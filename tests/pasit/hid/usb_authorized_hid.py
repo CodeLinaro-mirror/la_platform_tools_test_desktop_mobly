@@ -57,6 +57,7 @@ class USBAuthorizedHIDTests(hid_base_test.HIDBaseTest):
     """Verifies authorized HID works when the user is currently logged in."""
     self._pre_authorize_hid()
     self.plug_in_hid_emulator()
+    self.helper.wait_for_hid_connected(self.hid)
     self.verify_input(self.hid)
 
   def test_authorized_hid_at_login_screen(self):
