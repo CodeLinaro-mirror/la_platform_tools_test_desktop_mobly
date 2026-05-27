@@ -140,6 +140,7 @@ class USBAuthorizedStorageTests(
         f'Expected 1 external storage block device, found {len(blkdevs)}.',
     )
 
+  @pasit_tags.unstable(bug='b/489515589')
   @functools.with_variants(
       dock=(peripheral_connector.ConnectionType.DOCK,),
       dockless=(peripheral_connector.ConnectionType.DOCKLESS,),
