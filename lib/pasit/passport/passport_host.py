@@ -110,6 +110,7 @@ class PassportHost:
   _devices: dict[str, pasit_host_pb2.PasitHost.Device]
   _connections: dict[str, MutableSequence[pasit_host_pb2.PasitHost.Connection]]
   _ip_power_clients: dict[str, ip_power.PassportRPM]
+  _ip_power_states: dict[str, bool]
 
   topology: pasit_host_pb2.PasitHost
   log: logging.LoggerAdapter
@@ -141,6 +142,7 @@ class PassportHost:
     self._devices = {}
     self._connections = {}
     self._ip_power_clients = {}
+    self._ip_power_states = {}
 
     self._config = config
     self.log = mobly_logger.PrefixLoggerAdapter(
@@ -617,12 +619,21 @@ class PassportHost:
           f' {self._ip_power_clients}'
       )
 
+    if self._ip_power_states.get(device_id) == enable:
+      self.log.debug(
+          'IP power state for device %s is already %s, skipping.',
+          device_id,
+          'on' if enable else 'off',
+      )
+      return
+
     state = ip_power.PowerState.from_bool(enable)
     retry.retry(
         lambda: self._ip_power_clients[device_id].set_ip_power_state(state),
         policy=retry.RetryPolicy(),
         exceptions=(ip_power.PassportRPMError,),
     )
+    self._ip_power_states[device_id] = enable
 
   def _set_device_enabled_state_by_path(
       self,
