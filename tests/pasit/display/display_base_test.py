@@ -179,6 +179,28 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         self.DEVICE_TYPE_MONITOR, display_path_tag
     )
 
+  def unplug_external_displays(
+      self,
+      external_display_count: int,
+      connection_type: peripheral_connector.ConnectionType = peripheral_connector.ConnectionType.ANY,
+  ) -> None:
+    """Emulate multiple external display un-plug using passport.
+
+    Args:
+      external_display_count: The number of external displays to un-plug.
+      connection_type: The type of connection to use for the displays.
+    """
+    display_path_tag = self._get_display_path_tag(
+        connection_type, external_display_count
+    )
+    monitor_ids = self.peripheral_connector.get_peripheral_ids(
+        self.DEVICE_TYPE_MONITOR, display_path_tag
+    )
+
+    for monitor_id in monitor_ids[:external_display_count]:
+      logging.info('Unplugging external display %s', monitor_id)
+      self.passport_host.deactivate_device_by_id(monitor_id, display_path_tag)
+
   def verify_display_count(
       self,
       expected_count: int,
@@ -297,3 +319,18 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
           f'{color.name}_on_external_{display_id}',
           f'The color {color.name} is not detected by display {display_id!r}.',
       )
+
+  def verify_mirror_mode(self, mirror_mode_enabled: bool, context: str) -> None:
+    """Verifies mirror mode and logs status.
+
+    Args:
+      mirror_mode_enabled: Expected state of mirror mode.
+      context: The scenario or state (e.g., 'before reboot', 'after suspend').
+    """
+    mode_name = 'Mirror Mode' if mirror_mode_enabled else 'Extended Mode'
+    asserts.assert_equal(
+        mirror_mode_enabled,
+        self.display.get_mirror_mode(),
+        msg=f'{mode_name} mode is not detected {context}',
+    )
+    logging.info('%s detected %s as expected', mode_name, context)
