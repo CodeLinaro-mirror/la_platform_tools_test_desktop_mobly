@@ -18,6 +18,7 @@ import enum
 import logging
 
 from android.platform.test.annotations import DesktopTest
+from lib.pasit import dut_state_manager
 from lib.pasit import pasit_display
 from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
@@ -36,10 +37,18 @@ class ResolutionType(enum.Enum):
   HIGHEST_REFRESH_RATE = 'highest_refresh_rate'
 
 
+_POWER_ACTION_TO_RESOLUTION_MAP = {
+    dut_state_manager.PowerAction.SHUTDOWN: ResolutionType.LOWEST,
+    dut_state_manager.PowerAction.REBOOT: ResolutionType.MIDDLE,
+    dut_state_manager.PowerAction.SUSPEND: ResolutionType.HIGHEST_RESOLUTION,
+}
+
+
 @DesktopTest(
     cujs=[
         'b/498337568',  # Display resolution/refresh rate applied correctly
         'b/498337593',  # Use max supported resolutions and refresh rates
+        'b/498336015',  # Settings persist after reconnect or state change
     ],
 )
 @functools.generate_tests
@@ -90,6 +99,140 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
           f'Resolution_{resolution_type.value}_all_displays'
       )
     self._restore_initial_resolutions(initial_resolutions)
+
+  @pasit_tags.unstable(bug='b/516674319')
+  @functools.with_dimensions(
+      shutdown=dut_state_manager.PowerAction.SHUTDOWN,
+      reboot=dut_state_manager.PowerAction.REBOOT,
+      suspend=dut_state_manager.PowerAction.SUSPEND,
+  )
+  @functools.with_dimensions(
+      one_display_dock=(1, peripheral_connector.ConnectionType.DOCK),
+      one_display_dockless=(1, peripheral_connector.ConnectionType.DOCKLESS),
+      two_displays_dock=(2, peripheral_connector.ConnectionType.DOCK),
+      two_displays_daisychain=(
+          2,
+          peripheral_connector.ConnectionType.DAISY_CHAIN,
+      ),
+  )
+  def test_resolution_persistence_after(
+      self,
+      target_action: dut_state_manager.PowerAction,
+      external_display_count: int,
+      connection_type: peripheral_connector.ConnectionType,
+  ) -> None:
+    """Tests if modified resolutions persist across DUT power cycle actions."""
+    self.skip_if_servo_needed_and_not_configured(target_action)
+    self.plug_in_external_displays(external_display_count, connection_type)
+    self.verify_display_count(
+        external_display_count + 1, 'after initial plug-in'
+    )
+    original_display_ids = self.helper.get_external_display_ids(
+        external_display_count
+    )
+    initial_resolutions, display_support_map = self._get_initial_display_info(
+        original_display_ids
+    )
+    target_res_type = _POWER_ACTION_TO_RESOLUTION_MAP.get(
+        target_action, ResolutionType.LOWEST
+    )
+
+    expected_modes = {}
+    for display_id in original_display_ids:
+      mode_id, target_res = self._get_representative_resolution(
+          display_support_map[display_id], target_res_type
+      )
+      self.display.set_display_resolution(mode_id, display_id)
+      self._verify_resolution(display_id, mode_id, target_res)
+      expected_modes[display_id] = (mode_id, target_res)
+
+    dut_state_manager.execute_power_action(self.dut, target_action)
+    current_display_ids = self.helper.get_external_display_ids(
+        external_display_count
+    )
+
+    original_to_current_id_map = self._verify_persisted_resolutions_and_map_ids(
+        current_display_ids,
+        original_display_ids,
+        expected_modes,
+        f'post-power action ({target_action.name})',
+    )
+
+    self._restore_initial_resolutions(
+        initial_resolutions, original_to_current_id_map
+    )
+
+  @pasit_tags.unstable(bug='b/516674319')
+  @functools.with_dimensions(
+      on=dut_state_manager.PowerState.ON,
+      off=dut_state_manager.PowerState.OFF,
+      suspended=dut_state_manager.PowerState.SUSPEND,
+  )
+  @functools.with_dimensions(
+      one_display_dock=(1, peripheral_connector.ConnectionType.DOCK),
+      one_display_dockless=(1, peripheral_connector.ConnectionType.DOCKLESS),
+      two_displays_dock=(2, peripheral_connector.ConnectionType.DOCK),
+      two_displays_daisychain=(
+          2,
+          peripheral_connector.ConnectionType.DAISY_CHAIN,
+      ),
+  )
+  def test_resolution_persistence_unplug_when_dut(
+      self,
+      unplug_during_state: dut_state_manager.PowerState,
+      external_display_count: int,
+      connection_type: peripheral_connector.ConnectionType,
+  ) -> None:
+    """Tests if display resolutions persist after unplug events."""
+    self.plug_in_external_displays(external_display_count, connection_type)
+    self.verify_display_count(
+        external_display_count + 1, 'after initial plug-in'
+    )
+    original_display_ids = self.helper.get_external_display_ids(
+        external_display_count
+    )
+    initial_resolutions, display_support_maps = self._get_initial_display_info(
+        original_display_ids
+    )
+
+    expected_modes = {}
+    for display_id in original_display_ids:
+      mode_id, target_res = self._get_representative_resolution(
+          display_support_maps[display_id], ResolutionType.LOWEST
+      )
+      logging.info('Setting display %s to target: %s', display_id, target_res)
+      self.display.set_display_resolution(mode_id, display_id)
+      self._verify_resolution(display_id, mode_id, target_res)
+      expected_modes[display_id] = (mode_id, target_res)
+
+    with dut_state_manager.EnterStateAndReturnToPowerOn(
+        self.dut, unplug_during_state
+    ):
+      logging.info(
+          'Disconnecting display while DUT is in state: %s',
+          unplug_during_state.name,
+      )
+      self.unplug_external_displays(external_display_count, connection_type)
+
+    self.verify_display_count(1, 'while external displays are disconnected')
+    logging.info('Re-connecting external display configurations.')
+    self.plug_in_external_displays(external_display_count, connection_type)
+    self.verify_display_count(
+        external_display_count + 1, 'after restoration re-plug'
+    )
+    current_display_ids = self.helper.get_external_display_ids(
+        external_display_count
+    )
+    original_to_current_id_map = self._verify_persisted_resolutions_and_map_ids(
+        current_display_ids,
+        original_display_ids,
+        expected_modes,
+        f'post-power action ({unplug_during_state.name})',
+    )
+
+    self._restore_initial_resolutions(
+        initial_resolutions, original_to_current_id_map
+    )
 
   def _get_initial_display_info(
       self, external_display_ids: list[pasit_display.PasitDisplay.DisplayId]
@@ -184,17 +327,65 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
       self,
       initial_resolutions: dict[
           pasit_display.PasitDisplay.DisplayId,
-          dict[str, pasit_display.PasitDisplay.DisplayResolution],
+          tuple[str, pasit_display.PasitDisplay.DisplayResolution],
       ],
+      id_map: dict[
+          pasit_display.PasitDisplay.DisplayId,
+          pasit_display.PasitDisplay.DisplayId,
+      ] = None,
   ) -> None:
-    for display_id, resolution_info in initial_resolutions.items():
-      logging.info(
-          'Restoring display %s to initial mode %s (%s)',
-          display_id,
-          resolution_info[0],
-          resolution_info[1],
+    for original_id, (mode_id, res) in initial_resolutions.items():
+      active_id = (
+          id_map.get(original_id, original_id) if id_map else original_id
       )
-      self.display.set_display_resolution(resolution_info[0], display_id)
+      logging.info(
+          'Restoring display %s to mode %s (%s)',
+          active_id,
+          mode_id,
+          res,
+      )
+      self.display.set_display_resolution(mode_id, active_id)
+
+  def _verify_persisted_resolutions_and_map_ids(
+      self,
+      current_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+      original_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+      expected_modes: dict[
+          pasit_display.PasitDisplay.DisplayId,
+          tuple[str, pasit_display.PasitDisplay.DisplayResolution],
+      ],
+      action_context: str,
+  ) -> dict[
+      pasit_display.PasitDisplay.DisplayId,
+      pasit_display.PasitDisplay.DisplayId,
+  ]:
+    """Maps original to current display IDs and verifies resolution persistence."""
+    original_to_current_id_map = {}
+    for current_id in current_display_ids:
+      original_id = next(
+          (
+              orig
+              for orig in original_display_ids
+              if current_id.is_same_physical_display(orig)
+          ),
+          None,
+      )
+      asserts.assert_is_not_none(
+          original_id,
+          f'Failed to find match for physical display {current_id} '
+          f'{action_context}.',
+      )
+      original_to_current_id_map[original_id] = current_id
+
+      mode_id, target_res = expected_modes[original_id]
+      logging.info(
+          'Verifying display %s holds target resolution %s',
+          current_id,
+          target_res,
+      )
+      self._verify_resolution(current_id, mode_id, target_res)
+
+    return original_to_current_id_map
 
 
 if __name__ == '__main__':
