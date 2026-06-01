@@ -15,6 +15,7 @@
 """Unit test to ensure that the PASIT library works without any errors."""
 
 import unittest
+
 # pylint: disable=g-import-not-at-top,unused-import
 
 
@@ -25,12 +26,6 @@ class PASITLibImportsTest(unittest.TestCase):
   test to ensure that the library works without any if any libraries or their
   dependencies are missing this should fail and catch the error.
   """
-
-  def setUp(self):
-    super().setUp()
-
-  def tearDown(self):
-    super().tearDown()
 
   def test_import_pasit_device(self):
     from lib.pasit import pasit_device
@@ -46,6 +41,9 @@ class PASITLibImportsTest(unittest.TestCase):
 
   def test_import_pasit_storage(self):
     from lib.pasit import pasit_storage
+
+  def test_import_pasit_fwupd(self):
+    from lib.pasit import pasit_fwupd
 
   def test_import_pasit_test(self):
     from lib.pasit import pasit_test
@@ -67,6 +65,7 @@ class PASITLibImportsTest(unittest.TestCase):
 
   def test_display_painter(self):
     from lib.pasit import display_painter
+
 
 if __name__ == '__main__':
   unittest.main()
