@@ -44,6 +44,8 @@ class CameraTestPolicy:
 
 
 class DisplayTestPolicy:
+  """Test policies for Display tests."""
+
   EXPECTED_DISPLAY_COUNT_RETRY_POLICY = retry.RetryPolicy(
       max_tries=15,
       delay_seconds=2,
@@ -150,3 +152,11 @@ class DockTestPolicy:
       max_tries=10,
       delay_seconds=2,
   )
+  DETECT_DOCK_FW_RETRY_POLICY = retry.RetryPolicy(
+      max_tries=15,
+      delay_seconds=2,
+  )
+  GOLDEN_DOCKS = {
+      'd501': ('D501', '2.0.10832', True),
+      'thunderbolt dock g4': ('g4', '1.5.27.0', False),
+  }

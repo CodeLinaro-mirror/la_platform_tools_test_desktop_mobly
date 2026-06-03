@@ -33,6 +33,7 @@ from lib.pasit import display_painter
 from lib.pasit import network_helper
 from lib.pasit import pasit_camera
 from lib.pasit import pasit_display
+from lib.pasit import pasit_fwupd
 from lib.pasit import pasit_hid
 from lib.pasit import pasit_network
 from lib.pasit import pasit_storage
@@ -324,7 +325,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
       self,
       topology: pasit_host_pb2.PasitHost,
       device_type: pasit_host_pb2.PasitHost.Device.Type,
-  ) -> list[tuple[str]]:
+  ) -> list[tuple[str]]:  # pylint: disable=g-one-element-tuple
     """Gets a list of device ids from the topology for a given device type."""
     return [
         (device.id,)
@@ -371,7 +372,8 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     # - display mapping test generate for dock and dockless only, single
     #   display at a time, don't test on EDID devices
     for device in display_devices:
-      # leaf node tags are used to determine what paths can be used to enable a display
+      # leaf node tags are used to determine what paths can be used to
+      # enable a display
       tags = utils.get_child_tags(
           topology,
           device.id,
@@ -441,6 +443,108 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
           arg_sets=network_devices,
       )
 
+  def _generate_dock_tests(self, topology: pasit_host_pb2.PasitHost) -> None:
+    """Generates tests for dock devices."""
+    dock_devices = self._get_devices_from_topology(
+        topology, self.DEVICE_TYPE_DOCK
+    )
+    if dock_devices:
+      self.generate_tests(
+          test_logic=self._dock_firmware_test_logic,
+          name_func=lambda id: self._get_test_name('dock_fw', id),
+          arg_sets=dock_devices,
+      )
+
+  def _dock_firmware_test_logic(self, device_id: str) -> None:
+    """Tests that the dock firmware version matches the expected version."""
+    topology = self._get_topology()
+    dock_device = None
+    for device in topology.devices:
+      if device.id == device_id:
+        dock_device = device
+        break
+
+    asserts.assert_is_not_none(
+        dock_device, f'Device {device_id} not found in topology'
+    )
+
+    model = dock_device.model
+    logging.info('Dock model from topology: %s', model)
+
+    # Use golden docks definition from test policy
+    golden_docks = test_policy.DockTestPolicy.GOLDEN_DOCKS
+
+    model_lower = model.lower()
+    matched_dock_key = None
+    for key in golden_docks:
+      if key in model_lower:
+        matched_dock_key = key
+        break
+
+    if not matched_dock_key:
+      asserts.skip(f'Dock model {model} is not a recognized golden dock.')
+
+    expected_name_sub, expected_version, exact_match = golden_docks[
+        matched_dock_key
+    ]
+
+    # Activate the dock
+    logging.info('Activating dock: %s', device_id)
+    self.passport_host.activate_device_by_id(device_id)
+
+    fwupd = self.create(pasit_fwupd)
+
+    def find_dock_in_fwupdmgr() -> pasit_fwupd.FwupdDevice | None:
+      try:
+        devices: list[pasit_fwupd.FwupdDevice] = fwupd.get_devices()
+      except RuntimeError as e:
+        logging.warning('Failed to get fwupd devices: %s', e)
+        return None
+
+      expected_lower = expected_name_sub.lower()
+      matched_devices: list[pasit_fwupd.FwupdDevice] = []
+      for dev in devices:
+        name_lower = dev.name.lower()
+        if exact_match and name_lower == expected_lower:
+          matched_devices.append(dev)
+        elif not exact_match and expected_lower in name_lower:
+          matched_devices.append(dev)
+
+      if not matched_devices:
+        return None
+
+      # Prefer root device (parent_device_id is None or empty)
+      for dev in matched_devices:
+        if not dev.parent_device_id:
+          return dev
+
+      return matched_devices[0]
+
+    logging.info('Waiting for dock to be detected by fwupdmgr...')
+    dock_fw_info = retry.retry(
+        find_dock_in_fwupdmgr,
+        until=lambda info: info is not None,
+        policy=test_policy.DockTestPolicy.DETECT_DOCK_FW_RETRY_POLICY,
+    )
+
+    asserts.assert_is_not_none(
+        dock_fw_info,
+        f'Dock {model} (expected name sub: {expected_name_sub}) not detected'
+        ' by fwupdmgr after activation.',
+    )
+
+    actual_version = dock_fw_info.version
+    logging.info(
+        'Found dock: %s, Version: %s', dock_fw_info.name, actual_version
+    )
+
+    asserts.assert_equal(
+        expected_version,
+        actual_version,
+        f'Dock {model} firmware version mismatch. Expected: {expected_version},'
+        f' Actual: {actual_version}',
+    )
+
   def pre_run(self):
     """Generate tests for each test case based on the topology."""
     topology = self._get_topology()
@@ -449,6 +553,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     self._generate_display_tests(topology)
     self._generate_hid_tests(topology)
     self._generate_ethernet_tests(topology)
+    self._generate_dock_tests(topology)
 
 
 def _try_get_external_mount_point(

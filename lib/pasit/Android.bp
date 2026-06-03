@@ -188,6 +188,19 @@ python_library_host {
 }
 
 python_library_host {
+    name: "py-pasit-fwupd",
+    srcs: [
+        "*/*fwupd.py",
+        "*fwupd.py",
+    ],
+    exclude_srcs: ["passport/*"],
+    libs: [
+        "mobly",
+    ],
+    pkg_path: "lib/pasit",
+}
+
+python_library_host {
     name: "py-pasit-test",
     srcs: [
         "*/*test.py",
@@ -273,6 +286,7 @@ python_test_host {
         "py-pasit-test",
         "py-passport",
         "py-pasit-wifi",
+        "py-pasit-fwupd",
     ],
 }
 
@@ -461,5 +475,23 @@ python_test_host {
         "mobly",
         "py-desktop-utils",
         "py-pasit-device",
+    ],
+}
+
+python_test_host {
+    name: "android_pasit_fwupd_test",
+    team: "trendy_team_desktop_peripherals",
+    main: "android/android_pasit_fwupd_test.py",
+    srcs: [
+        "android/android_pasit_fwupd_test.py",
+    ],
+    data: [
+        "android/testdata/fwupmgr_devices.json",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "py-pasit-fwupd",
     ],
 }
