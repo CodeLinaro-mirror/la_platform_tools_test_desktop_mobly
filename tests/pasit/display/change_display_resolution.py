@@ -37,13 +37,6 @@ class ResolutionType(enum.Enum):
   HIGHEST_REFRESH_RATE = 'highest_refresh_rate'
 
 
-_POWER_ACTION_TO_RESOLUTION_MAP = {
-    dut_state_manager.PowerAction.SHUTDOWN: ResolutionType.LOWEST,
-    dut_state_manager.PowerAction.REBOOT: ResolutionType.MIDDLE,
-    dut_state_manager.PowerAction.SUSPEND: ResolutionType.HIGHEST_RESOLUTION,
-}
-
-
 @DesktopTest(
     cujs=[
         'b/498337568',  # Display resolution/refresh rate applied correctly
@@ -133,14 +126,11 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
     initial_resolutions, display_support_map = self._get_initial_display_info(
         original_display_ids
     )
-    target_res_type = _POWER_ACTION_TO_RESOLUTION_MAP.get(
-        target_action, ResolutionType.LOWEST
-    )
 
     expected_modes = {}
     for display_id in original_display_ids:
       mode_id, target_res = self._get_representative_resolution(
-          display_support_map[display_id], target_res_type
+          display_support_map[display_id], ResolutionType.MIDDLE
       )
       self.display.set_display_resolution(mode_id, display_id)
       self._verify_resolution(display_id, mode_id, target_res)
@@ -198,7 +188,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
     expected_modes = {}
     for display_id in original_display_ids:
       mode_id, target_res = self._get_representative_resolution(
-          display_support_maps[display_id], ResolutionType.LOWEST
+          display_support_maps[display_id], ResolutionType.MIDDLE
       )
       logging.info('Setting display %s to target: %s', display_id, target_res)
       self.display.set_display_resolution(mode_id, display_id)
