@@ -166,8 +166,8 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
         if n.name.lower().startswith('eth')
         and n.state == pasit_network.NetworkState.UP
     )
-    return active_eth_count == 1
     logging.info('Found %d active ethernet interfaces.', active_eth_count)
+    return active_eth_count == 1
 
   def _is_external_storage_mounted(self) -> bool:
     """Returns True if external storage is mounted, False otherwise."""
