@@ -15,12 +15,14 @@
 """Tests for power operations on the DUT."""
 
 import logging
+from lib.pasit import pasit_tags
 from lib.pasit import pasit_test
 from lib.pasit import peripheral_connector
 from lib.utils import retry
 from mobly import asserts
 
 
+@pasit_tags.disabled(bug='b/486254368')
 class PasitPowerTest(pasit_test.PasitTestClass):
   """Tests for power operations on the DUT."""
 

@@ -43,25 +43,22 @@ class SnippetTools:
     apk_utils.install(
         device=self.controller,
         apk_path=self.SNIPPET_APK_PATH,
-        timeout=10,
+        timeout=30,
         user_id=user_id,
     )
 
   def uninstall_all(self):
     """Uninstalls all snippets installed with SnippetTools."""
-    # TODO: b/498700329 - Clean this up.
-    # Keep this to make sure new snippets are installed without any conflicts
-    # with old snippets.
-    apk_utils.uninstall(self.controller, android_device.MBS_PACKAGE)
-    apk_utils.uninstall(self.controller, uiautomator.UIAUTOMATOR_PACKAGE_NAME)
     apk_utils.uninstall(self.controller, self.SNIPPET_PACKAGE_NAME)
 
   def register(self):
     """Registers the MBS and UI Automator services."""
     snippet = uiautomator.Snippet(
         package_name=self.SNIPPET_PACKAGE_NAME,
-        ui_public_service_name='ui',  # Access UiAutomator methods via self.dut.ui
-        custom_service_name='mbs',  # Access MBS/Custom methods via self.dut.mbs
+        # Access UiAutomator methods via self.dut.ui
+        ui_public_service_name='ui',
+        # Access MBS/Custom methods via self.dut.mbs
+        custom_service_name='mbs',
     )
     snippet.file_path = str(self.SNIPPET_APK_PATH)
     self.controller.services.register(

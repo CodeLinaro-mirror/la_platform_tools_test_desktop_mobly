@@ -16,7 +16,9 @@
 
 package com.google.android.hiddevicesnippet;
 
+import android.app.ActivityOptions;
 import android.app.Instrumentation;
+import android.app.WindowConfiguration;
 import android.content.Context;
 import android.content.Intent;
 import android.hardware.input.InputManager;
@@ -100,8 +102,12 @@ public class HIDDeviceSnippet implements Snippet {
     Intent intent = new Intent(mInstrumentation.getTargetContext(), CaptureActivity.class);
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
-    // This launches the Activity synchronously on the main thread
-    mInstrumentation.startActivitySync(intent);
+    // Force the Activity to launch in Fullscreen mode to bypass Freeform Windowing decor.
+    // This prevents WindowManagerShell from stealing arrow/navigation keys for the caption bar.
+    ActivityOptions options = ActivityOptions.makeBasic();
+    options.setLaunchWindowingMode(WindowConfiguration.WINDOWING_MODE_FULLSCREEN);
+
+    mInstrumentation.startActivitySync(intent, options.toBundle());
   }
 
   /**

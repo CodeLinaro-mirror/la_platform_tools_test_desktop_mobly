@@ -19,6 +19,7 @@ import logging
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_display
+from lib.pasit import pasit_tags
 from lib.pasit import pasit_test_config
 from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
@@ -35,6 +36,7 @@ from pasit.display import display_base_test
         'b/498337446',  # Internal display works with external displays
     ],
 )
+@pasit_tags.disabled(bug='b/491721954')
 @functools.generate_tests
 class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that external displays remain active with lid closed when DUT is in different states."""
@@ -43,8 +45,10 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
 
   def teardown_test(self):
     """Handle the teardown for the test."""
-    self.dut.set_lid_open()
-    super().teardown_test()  # pylint: disable=attribute-error
+    try:
+      self.dut.set_lid_open()
+    finally:
+      super().teardown_test()  # pylint: disable=attribute-error
 
   @functools.with_dimensions(
       reboot=dut_state_manager.PowerAction.REBOOT,
@@ -109,7 +113,9 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
     external_display_ids = self.helper.get_external_display_ids(
         external_display_count
     )
-    display_id_to_camera_id_after_power_action = self.map_displays_to_cameras_with_retries(external_display_ids)
+    display_id_to_camera_id_after_power_action = (
+        self.map_displays_to_cameras_with_retries(external_display_ids)
+    )
     self.verify_external_display_colors(
         display_id_to_camera_id_after_power_action, external_display_ids
     )

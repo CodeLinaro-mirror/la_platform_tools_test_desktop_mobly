@@ -34,9 +34,9 @@ from lib.pasit.passport import passport_usb_service_client
 from lib.pasit.passport import passport_video_service_client
 from lib.utils import constants
 from lib.utils import image
+from lib.utils import retry
 from mobly import config_parser
 from mobly import logger as mobly_logger
-
 
 MOBLY_CONTROLLER_CONFIG_NAME = 'PassportHost'
 
@@ -90,12 +90,6 @@ def destroy(devices: list['PassportHost']) -> None:
       device.teardown()
     except Exception:  # pylint: disable=broad-except
       logging.exception('Failed to clean up properly.')
-
-
-def _get_dock_power(address: str, outlet: str) -> ip_power.PassportRPM | None:
-  """Returns the dock power if it is online, otherwise returns None."""
-  dock_power = ip_9850.IP9850(address, outlet)
-  return dock_power if dock_power.is_online() else None
 
 
 class PassportHost:
@@ -262,7 +256,12 @@ class PassportHost:
         self._ip_power_clients[device.id] = ip_9850.IP9850(
             endpoint, device.rpm.power_unit_outlet
         )
-        if not self._ip_power_clients[device.id].is_online():
+        is_online = retry.retry(
+            self._ip_power_clients[device.id].is_online,
+            until=lambda is_online: is_online,
+            policy=retry.RetryPolicy(),
+        )
+        if not is_online:
           raise errors.PassportRPMError(
               f'IP power client for device {device.id}  at {endpoint} is not'
               ' online',
@@ -599,6 +598,32 @@ class PassportHost:
         f' {pasit_host_pb2.PasitHost.Device.Type.Name(destination_device_type)}.'
     )
 
+  def _set_ip_power_state_with_retry(
+      self, device_id: str, enable: bool
+  ) -> None:
+    """Sets the IP power state for a device, retrying on failure.
+
+    Args:
+      device_id: The ID of the device.
+      enable: The desired power state (True for on, False for off).
+
+    Raises:
+      IPPowerNotFoundError: If no IP power client is found for the device.
+      PassportRPMError: If the IP power state cannot be set after retries.
+    """
+    if device_id not in self._ip_power_clients:
+      raise errors.IPPowerNotFoundError(
+          f'No IP power client found for device {device_id}.'
+          f' {self._ip_power_clients}'
+      )
+
+    state = ip_power.PowerState.from_bool(enable)
+    retry.retry(
+        lambda: self._ip_power_clients[device_id].set_ip_power_state(state),
+        policy=retry.RetryPolicy(),
+        exceptions=(ip_power.PassportRPMError,),
+    )
+
   def _set_device_enabled_state_by_path(
       self,
       connections: MutableSequence[Any],
@@ -625,9 +650,7 @@ class PassportHost:
         # may eventually want to support variants with different order of
         # operations, to catch bugs related to that.
         if self._ip_power_clients.get(device_id):
-          self._ip_power_clients[device_id].set_ip_power_state(
-              ip_power.PowerState.from_bool(enable)
-          )
+          self._set_ip_power_state_with_retry(device_id, enable)
           ip_power_set = True
       if ip_power_set:
         time.sleep(1)
@@ -680,13 +703,13 @@ class PassportHost:
 
     if self.usb_tester_client.is_open():
       self.usb_tester_client.replug()
-    for ip_power_client in self._ip_power_clients.values():
-      ip_power_client.set_ip_power_state(ip_power.PowerState.OFF)
+    for device_id in self._ip_power_clients:
+      self._set_ip_power_state_with_retry(device_id, False)
     if self._ip_power_clients:
       # delay to allow time for the IP power switches to turn off and any
       # capacitors in chargers to discharge, without this flaky behavior may
       # occur with docks
-      time.sleep(2)
+      time.sleep(10)
 
   def teardown(self):
     """Tears down the PassportHost."""
@@ -732,9 +755,7 @@ class PassportHost:
         continue
       power_state_changed = True
 
-      self._ip_power_clients[device_id].set_ip_power_state(
-          ip_power.PowerState.from_bool(enable_power)
-      )
+      self._set_ip_power_state_with_retry(device_id, enable_power)
       self.log.info(
           'Turned %s power for device %s',
           'on' if enable_power else 'off',

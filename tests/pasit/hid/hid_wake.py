@@ -32,40 +32,32 @@ from pasit.hid import persistent_hid_base_test
     ],
 )
 class HIDWakeTest(persistent_hid_base_test.PersistentHIDBaseTest):
-  """Wake DUT from suspend using keyboard HID (Dock path only)."""
+  """Wake DUT from suspend using keyboard HID (Dock path only).
+
+  This test verifies that the DUT wakes from suspend when a keyboard key is
+  pressed or a mouse button is clicked.
+  """
 
   def teardown_test(self) -> None:
-    if not self.dut.power_on_if_offline():
-      # If the DUT was already online, perform the wakeup routine.
-      self.dut.wakeup(wakeup_routine_only=True)
-    super().teardown_test()  # pylint: disable=attribute-error
+    try:
+      if not self.dut.power_on_if_offline():
+        # If the DUT was already online, perform the wakeup routine.
+        self.dut.wakeup(wakeup_routine_only=True)
+    finally:
+      super().teardown_test()  # pylint: disable=attribute-error
 
   def test_wake_on_keyboard_keypress(self) -> None:
-    """Verify DUT wakes from suspend on key press.
-
-    Suspend the DUT, then send a keyboard keypress to wake it up. Verify that
-    the DUT wakes up and is online.
-    """
-
+    """Verify DUT wakes from suspend on key press."""
     logging.info('Suspending DUT')
     self.dut.suspend()
     self.emulator.keypress([hid_keys.ArrowPad.ARROW_RIGHT])
-    # TODO: b/378512640 - need subsequent key-press to wake DUT from suspend
-    self.emulator.keypress([hid_keys.ArrowPad.ARROW_DOWN])
-    self.emulator.keypress([hid_keys.ArrowPad.ARROW_LEFT])
-    self.emulator.keypress([hid_keys.ArrowPad.ARROW_UP])
-
     self._verify_dut_woke_up('keyboard key press')
 
   def test_wake_on_mouse_click(self) -> None:
     """Verify DUT wakes from suspend on mouse click."""
     logging.info('Suspending DUT')
     self.dut.suspend()
-
     self.emulator.mouse_click(hid_emulator.MouseButton.LEFT)
-    # need subsequent mouse-clicks to wake DUT from suspend
-    self.emulator.mouse_click(hid_emulator.MouseButton.RIGHT)
-
     self._verify_dut_woke_up('mouse click')
 
   def _verify_dut_woke_up(self, action: str) -> None:

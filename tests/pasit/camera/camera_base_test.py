@@ -63,9 +63,11 @@ class CameraBaseTest(pasit_test.PasitTestClass):
 
   def teardown_test(self):
     """Handle the teardown for the test."""
-    self.painter.safe_clean_color_on_display()
-    self.camera.close_camera_app()
-    super().teardown_test()
+    try:
+      self.painter.safe_clean_color_on_display()
+      self.camera.close_camera_app()
+    finally:
+      super().teardown_test()
 
   def teardown_class(self):
     """Handle the teardown for the class."""

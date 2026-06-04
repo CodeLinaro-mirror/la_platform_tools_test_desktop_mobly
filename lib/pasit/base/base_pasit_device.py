@@ -18,6 +18,7 @@ import abc
 from collections.abc import Iterable
 import enum
 import logging
+import operator
 from typing import Any, Callable
 
 from lib.pasit import test_policy
@@ -250,7 +251,7 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
-  def stop_screen_recording(self, output_path: str):
+  def stop_screen_recording(self, output_path: str | None):
     """Stops screen recording on the device."""
     raise NotImplementedError
 
@@ -260,8 +261,18 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
-  def stop_input_recording(self, output_path: str):
+  def stop_input_recording(self, output_path: str | None):
     """Stops input recording on the device."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def start_dmesg_recording(self):
+    """Starts dmesg recording on the device."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def stop_dmesg_recording(self, output_path: str | None):
+    """Stops dmesg recording on the device."""
     raise NotImplementedError
 
   @property
@@ -284,6 +295,39 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
   @abc.abstractmethod
   def get_device_state(self) -> DeviceState:
     """Returns the current DeviceState enum."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def reset_ui_watchers(self) -> None:
+    """Resets the UI watchers on the device."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def is_usb_device_authorization_watcher_triggered(self) -> bool:
+    """Returns True if the USB device authorization watcher was triggered."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def suspend_usb_device_authorization_watcher(self) -> bool:
+    """Removes the USB device authorization watcher from the device.
+
+    Returns:
+      True if the watcher was triggered, False otherwise.
+    """
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def resume_usb_device_authorization_watcher(self) -> bool:
+    """Adds the USB device authorization watcher to the device.
+
+    Returns:
+      True if the watcher was triggered, False otherwise.
+    """
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def clear_usb_device_authorization_history(self) -> None:
+    """Clears the USB authorization history on the DUT."""
     raise NotImplementedError
 
   def wait_for_device_online(self):
@@ -466,7 +510,8 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
 
     Raises:
       ServoNotConfiguredError: If the servo client is not initialized.
-      PasitDeviceError: If the servo set operation fails.
+      PasitDeviceError: If the servo set operation fails or if the
+        device fails to transition to the expected state.
     """
     if not self._servo:
       raise ServoNotConfiguredError(
@@ -482,3 +527,19 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
       raise PasitDeviceError(
           f'Failed to set tablet mode to {state}: {e}'
       ) from e
+
+    op = operator.eq if enabled else operator.ne
+
+    final_state = retry.retry(
+        self.get_device_state,
+        until=lambda current_state: op(current_state, DeviceState.TABLET),
+        policy=(
+            test_policy.DeviceTestPolicy.TABLET_MODE_TRANSITION_RETRY_POLICY
+        ),
+    )
+
+    if not op(final_state, DeviceState.TABLET):
+      raise PasitDeviceError(
+          f'Device failed to transition to tablet mode {state}. '
+          f'Final state: {final_state}'
+      )

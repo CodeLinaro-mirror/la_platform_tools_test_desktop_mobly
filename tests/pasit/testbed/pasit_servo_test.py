@@ -28,6 +28,13 @@ class ServoTest(base_test.BaseTestClass):
   def setup_class(self):
     self.dut = pasit_device.create(self)
 
+  def teardown_class(self):
+    try:
+      if hasattr(self, 'dut'):
+        self.dut.cleanup()
+    finally:
+      super().teardown_class()
+
   def test_servo(self):
     """Tests that the servo configured and we can communicate with it."""
     asserts.assert_true(

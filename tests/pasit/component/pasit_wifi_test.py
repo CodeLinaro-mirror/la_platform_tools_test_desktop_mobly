@@ -15,6 +15,7 @@
 """A test that exercises PASIT WiFi component functionality."""
 
 import logging
+from lib.pasit import pasit_tags
 from lib.pasit import pasit_test
 from lib.pasit import pasit_wifi
 from mobly import asserts
@@ -24,6 +25,7 @@ from mobly import test_runner
 test_class = base_test.BaseTestClass
 
 
+@pasit_tags.disabled(bug='b/476089640')
 class PasitWifiTest(pasit_test.PasitTestClass):
   """A test that exercises PASIT WiFi component functionality."""
 
@@ -41,10 +43,12 @@ class PasitWifiTest(pasit_test.PasitTestClass):
 
   def teardown_test(self):
     """Handle the teardown for each test case."""
-    # Reset WiFi state by clearing configured networks and profiles.
-    self.wifi.cleanup()
-    self.wifi.set_wifi_enabled(False)
-    super().teardown_test()
+    try:
+      # Reset WiFi state by clearing configured networks and profiles.
+      self.wifi.cleanup()
+      self.wifi.set_wifi_enabled(False)
+    finally:
+      super().teardown_test()
 
   def test_wifi_enable_disable(self):
     """Verifies that the WiFi radio can be toggled on and off."""

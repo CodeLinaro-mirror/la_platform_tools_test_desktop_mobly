@@ -1487,7 +1487,6 @@ debug.sf.disable_sched_fifo_composer: false
 debug.sf.disable_sched_fifo_composer_callback: false
 use_adpf_cpu_hint: true
 use_skia_tracing: false
-adpf_gpu_sf: true
 adpf_native_session_manager: true
 adpf_use_fmq_channel: true
 correct_virtual_display_power_state: true
@@ -1529,10 +1528,8 @@ local_tonemap_screenshots: true
 misc1: true
 no_vsyncs_on_screen_off: false
 override_trusted_overlay: true
-protected_if_client: true
 reject_dupe_layerstacks: true
 renderable_buffer_usage: false
-restore_blur_step: true
 skip_invisible_windows_in_input: false
 stable_edid_ids: false
 stop_layer: false

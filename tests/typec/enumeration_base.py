@@ -18,9 +18,10 @@ import logging
 
 from lib.mobly.typec import thunderbolt_sysfs
 from lib.pasit import dut_state_manager
-from lib.pasit import pasit_test
 from lib.utils import retry
 from mobly import asserts
+from pasit.typec import dock_test_base
+
 
 # Timeout for enumeration
 ENUMERATION_MAX_TRIES = 10
@@ -28,42 +29,14 @@ REBOOT_TIMEOUT_SEC = 60
 SUSPEND_TIMEOUT_SEC = 30
 
 
-class EnumerationTestBase(pasit_test.PasitTestClass):
+class EnumerationTestBase(dock_test_base.DockTestBase):
   """Base class for enumeration tests."""
-
-  requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_DOCK
 
   def setup_class(self, dock_name_filter: str, generation: int):
     super().setup_class()
     self.tb_sysfs = thunderbolt_sysfs.ThunderboltSysfs(self.dut)
     self.set_dock_filter(dock_name_filter)
     self.generation = generation
-
-  def set_dock_filter(self, dock_name_filter):
-    """Sets the dock ID and model based on the filter."""
-    # Find all docks in topology
-    docks = self.passport_host.get_device_ids_by_type(self.DEVICE_TYPE_DOCK)
-
-    for dock in docks:
-      if dock_name_filter in dock:
-        self.dock_id = dock
-        break
-    else:
-      asserts.abort_class(
-          f'No docking station with "{dock_name_filter}" in the name found.'
-      )
-
-    self.dock_model = self.passport_host.get_device_by_id(self.dock_id).model
-    logging.info('Using dock: %s (Model: %s)', self.dock_id, self.dock_model)
-
-    # Ensure dock is disconnected initially
-    self.passport_host.deactivate_device_by_id(self.dock_id)
-
-  def teardown_test(self):
-    # Ensure the dock is disconnected at the end of the test/iteration
-    if self.dock_id:
-      self.passport_host.deactivate_device_by_id(self.dock_id)
-    super().teardown_test()
 
   def _wait_for_enumeration(self):
     """Waits for the dock to enumerate."""

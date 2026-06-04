@@ -71,6 +71,81 @@ class PasitTestClass(base_test.BaseTestClass):
   camera_recording_duration_seconds: int = 10
   _test_failed: bool = False
 
+  def _get_test_methods(self, test_names):
+    """Overrides Mobly _get_test_methods to filter tests based on tags."""
+    test_methods = super()._get_test_methods(test_names)
+
+    include_tags = self.user_params.get('include_tags', [])
+    exclude_tags = self.user_params.get('exclude_tags', [])
+
+    def _parse_tags(tags: Any) -> list[str]:
+      if isinstance(tags, str):
+        return [t.strip() for t in tags.split(';')]
+      if isinstance(tags, list):
+        return tags
+      return []
+
+    include_tags = _parse_tags(include_tags)
+    exclude_tags = _parse_tags(exclude_tags)
+    logging.info(
+        'pasit_test running with tags: include_tags: %s, exclude_tags: %s',
+        include_tags,
+        exclude_tags,
+    )
+
+    def _matches_tags(method_tags, filter_tags):
+      return any(t.get('tag_name') in filter_tags for t in method_tags)
+
+    class_tags = getattr(self.__class__, 'tags', [])
+
+    filtered_methods = []
+    for test_name, method in test_methods:
+      tags = getattr(method, 'tags', [])
+      all_tags = list(tags) + list(class_tags)
+
+      # Check for invalid test_regex on single test methods
+      for t in tags:
+        if t.get('test_regex') is not None:
+          raise ValueError(
+              'test_regex is not supported on single test method'
+              f" '{test_name}'."
+          )
+
+      # Exclude takes precedence
+      if exclude_tags and _matches_tags(all_tags, exclude_tags):
+        logging.info('Filtering out test %s (excluded).', test_name)
+        continue
+
+      if include_tags and not _matches_tags(all_tags, include_tags):
+        logging.info('Filtering out test %s (not included).', test_name)
+        continue
+
+      filtered_methods.append((test_name, method))
+
+    self.results.requested = [name for name, _ in filtered_methods]
+    self._cached_test_methods = filtered_methods
+    return filtered_methods
+
+  def generate_tests(self, test_logic, name_func, arg_sets):
+    """Overrides Mobly generate_tests to copy tags from test_logic."""
+    super().generate_tests(test_logic, name_func, arg_sets)
+    tags = getattr(test_logic, 'tags', [])
+    if not tags:
+      return
+    for args in arg_sets:
+      test_name = name_func(*args)
+      method = getattr(self, test_name, None)
+      if method:
+        setattr(method, 'tags', tags)
+
+  def _setup_class(self):
+    if hasattr(self, '_cached_test_methods') and not self._cached_test_methods:
+      logging.info(
+          'No tests to run after filtering, skipping PASIT _setup_class.'
+      )
+      return
+    return super()._setup_class()
+
   def setup_class(self):
     """Setup steps before any test is executed."""
     super().setup_class()
@@ -156,6 +231,8 @@ class PasitTestClass(base_test.BaseTestClass):
   def setup_test(self):
     """Setup steps before each test is executed."""
     super().setup_test()
+    self._test_failed = False
+    self.dut.start_dmesg_recording()
     if self.screen_recording_policy.should_record():
       self.dut.start_screen_recording()
     # login() will print an error if the launcher does not appear after login
@@ -168,26 +245,26 @@ class PasitTestClass(base_test.BaseTestClass):
     # 1) Reset the passport host after each test to ensure that the passport
     #    fixtures are disabled.
     self._reset_passport_host()
-    # 2) stop the screen recording before cold reset in power_on_if_offline()
-    self._stop_screen_recording()
+    # 2) stop the recordings before cold reset in power_on_if_offline()
+    self._stop_recordings()
     # 3) power on the DUT if it is offline after the test
-    if self._handle_dut_offline_after_test():
-      # dut offline and so abort the rest of the tests
-      asserts.abort_class('DUT is offline after test and recovery failed.')
+    dut_offline_detected = self._handle_dut_offline_after_test()
     unexpected_reboot_detected = self._handle_unexpected_reboot()
 
     # 4) if the DUT is online, copy the screen recording files to the test
     #    output path.
-    self._stop_screen_recording(self.current_test_info.output_path)
-
-    # 5) handle the reboot policy
+    self._stop_recordings(self.current_test_info.output_path)
+    # 5) if dut was detected offline ensure test is marked as failed
+    if dut_offline_detected:
+      asserts.fail('DUT offline at end of test.')
+    # 6) handle the reboot policy
     self._handle_reboot_policy()
-    # 6) if an unexpected reboot was detected, fail the test after the reboot
+    # 7) if an unexpected behavior was detected, fail the test after the reboot
     #    policy is handled.
     if unexpected_reboot_detected:
       # don't fail until after the reboot policy is handled
       asserts.fail('DUT unexpectedly rebooted during test.')
-    # 7) ensure that the DUT is logged in and unlocked after each test
+    # 8) ensure that the DUT is logged in and unlocked after each test
     self.dut.user_tools.login()
     super().teardown_test()
 
@@ -256,18 +333,27 @@ class PasitTestClass(base_test.BaseTestClass):
       )
     return dut_offline_after_test
 
+  def _teardown_class(self):
+    if hasattr(self, '_cached_test_methods') and not self._cached_test_methods:
+      logging.info(
+          'No tests were run after filtering, skipping PASIT _teardown_class.'
+      )
+      return
+    super()._teardown_class()
+
   def teardown_class(self):
     """Teardown steps after all tests are executed."""
     if hasattr(self, 'dut'):
       # stop the screen recording here in case teardown_test was not executed
-      self._stop_screen_recording(self.root_output_path)
+      self._stop_recordings(self.root_output_path)
       self.dut.cleanup()
     super().teardown_class()
 
-  def _stop_screen_recording(self, output_path: str | None = None) -> None:
+  def _stop_recordings(self, output_path: str | None = None) -> None:
     """Stops the screen recording and copies the files to the output path."""
     if self.screen_recording_policy.should_record():
       self.dut.stop_screen_recording(output_path)
+    self.dut.stop_dmesg_recording(output_path)
 
   def create(self, module: types.ModuleType) -> Any:
     """Create a component utility instance for the test Mobly controller.
@@ -282,7 +368,7 @@ class PasitTestClass(base_test.BaseTestClass):
     """
     controller = self.dut.controller
     for controller_type, func in module.registry.items():
-      if controller_type == type(controller):
+      if isinstance(controller, controller_type):
         return func(controller)
     raise signals.TestError(
         f'Unknown controller type: {type(controller).__name__}'
@@ -343,7 +429,7 @@ class PasitTestClass(base_test.BaseTestClass):
           ' test_instance variable: %s',
           test_instance,
       )
-      breakpoint()
+      breakpoint()  # pylint: disable=forgotten-debug-statement
     elif self.failure_pause_seconds > 0:
       logging.error(
           'Pausing for %d seconds after test failure: %s.',
@@ -457,14 +543,14 @@ class PasitTestClass(base_test.BaseTestClass):
         test_method()
         # stop the screen recording before capturing the bugreport because
         # bugreport may take a DUT offline
-        self._stop_screen_recording()
+        self._stop_recordings()
         self._capture_bugreport(False)
       # pylint: disable-next=try-except-raise
       except (signals.TestPass, signals.TestAbortSignal, signals.TestSkip):
         raise
       except Exception as e:
         self._test_failed = True
-        self._stop_screen_recording()
+        self._stop_recordings()
         self._try_capture_camera_recordings()
         self._capture_bugreport(True)
         self._try_capture_screenshots()

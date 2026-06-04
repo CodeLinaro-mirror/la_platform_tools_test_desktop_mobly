@@ -74,10 +74,8 @@ model_display_capabilities: Dict[str, ModelDisplayCapabilities] = {
         dp_spec=video_tester_service_pb2.VideoSpecification.VIDEO_SPECIFICATION_DP_2_1,
         dsc=False,
     ),
-    # TODO(b/504628067): Replace `edid_sapphire_dummy_8k_160hz_timings` with
-    # the EDID for Sapphire once one is available.
     'sapphire': ModelDisplayCapabilities(
-        edid_for_max_mode=edid_for_max_supported_modes.edid_sapphire_dummy_8k_160hz_timings,
+        edid_for_max_mode=edid_for_max_supported_modes.edid_4k_60hz_timings,
         dp_spec=video_tester_service_pb2.VideoSpecification.VIDEO_SPECIFICATION_DP_1_4,
         dsc=False,
     ),

@@ -29,8 +29,10 @@ class HIDLockUnlockTest(persistent_hid_base_test.PersistentHIDBaseTest):
   """Test external keyboard functionality after lock/unlock."""
 
   def teardown_test(self):
-    self.hid.stop_key_capture()
-    super().teardown_test()  # pylint: disable=attribute-error
+    try:
+      self.hid.stop_key_capture()
+    finally:
+      super().teardown_test()  # pylint: disable=attribute-error
 
   def test_hid_after_lock_unlock(self):
     self.dut.user_tools.lock()

@@ -52,8 +52,22 @@ class DumpsysDisplayParserTest(unittest.TestCase):
       unique_id='-5113623805080084878',
       human_readable_id='DELL P2214H',
   )
-  _INTERNAL_DISPLAY_RESOLUTION = DisplayResolution(width=1920, height=1200)
-  _EXTERNAL_DISPLAY_RESOLUTION = DisplayResolution(width=1920, height=1080)
+  _INTERNAL_DISPLAY_RESOLUTION = DisplayResolution(
+      width=1920, height=1200, refresh_rate=60.03
+  )
+  _EXTERNAL_DISPLAY_RESOLUTION = DisplayResolution(
+      width=1920, height=1080, refresh_rate=60.0
+  )
+  _EXTERNAL_2_INTERNAL_DISPLAY_ID = DisplayId(
+      display_id='0',
+      unique_id='4633222389741387008',
+      human_readable_id='Internal Display',
+  )
+  _EXTERNAL_2_EXTERNAL_DISPLAY_ID = DisplayId(
+      display_id='2',
+      unique_id='7834298855398834176',
+      human_readable_id='P27h-20',
+  )
 
   def setUp(self):
     self.internal_display_lines = self._get_test_data(
@@ -64,6 +78,9 @@ class DumpsysDisplayParserTest(unittest.TestCase):
     ).splitlines()
     self.lid_closed_display_lines = self._get_test_data(
         'dumpsys_display_lid_closed.txt'
+    ).splitlines()
+    self.external_2_display_lines = self._get_test_data(
+        'dumpsys_display_external_2.txt'
     ).splitlines()
 
   def test_get_display_ids_internal_display(self):
@@ -118,8 +135,8 @@ class DumpsysDisplayParserTest(unittest.TestCase):
     self.assertEqual(
         self.parser.get_supported_display_resolutions(),
         {
-            '1': self._INTERNAL_DISPLAY_RESOLUTION,
-            '2': self._INTERNAL_DISPLAY_RESOLUTION,
+            '1': DisplayResolution(width=1920, height=1200, refresh_rate=60.03),
+            '2': DisplayResolution(width=1920, height=1200, refresh_rate=48.02),
         },
     )
     self.assertEqual(
@@ -127,8 +144,8 @@ class DumpsysDisplayParserTest(unittest.TestCase):
             self._INTERNAL_DISPLAY_ID
         ),
         {
-            '1': self._INTERNAL_DISPLAY_RESOLUTION,
-            '2': self._INTERNAL_DISPLAY_RESOLUTION,
+            '1': DisplayResolution(width=1920, height=1200, refresh_rate=60.03),
+            '2': DisplayResolution(width=1920, height=1200, refresh_rate=48.02),
         },
     )
 
@@ -139,20 +156,20 @@ class DumpsysDisplayParserTest(unittest.TestCase):
             self._EXTERNAL_DISPLAY_ID
         ),
         {
-            id: DisplayResolution(width, height)
-            for id, width, height in [
-                ('51', 1920, 1080),
-                ('52', 1600, 900),
-                ('53', 1280, 1024),
-                ('54', 1280, 1024),
-                ('55', 1152, 864),
-                ('56', 1024, 768),
-                ('57', 1024, 768),
-                ('58', 800, 600),
-                ('59', 800, 600),
-                ('60', 640, 480),
-                ('61', 640, 480),
-                ('62', 720, 400),
+            id: DisplayResolution(width, height, refresh_rate)
+            for id, width, height, refresh_rate in [
+                ('51', 1920, 1080, 60.0),
+                ('52', 1600, 900, 60.0),
+                ('53', 1280, 1024, 75.02),
+                ('54', 1280, 1024, 60.02),
+                ('55', 1152, 864, 75.0),
+                ('56', 1024, 768, 75.03),
+                ('57', 1024, 768, 60.0),
+                ('58', 800, 600, 75.0),
+                ('59', 800, 600, 60.32),
+                ('60', 640, 480, 75.0),
+                ('61', 640, 480, 59.94),
+                ('62', 720, 400, 70.08),
             ]
         },
     )
@@ -213,6 +230,41 @@ class DumpsysDisplayParserTest(unittest.TestCase):
     )
     self.assertTrue(
         self.parser.is_display_on(self._LID_CLOSED_EXTERNAL_DISPLAY_ID)
+    )
+
+  def test_get_internal_display_id_external_2(self):
+    self.parser = self._get_parser(self.external_2_display_lines)
+    self.assertEqual(
+        self.parser.get_internal_display_id(),
+        self._EXTERNAL_2_INTERNAL_DISPLAY_ID,
+    )
+
+  def test_get_external_display_ids_external_2(self):
+    self.parser = self._get_parser(self.external_2_display_lines)
+    self.assertEqual(
+        self.parser.get_external_display_ids(),
+        [self._EXTERNAL_2_EXTERNAL_DISPLAY_ID],
+    )
+
+  def test_get_display_resolution_external_2(self):
+    self.parser = self._get_parser(self.external_2_display_lines)
+    expected_internal_resolution = DisplayResolution(
+        width=2880, height=1800, refresh_rate=120.0
+    )
+    expected_external_resolution = DisplayResolution(
+        width=2560, height=1440, refresh_rate=59.95
+    )
+    self.assertEqual(
+        self.parser.get_display_resolution(
+            self._EXTERNAL_2_INTERNAL_DISPLAY_ID
+        ),
+        expected_internal_resolution,
+    )
+    self.assertEqual(
+        self.parser.get_display_resolution(
+            self._EXTERNAL_2_EXTERNAL_DISPLAY_ID
+        ),
+        expected_external_resolution,
     )
 
   def _get_parser(self, display_lines):

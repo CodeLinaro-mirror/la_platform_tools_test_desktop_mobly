@@ -17,6 +17,7 @@
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import hid_keys
 from lib.pasit import pasit_hid
+from lib.pasit import pasit_tags
 from mobly import test_runner
 from pasit.hid import hid_base_test
 
@@ -26,6 +27,7 @@ from pasit.hid import hid_base_test
         'b/471032970',  # Keyboard/mouse work in guest mode
     ],
 )
+@pasit_tags.unstable(bug='b/430647548')
 class GuestModeTest(hid_base_test.HIDBaseTest):
   """Test for HID detection and basic functionality in Guest Mode."""
 
@@ -41,9 +43,11 @@ class GuestModeTest(hid_base_test.HIDBaseTest):
 
   def teardown_test(self):
     """Unplugs the HID emulator and unloads the HID snippet."""
-    if hasattr(self, 'hid'):
-      self.hid.cleanup()
-    super().teardown_test()  # pylint: disable=attribute-error
+    try:
+      if hasattr(self, 'hid'):
+        self.hid.cleanup()
+    finally:
+      super().teardown_test()  # pylint: disable=attribute-error
 
   def test_hid_in_guest_mode(self) -> None:
     """Verifies top row and character keys in Guest Mode."""

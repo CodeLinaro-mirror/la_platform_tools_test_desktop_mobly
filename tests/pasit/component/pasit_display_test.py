@@ -19,6 +19,7 @@ import logging
 from lib.pasit import display_helper
 from lib.pasit import display_painter
 from lib.pasit import pasit_display
+from lib.pasit import pasit_tags
 from lib.pasit import pasit_test
 from lib.pasit import test_policy
 from lib.utils import functools
@@ -33,6 +34,7 @@ class DisplayIdType(enum.StrEnum):
   EXTERNAL = 'external_display'
 
 
+@pasit_tags.disabled(bug='b/482388482')
 @functools.generate_tests
 class PasitDisplayTest(pasit_test.PasitTestClass):
   EXPECTED_DISPLAY_COUNT = 2

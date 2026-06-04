@@ -53,14 +53,17 @@ class DumpsysDisplayParser:
   ) -> DisplayResolution:
     # ..., real 1920 x 1200, largest app 1920 x 1200, smallest app 1920 x 1200
     display_info_line = self._get_display_info_line(display_id)
-    resolution_match = re.search(r'real (\d+) x (\d+)', display_info_line)
+    resolution_match = re.search(
+        r'real (\d+) x (\d+),.*?, renderFrameRate ([\d.]+)', display_info_line
+    )
     if not resolution_match:
       raise InfoNotFoundError(
           f'Failed to get display resolution for display id "{display_id}".'
       )
     width = int(resolution_match.group(1))
     height = int(resolution_match.group(2))
-    return DisplayResolution(width, height)
+    refresh_rate = round(float(resolution_match.group(3)), 2)
+    return DisplayResolution(width, height, refresh_rate)
 
   def get_supported_display_resolutions(
       self, display_id: DisplayId | None = None
@@ -78,10 +81,13 @@ class DumpsysDisplayParser:
       )
     supported_modes = supported_modes_match.group(1)
     matches = re.findall(
-        r'id=(\d+),.*?width=(\d+),.*?height=(\d+)', supported_modes
+        r'id=(\d+),.*?width=(\d+),.*?height=(\d+),.*?fps=([\d.]+)',
+        supported_modes,
     )
     return {
-        match[0]: DisplayResolution(int(match[1]), int(match[2]))
+        match[0]: DisplayResolution(
+            int(match[1]), int(match[2]), round(float(match[3]), 2)
+        )
         for match in matches
     }
 
@@ -166,12 +172,17 @@ class DumpsysDisplayParser:
       mBaseDisplayInfo=DisplayInfo{"Built-in Screen", displayId 0, ...
     """
     display_info_lines = self._get_base_display_info()
-    display_id_match = (
-        f'displayId {display_id}' if display_id else 'Built-in Screen'
-    )
-    display_info_lines = [
-        line for line in display_info_lines if display_id_match in line
-    ]
+    if display_id:
+      display_id_match = f'displayId {display_id}'
+      display_info_lines = [
+          line for line in display_info_lines if display_id_match in line
+      ]
+    else:
+      display_id_match = 'type INTERNAL'
+      display_info_lines = [
+          line for line in display_info_lines if 'type INTERNAL' in line
+      ]
+
     if len(display_info_lines) != 1:
       raise ValueError(
           f'Expected 1 display info line for {display_id_match}, but got'
@@ -183,5 +194,5 @@ class DumpsysDisplayParser:
     """Returns the display info lines for all external displays."""
     display_info_lines = self._get_base_display_info()
     return [
-        line for line in display_info_lines if 'Built-in Screen' not in line
+        line for line in display_info_lines if 'type INTERNAL' not in line
     ]

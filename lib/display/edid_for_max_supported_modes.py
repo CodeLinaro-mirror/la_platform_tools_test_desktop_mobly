@@ -42,6 +42,14 @@ class EdidForMaxMode:
         f"  EDID Data: {self.Edid.name if self.Edid else 'Not available'}"
     )
 
+edid_4k_60hz_timings = EdidForMaxMode(
+    Hactive=3840,
+    Vactive=2160,
+    RefreshRate=60,
+    refresh_rate_tolerance_hz=1,
+    Edid=edids_list.HP_Spectre_32,
+)
+
 edid_4k_160Hz_Timings = EdidForMaxMode(
     Hactive=3840,
     Vactive=2160,
@@ -56,15 +64,4 @@ edid_8k_30Hz_Timings = EdidForMaxMode(
     RefreshRate=30,
     refresh_rate_tolerance_hz=1,
     Edid=edids_list.DELL_UP3218K,
-)
-
-# TODO(b/504628067): Replace `edid_sapphire_dummy_8k_160hz_timings` with the
-# EDID for Sapphire once one is available UNLESS one of the above EDIDs is
-# sufficient.
-edid_sapphire_dummy_8k_160hz_timings = EdidForMaxMode(
-    Hactive=7680,
-    Vactive=4320,
-    RefreshRate=160,
-    refresh_rate_tolerance_hz=1,
-    Edid=edids_list.SAPPHIRE_DUMMY_EDID,
 )

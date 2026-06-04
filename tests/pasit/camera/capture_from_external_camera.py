@@ -56,8 +56,10 @@ class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
 
   def teardown_test(self):
     """Handle the teardown for the test."""
-    self._cleanup_files()
-    super().teardown_test()
+    try:
+      self._cleanup_files()
+    finally:
+      super().teardown_test()
 
   @functools.with_variants(
       photo=(pasit_camera.PasitCamera.Mode.PHOTO,),

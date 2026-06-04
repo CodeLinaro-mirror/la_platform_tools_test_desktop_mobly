@@ -18,6 +18,7 @@ import logging
 
 from lib.pasit import hid_keys
 from mobly import asserts
+from mobly import signals
 from mobly import test_runner
 from pasit.component import pasit_hid_base_test
 
@@ -60,14 +61,12 @@ class PasitHIDKeyboardTest(pasit_hid_base_test.PasitHIDBaseTest):
       keys: The list of keys to verify.
     """
     all_expected_keys = []
-    failed_keys = []
     for key in keys:
       try:
         self.emulator.keypress([key])
       except Exception as e:  # pylint: disable=broad-except
         logging.exception('Failed to emulate keypress %s: %s', key, e)
-        failed_keys.append(key)
-        continue
+        raise signals.TestError('Emulator failed to emulate some keys.')
       all_expected_keys.extend(self.hid.get_expected_key_events(key))
 
     all_captured_keys = self.helper.wait_for_captured_events(
@@ -75,9 +74,6 @@ class PasitHIDKeyboardTest(pasit_hid_base_test.PasitHIDBaseTest):
     )
 
     asserts.assert_equal(all_expected_keys, all_captured_keys)
-    asserts.assert_equal(
-        [], failed_keys, f'Failed to capture keys: {failed_keys}'
-    )
 
 
 if __name__ == '__main__':

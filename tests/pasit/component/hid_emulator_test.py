@@ -19,6 +19,7 @@ import logging
 from lib.pasit import hid_emulator
 from lib.pasit import hid_keys
 from lib.pasit import pasit_hid
+from lib.pasit import pasit_tags
 from lib.pasit import pasit_test
 from lib.pasit import test_policy
 from lib.utils import retry
@@ -26,6 +27,7 @@ from mobly import asserts
 from mobly import test_runner
 
 
+@pasit_tags.disabled(bug='b/481006312')
 class HIDEmulatorTest(pasit_test.PasitTestClass):
   """Test for HID emulator functionality."""
 

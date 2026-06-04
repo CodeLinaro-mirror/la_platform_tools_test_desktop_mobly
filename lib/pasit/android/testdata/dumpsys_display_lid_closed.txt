@@ -614,11 +614,6 @@ HighBrightnessModeController:
   width*height=1920*1080
   mHdrBoostDisabled=true
   mHighBrightnessModeMetadata=null
-NormalBrightnessModeController:
-  mAutoBrightnessEnabled=false
-  mAmbientLux=3.4028235E38
-  mMaxBrightness=1.0
-  mMaxBrightnessLimits={}
 
 No Reduce Bright Colors Adjustments
 

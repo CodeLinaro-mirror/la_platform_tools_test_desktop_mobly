@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Test that plugs in dock when DUT is in different states."""
+"""Tests that verify dock plug and unplug scenarios in different DUT states."""
 
 import logging
 
@@ -22,6 +22,7 @@ from lib.pasit import dut_state_manager
 from lib.pasit import pasit_display
 from lib.pasit import pasit_network
 from lib.pasit import pasit_storage
+from lib.pasit import pasit_tags
 from lib.pasit import pasit_test
 from lib.pasit import test_policy
 from lib.utils import functools
@@ -42,8 +43,9 @@ from pasit.dock import dock_base_test
     ],
 )
 @functools.generate_tests
-class PlugInDockTest(dock_base_test.DockBaseTest):
-  """Tests functionality when attaching a dock with connected peripherals."""
+@pasit_tags.unstable(bug='b/394361219')
+class PlugUnplugDockTest(dock_base_test.DockBaseTest):
+  """Tests functionality when plugging and unplugging a dock."""
 
   display: pasit_display.PasitDisplay
   network: pasit_network.PasitNetwork
@@ -65,14 +67,15 @@ class PlugInDockTest(dock_base_test.DockBaseTest):
       self.network.cleanup()
     super().teardown_class()  # pylint:disable=attribute-error
 
+  @pasit_tags.disabled(bug='b/489083801', test_regex='reboot$')
   @functools.with_variants(
       suspend=(dut_state_manager.PowerAction.SUSPEND,),
       shutdown=(dut_state_manager.PowerAction.SHUTDOWN,),
       # TODO: b/489083801 - DUT not online within the
       # expected timeout 180 seconds after reboot
-      # reboot=(dut_state_manager.PowerAction.REBOOT,),
+      reboot=(dut_state_manager.PowerAction.REBOOT,),
   )
-  def test_plug_in_dock_and_then(
+  def test_plug_in_dock_then(
       self, action_after_plug_in_dock: dut_state_manager.PowerAction
   ):
     """Scenario: Plug dock while ON, then cycle to target power state."""
@@ -95,27 +98,67 @@ class PlugInDockTest(dock_base_test.DockBaseTest):
       self._plug_in_dock_peripherals()
     self._verify_dock_peripherals()
 
-  def _plug_in_dock_peripherals(self):
-    """plug in all dock peripherals."""
-    self.plug_in_device_via_dock(self.DEVICE_TYPE_MONITOR)
-    self.plug_in_device_via_dock(self.DEVICE_TYPE_NETWORK)
-    self.plug_in_device_via_dock(self.DEVICE_TYPE_STORAGE)
+  @functools.with_variants(
+      on=(dut_state_manager.PowerState.ON,),
+      suspended=(dut_state_manager.PowerState.SUSPEND,),
+  )
+  def test_unplug_dock_when_dut(self, state: dut_state_manager.PowerState):
+    """Unplug/replug test across different power states."""
+    self._plug_in_dock_peripherals(plug_into_dut=False)
+    self.plug_in_dock()
+    with dut_state_manager.EnterStateAndReturnToPowerOn(self.dut, state):
+      self.unplug_dock()
+    self.plug_in_dock()
+    self._verify_dock_peripherals()
+
+  def _plug_in_dock_peripherals(self, plug_into_dut: bool = True)-> None:
+    """Plugs in peripherals to the docking station.
+
+    Args:
+      plug_into_dut: If True, peripherals are plugged into the DUT via the dock.
+        If False, peripherals are connected to the dock itself.
+    """
+    logging.info('Plugging in dock peripherals to the docking station.')
+    peripheral_types = [
+        self.DEVICE_TYPE_MONITOR,
+        self.DEVICE_TYPE_NETWORK,
+        self.DEVICE_TYPE_STORAGE,
+    ]
+    for device_type in peripheral_types:
+      if plug_into_dut:
+        self.plug_in_device_via_dock(device_type)
+      else:
+        self.passport_host.connect_devices_by_type(
+            source_device_type=self.DEVICE_TYPE_DOCK,
+            destination_device_type=device_type,
+        )
 
   def _verify_dock_peripherals(self):
     """Verifies dock power and peripherals connectivity."""
+    logging.info('Verifying all peripherals.')
+    failed_peripherals = []
+
     self.verify_dut_powered()
-    self._verify_external_storage_mounted('External storage not mounted.')
+
+    if not self._is_external_storage_mounted():
+      failed_peripherals.append('External Storage')
+
     is_display_setup_correct, error_message = (
         self.helper.is_display_setup_correct(expected_display_count=2)
     )
-    asserts.assert_true(
-        is_display_setup_correct,
-        'Display count is not 2, expected 1 internal + 1 external '
-        'displays.',
-        extras=error_message)
-    self._verify_dock_ethernet_interface_is_active()
+    if not is_display_setup_correct:
+      failed_peripherals.append(f'Display ({error_message})')
 
-  def _verify_dock_ethernet_interface_is_active(self):
+    if not self._is_dock_ethernet_interface_active():
+      failed_peripherals.append('Ethernet Interface')
+
+    asserts.assert_false(
+        failed_peripherals,
+        f'Peripheral verification failed for: {", ".join(failed_peripherals)}'
+    )
+
+  def _is_dock_ethernet_interface_active(self) -> bool:
+    """Returns True if the ethernet interface is active, False otherwise."""
     networks = self.network.get_network_infos()
     active_eth_count = sum(
         1
@@ -123,20 +166,20 @@ class PlugInDockTest(dock_base_test.DockBaseTest):
         if n.name.lower().startswith('eth')
         and n.state == pasit_network.NetworkState.UP
     )
-    asserts.assert_equal(
-        active_eth_count,
-        1,
-        f'Expected 1 active Ethernet, found {active_eth_count}.',
-    )
+    return active_eth_count == 1
+    logging.info('Found %d active ethernet interfaces.', active_eth_count)
 
-  def _verify_external_storage_mounted(self, message: str):
+  def _is_external_storage_mounted(self) -> bool:
+    """Returns True if external storage is mounted, False otherwise."""
     mount_point = retry.retry(
         self.storage.get_external_mount_point,
-        until=lambda mount_point: mount_point is not None,
+        until=lambda mount_point: mount_point,  # check if not empty
         policy=test_policy.StorageTestPolicy.EXTERNAL_STORAGE_MOUNTED_RETRY_POLICY,
     )
-    asserts.assert_true(mount_point, message)
-    logging.info('External storage mounted at: %s.', mount_point)
+    if mount_point:
+      logging.info('External storage mounted at: %s.', mount_point)
+      return True
+    return False
 
 
 if __name__ == '__main__':
