@@ -16,18 +16,20 @@
 
 from collections.abc import MutableSequence
 import datetime
+from typing import TypeAlias
 
+from lib.pasit.android import android_ui_tools
 from lib.pasit.base import base_pasit_camera
 from lib.utils import retry
 from mobly.controllers import android_device
+from mobly.snippet import errors
 
-Mode = base_pasit_camera.BasePasitCamera.Mode
+CameraError: TypeAlias = base_pasit_camera.BasePasitCamera.Error
+Mode: TypeAlias = base_pasit_camera.BasePasitCamera.Mode
 
 
 class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
   """PasitCamera for Android devices."""
-
-  _CAMERA_APP_PACKAGE_NAME = 'com.google.android.desktop.camera'
 
   _CAMERA_APP_START_RECORDING_BUTTON_DESCRIPTION = 'Start recording'
   _CAMERA_APP_STOP_RECORDING_BUTTON_DESCRIPTION = 'Stop recording'
@@ -53,6 +55,13 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
       Mode.PHOTO: 'android.media.action.STILL_IMAGE_CAMERA',
   }
 
+  def __init__(self, controller: android_device.AndroidDevice):
+    super().__init__(controller)
+    self.ui_tools = android_ui_tools.AndroidUITools(self.controller)
+    self.package_name = self.ui_tools.get_app_package_name(
+        android_ui_tools.BaseUIApplication.CAMERA
+    )
+
   def launch_camera_app(
       self,
       mode: Mode = Mode.PHOTO,
@@ -62,26 +71,30 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
         'start',
         '-a',
         self._camera_app_action[mode],
-        self._CAMERA_APP_PACKAGE_NAME,
+        self.package_name,
+        '--display 0',  # always launch camera app on internal display
     ])
-    return self.controller.ui(pkg=self._CAMERA_APP_PACKAGE_NAME).wait.exists(
-        timeout=datetime.timedelta(seconds=5)
-    )
+    try:
+      return self.ui_tools.wait_app_open(
+          android_ui_tools.BaseUIApplication.CAMERA
+      )
+    except Exception as e:  # pylint: disable=broad-except
+      raise CameraError('Failed to launch camera app') from e
 
   def close_camera_app(self):
     # Instruct the Activity Manager(am) to terminate all processes associated
     # with the camera app (uniquely identified by package name
     # com.google.android.desktop.camera).
-    self.controller.adb.shell(
-        ['am', 'force-stop', self._CAMERA_APP_PACKAGE_NAME]
-    )
+    self.ui_tools.stop_app(android_ui_tools.BaseUIApplication.CAMERA)
 
   def get_connected_cameras(self) -> MutableSequence[str]:
     return [
         item
-        for item in self.controller.adb.shell(['ls', '/dev/video*'])
-        .decode('utf-8')
-        .split('\n')
+        for item in (
+            self.controller.adb.shell(['ls', '/dev/video*'])
+            .decode('utf-8')
+            .split('\n')
+        )
         if item
     ]
 
@@ -101,42 +114,65 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
     return bool(output)
 
   def switch_camera(self):
-    self.controller.ui(
-        pkg=self._CAMERA_APP_PACKAGE_NAME, desc='Switch camera'
-    ).click()
+    try:
+      clicked = retry.retry(
+          lambda: self.controller.ui(
+              pkg=self.package_name, desc='Switch camera'
+          ).click(),
+          policy=retry.RetryPolicy(max_tries=3, delay_seconds=1),
+          # Catch ApiError which is thrown by the snippet client when
+          # UI operations fail, covering StaleObjectException from Java.
+          exceptions=(errors.ApiError,),
+      )
+      if not clicked:
+        raise CameraError('Failed to click switch camera button')
+    except Exception as e:  # pylint: disable=broad-except
+      # Catching the exception here prevents less debuggable stale object
+      # exceptions from UIAutomator being reported as the error reason.
+      raise CameraError('Failed to click switch camera button') from e
 
   def switch_mode(self, mode: Mode) -> bool:
     # Both the photo and video mode buttons are in the same view. Clicking
     # either button toggles to the opposite mode.
     # Retry logic is used to click a button until the desired mode is active.
     retry.retry(
-        lambda: self.controller.ui(
-            pkg=self._CAMERA_APP_PACKAGE_NAME,
-            desc=self._switch_mode_button_description[mode],
-        ).click(),
+        lambda: self._click_switch_camera_button(mode),
         until=lambda _: self._mode_action_button_exists(mode),
-        max_tries=3,
-        delay_seconds=0,
+        # The policy is defined locally because it is implementation specific.
+        # Retry a few times in case the button was switched to the wrong mode.
+        policy=retry.RetryPolicy(max_tries=3, delay_seconds=0),
     )
     return self._mode_action_button_exists(mode)
 
   def take_photo(self):
-    self.controller.ui(
-        pkg=self._CAMERA_APP_PACKAGE_NAME,
+    if not self.controller.ui(
+        pkg=self.package_name,
         desc=self._CAMERA_APP_TAKE_PHOTO_BUTTON_DESCRIPTION,
-    ).click()
+    ).click():
+      raise CameraError('Failed to click take photo button')
 
   def start_recording_video(self):
-    self.controller.ui(
-        pkg=self._CAMERA_APP_PACKAGE_NAME,
+    if not self.controller.ui(
+        pkg=self.package_name,
         desc=self._CAMERA_APP_START_RECORDING_BUTTON_DESCRIPTION,
-    ).click()
+    ).click():
+      raise CameraError('Failed to click start recording video button')
 
   def stop_recording_video(self):
-    self.controller.ui(
-        pkg=self._CAMERA_APP_PACKAGE_NAME,
+    if not self.controller.ui(
+        pkg=self.package_name,
         desc=self._CAMERA_APP_STOP_RECORDING_BUTTON_DESCRIPTION,
-    ).click()
+    ).click():
+      raise CameraError('Failed to click stop recording video button')
+
+  def is_recording_video(self, timeout_seconds: int = 1) -> bool:
+    try:
+      return self.controller.ui(
+          pkg=self.package_name,
+          desc=self._CAMERA_APP_STOP_RECORDING_BUTTON_DESCRIPTION,
+      ).wait.exists(timeout=datetime.timedelta(seconds=timeout_seconds))
+    except Exception as e:  # pylint: disable=broad-except
+      raise CameraError('Failed to check if recording video') from e
 
   def get_files_path(self) -> str:
     return self._CAMERA_APP_FILES_PATH
@@ -155,11 +191,34 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
 
     Returns:
       True if the mode action button exists, False otherwise.
+
+    Raises:
+      CameraError: If the mode action button cannot be determined.
     """
-    return self.controller.ui(
-        pkg=self._CAMERA_APP_PACKAGE_NAME,
-        desc=self._action_button_description[mode],
-    ).wait.exists(datetime.timedelta(seconds=timeout_seconds))
+    try:
+      return self.controller.ui(
+          pkg=self.package_name,
+          desc=self._action_button_description[mode],
+      ).wait.exists(datetime.timedelta(seconds=timeout_seconds))
+    except Exception as e:  # pylint: disable=broad-except
+      raise CameraError('Failed to check if mode action button exists') from e
 
   def maximize_camera_app_window(self):
-    self.controller.ui(desc='Maximize Camera').click()
+    self.ui_tools.maximize_app_window(android_ui_tools.BaseUIApplication.CAMERA)
+
+  def _click_switch_camera_button(self, mode: Mode):
+    """Clicks the switch camera button.
+
+    Args:
+      mode: The capture mode to switch the camera for.
+
+    Raises:
+      CameraError: If the switch camera button cannot be clicked.
+    """
+    try:
+      self.controller.ui(
+          pkg=self.package_name,
+          desc=self._switch_mode_button_description[mode],
+      ).click()
+    except Exception as e:  # pylint: disable=broad-except
+      raise CameraError('Failed to click switch camera button') from e

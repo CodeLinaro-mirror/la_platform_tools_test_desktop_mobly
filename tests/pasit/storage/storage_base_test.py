@@ -14,45 +14,72 @@
 
 """Base test for tests that use external storage."""
 
+from collections.abc import MutableSequence
 import logging
 
 from lib.pasit import pasit_storage
 from lib.pasit import pasit_test
+from lib.pasit import peripheral_connector
+from lib.pasit import test_policy
 from lib.utils import retry
 from mobly import asserts
 from mobly import signals
-
-
-_UNMOUNT_RETRY_INTERVAL_SECONDS = 1
-_UNMOUNT_MAX_TRIES = 10
-
-_MOUNT_RETRY_INTERVAL_SECONDS = 2
-_MOUNT_MAX_TRIES = 10
 
 
 class StorageBaseTest(pasit_test.PasitTestClass):
   """Base test for tests that use external storage."""
 
   storage: pasit_storage.PasitStorage
+  connector: peripheral_connector.PeripheralConnector
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_STORAGE
 
   def setup_class(self):
-    """Handle the setup for the test.
-
-    Create PasitStorage for the interacting with external storage.
-    """
     super().setup_class()
     self.storage = self.create(pasit_storage)
+    self.connector = peripheral_connector.PeripheralConnector(
+        self.passport_host
+    )
 
-  def plug_in_external_storage(self):
+  def plug_in_external_storage(
+      self,
+      connection_type: peripheral_connector.ConnectionType = peripheral_connector.ConnectionType.ANY,
+  ):
     """Emulate external storage plug in using passport."""
-    logging.info('Plugging in external storage')
-    self.passport_host.activate_device_by_type(self.DEVICE_TYPE_STORAGE)
+    storage_tag = self._get_storage_path_tag(connection_type)
 
-  def unplug_external_storage(self):
+    logging.info('Plugging in external storage')
+    self.passport_host.activate_device_by_type(
+        self.DEVICE_TYPE_STORAGE, storage_tag
+    )
+
+  def _get_storage_path_tag(
+      self,
+      connection_type: peripheral_connector.ConnectionType,
+  ) -> peripheral_connector.ConnectionTag | None:
+    """Gets the connection tag for the storage path and skips if not found."""
+    try:
+      return self.connector.get_peripheral_path_tag(
+          self.DEVICE_TYPE_STORAGE, connection_type
+      )
+    except (
+        peripheral_connector.PeripheralNotFoundError,
+        peripheral_connector.PeripheralPathNotFoundError,
+    ) as e:
+      asserts.skip(f'No storage path found: {e}')
+
+  def unplug_external_storage(
+      self,
+      connection_type: peripheral_connector.ConnectionType = peripheral_connector.ConnectionType.ANY,
+  ):
     """Emulate external storage unplug using passport."""
+    path_tag = self.connector.get_peripheral_path_tag(
+        self.DEVICE_TYPE_STORAGE, connection_type
+    )
+
     logging.info('Unplugging external storage')
-    self.passport_host.deactivate_device_by_type(self.DEVICE_TYPE_STORAGE)
+    self.passport_host.deactivate_device_by_type(
+        self.DEVICE_TYPE_STORAGE, path_tag
+    )
 
   def verify_external_storage_mounted_or_reformat(self, message: str) -> str:
     """Wait to mount, reformat and retry if failed.
@@ -64,19 +91,21 @@ class StorageBaseTest(pasit_test.PasitTestClass):
     Raises:
       TestError: If formatting external storage failed.
     """
+    blkdevs = self._try_get_external_storage_blkdevs()
+    if not blkdevs:
+      raise signals.TestError('No external storage device found.')
+    elif len(blkdevs) > 1:
+      raise signals.TestError(
+          f'Expected exactly one external storage disk, got {len(blkdevs)}:'
+          f' {blkdevs}.',
+      )
     mount_point = self._try_get_external_mount_point()
-
     if not mount_point:
       logging.info('External storage not mounted, formatting and trying again.')
       if not self.storage.format_external_storage():
         raise signals.TestError(
             'Formatting external storage failed: no USB storage device found.'
         )
-
-      # Unplug and replug the external storage to ensure that the storage is
-      # mounted after formatting.
-      self.unplug_external_storage()
-      self.plug_in_external_storage()
       mount_point = self._try_get_external_mount_point()
 
     asserts.assert_true(mount_point, message)
@@ -93,8 +122,16 @@ class StorageBaseTest(pasit_test.PasitTestClass):
     return retry.retry(
         self.storage.get_external_mount_point,
         until=lambda mount_point: mount_point,
-        delay_seconds=_MOUNT_RETRY_INTERVAL_SECONDS,
-        max_tries=_MOUNT_MAX_TRIES,
+        policy=test_policy.StorageTestPolicy.EXTERNAL_STORAGE_MOUNTED_RETRY_POLICY,
+    )
+
+  def _try_get_external_storage_blkdevs(self) -> MutableSequence[str]:
+    """Blocks until an external removable storage block device is found."""
+    logging.info('Waiting for external storage to be detected...')
+    return retry.retry(
+        self.storage.get_external_storage_blkdevs,
+        until=lambda blkdevs: blkdevs,
+        policy=test_policy.StorageTestPolicy.EXTERNAL_STORAGE_DETECTED_RETRY_POLICY,
     )
 
   def verify_external_storage_mounted(self, message: str) -> str:
@@ -114,14 +151,13 @@ class StorageBaseTest(pasit_test.PasitTestClass):
         retry.retry(
             lambda: self.storage.get_external_mount_point(),
             until=lambda mount_point: not mount_point,
-            delay_seconds=_UNMOUNT_RETRY_INTERVAL_SECONDS,
-            max_tries=_UNMOUNT_MAX_TRIES,
+            policy=test_policy.StorageTestPolicy.EXTERNAL_STORAGE_UNMOUNTED_RETRY_POLICY,
         ),
         message,
     )
     logging.info('External storage unmounted.')
 
-  def eject_external_storage(self) -> None:
+  def eject_external_storage(self) -> bool:
     """Eject external storage."""
     logging.info('Ejecting external storage...')
     if not self.storage.eject_external_storage():

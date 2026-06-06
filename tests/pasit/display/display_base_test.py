@@ -16,10 +16,13 @@
 
 import logging
 
+from lib.pasit import display_camera_mapper
 from lib.pasit import display_helper
 from lib.pasit import display_painter
 from lib.pasit import pasit_display
 from lib.pasit import pasit_test
+from lib.pasit import peripheral_connector
+from lib.pasit import test_policy
 from lib.utils import image
 from lib.utils import retry
 from mobly import asserts
@@ -31,7 +34,13 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
   display: pasit_display.PasitDisplay
   painter: display_painter.DisplayPainter
   helper: display_helper.DisplayHelper
+  camera_mapper: display_camera_mapper.DisplayCameraMapper
+  peripheral_connector: peripheral_connector.PeripheralConnector
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_MONITOR
+  reboot_policy = test_policy.DisplayTestPolicy.REBOOT_POLICY
+  camera_recording_policy = (
+      test_policy.DisplayTestPolicy.CAMERA_RECORDING_POLICY
+  )
 
   def setup_class(self):
     """Handle the setup for the test.
@@ -41,11 +50,15 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     super().setup_class()
     self.display = self.create(pasit_display)
     self.painter = self.create(display_painter)
+    self.peripheral_connector = peripheral_connector.PeripheralConnector(
+        self.passport_host
+    )
 
   def setup_test(self):
     """Handle the setup for the test."""
     super().setup_test()
-    self.helper = display_helper.DisplayHelper(
+    self.helper = display_helper.DisplayHelper(self.display)
+    self.camera_mapper = display_camera_mapper.DisplayCameraMapper(
         self.passport_host,
         self.display,
         self.painter,
@@ -53,8 +66,35 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     )
 
   def teardown_test(self):
-    self.painter.clean_color_on_display()
+    """Handle the teardown for the test."""
+    if self.dut.is_device_offline():
+      logging.warning('DUT is offline, skipping display teardown.')
+      super().teardown_test()
+      return
+
+    self.display.save_debug_info(self.current_test_info.output_path)
+    self.painter.safe_clean_color_on_display()
+
+    teardown_display_count_matches_expected = True
+    error_message = None
+    if hasattr(self, 'helper'):
+      self.passport_host.reset()
+      is_display_setup_correct, error_message = (
+          self.helper.is_display_setup_correct(expected_display_count=1)
+      )
+      if not is_display_setup_correct:
+        teardown_display_count_matches_expected = False
+        # ensure that reboot policy is triggered if the display count is not
+        # as expected.
+        self.mark_test_failed()
+
     super().teardown_test()
+    # Assert for the failure after super().teardown_test() which will trigger
+    # the reboot policy.
+    asserts.assert_true(
+        teardown_display_count_matches_expected,
+        error_message,
+    )
 
   def teardown_class(self):
     """Handle the teardown for the class."""
@@ -62,40 +102,110 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
       self.painter.cleanup()
     super().teardown_class()
 
-  def _plug_in_external_display(self):
+  def _get_display_path_tag(
+      self,
+      connection_type: peripheral_connector.ConnectionType,
+      min_display_count: int = 1,
+  ) -> peripheral_connector.ConnectionTag | None:
+    """Get the connection tag to use for the display path.
+
+    This will determine the tag to use when enabling/disabling the display. And
+    will skip the test if the display path cannot be determined.
+
+    Args:
+      connection_type: The type of connection to use for the display.
+      min_display_count: The minimum number of displays required for the test.
+
+    Returns:
+      The connection tag to use for the display.
+    """
+    try:
+      return self.peripheral_connector.get_peripheral_path_tag(
+          self.DEVICE_TYPE_MONITOR, connection_type, min_display_count
+      )
+    except (
+        peripheral_connector.PeripheralNotFoundError,
+        peripheral_connector.PeripheralPathNotFoundError,
+    ) as e:
+      asserts.skip(f'No display path found: {e}')
+    except peripheral_connector.PeripheralCountMismatchError as e:
+      asserts.skip(
+          f'Display count {e.peripheral_count} is less than minimum required'
+          f' count of {e.min_peripheral_count} displays for this test.'
+      )
+
+  def plug_in_external_displays(
+      self,
+      external_display_count: int,
+      connection_type: peripheral_connector.ConnectionType = peripheral_connector.ConnectionType.ANY,
+  ):
+    """Emulate multiple external display plug in using passport.
+
+    Skips the test if the number of monitors in the topology is less than the
+    given display count.
+
+    Args:
+      external_display_count: The number of external displays to plug in.
+      connection_type: The type of connection to use for the displays.
+    """
+    display_path_tag = self._get_display_path_tag(
+        connection_type, external_display_count
+    )
+    monitor_ids = self.peripheral_connector.get_peripheral_ids(
+        self.DEVICE_TYPE_MONITOR, display_path_tag
+    )
+
+    for monitor_id in monitor_ids[:external_display_count]:
+      logging.info('Plugging in external display %s', monitor_id)
+      self.passport_host.activate_device_by_id(monitor_id, display_path_tag)
+
+  def plug_in_external_display(
+      self,
+      connection_type: peripheral_connector.ConnectionType = peripheral_connector.ConnectionType.ANY,
+  ):
     """Emulate external display plug in using passport."""
+    display_path_tag = self._get_display_path_tag(connection_type)
+
     logging.info('Plugging in external display')
-    self.passport_host.activate_device_by_type(self.DEVICE_TYPE_MONITOR)
+    self.passport_host.activate_device_by_type(
+        self.DEVICE_TYPE_MONITOR, display_path_tag
+    )
 
-  def _unplug_external_display(self):
+  def unplug_external_display(
+      self,
+      connection_type: peripheral_connector.ConnectionType = peripheral_connector.ConnectionType.ANY,
+  ):
     """Emulate external display unplug using passport."""
+    display_path_tag = self._get_display_path_tag(connection_type)
+
     logging.info('Unplugging external display')
-    self.passport_host.deactivate_device_by_type(self.DEVICE_TYPE_MONITOR)
-
-  def _verify_display_count(self, expected_count: int, event_to_log: str):
-    """Verifies that the display count is equal to the expected count."""
-    asserts.assert_equal(
-        retry.retry(
-            self.display.get_display_count,
-            until=lambda count: count == expected_count,
-            max_tries=10,
-            delay_seconds=2,
-        ),
-        expected_count,
-        f'Display count is not {expected_count} {event_to_log}.',
-    )
-    asserts.assert_equal(
-        retry.retry(
-            lambda: len(self.display.get_display_ids()),
-            until=lambda ids_count: ids_count == expected_count,
-            max_tries=10,
-            delay_seconds=2,
-        ),
-        expected_count,
-        f'Display IDs count is not {expected_count} {event_to_log}.',
+    self.passport_host.deactivate_device_by_type(
+        self.DEVICE_TYPE_MONITOR, display_path_tag
     )
 
-  def _verify_captured_color(
+  def verify_display_count(
+      self,
+      expected_count: int,
+      event_to_log: str,
+      expected_off: list[pasit_display.PasitDisplay.DisplayId] | None = None,
+  ):
+    """Verifies that the display count and states are as expected.
+
+    Args:
+      expected_count: The expected number of displays.
+      event_to_log: The event to log for the verification.
+      expected_off: A list of display IDs expected to be OFF. All other detected
+        displays are expected to be ON.
+    """
+    is_display_setup_correct, error_message = (
+        self.helper.is_display_setup_correct(expected_count, expected_off)
+    )
+    asserts.assert_true(
+        is_display_setup_correct,
+        f'The display setup is not correct {event_to_log}: {error_message}',
+    )
+
+  def verify_captured_color(
       self,
       camera_id: str,
       expected_color: image.NamedColor,
@@ -109,16 +219,24 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     Args:
       camera_id: The camera ID to use for the verification.
       expected_color: The expected color to verify.
-      camera_capture_name: Prefix for the image name to use for the capture.
+      camera_capture_name: Prefix for the image name to use for the capture. The
+        capture will be saved as
+        {log_path}/{timestamp}_{camera_capture_name}_from_camera{camera_id}.
       failure_message: The message to use for the assertion if the verification
         fails.
     """
-    asserts.assert_true(
-        self.helper.try_match_color(
+
+    match_status = retry.retry(
+        lambda: self.camera_mapper.try_match_color(
             camera_id,
             expected_color,
-            f'{camera_capture_name}_from_camera{camera_id}',
+            f'{camera_capture_name}',
         ),
+        until=lambda status: status,
+        policy=test_policy.DisplayTestPolicy.MATCH_COLOR_RETRY_POLICY,
+    )
+    asserts.assert_true(
+        match_status,
         failure_message,
     )
     logging.info(
@@ -127,12 +245,58 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         expected_color.name,
     )
 
-  def _map_displays_to_cameras_with_retries(self) -> dict[str, str]:
-    """Maps the displays to cameras with retry every 10 seconds."""
+  def map_displays_to_cameras_with_retries(
+      self, display_ids: list[pasit_display.PasitDisplay.DisplayId] | None = None
+  ) -> dict[pasit_display.PasitDisplay.DisplayId, str]:
+    """Maps the displays to cameras with retry every 10 seconds.
+
+    Args:
+      display_ids: Optional list of display IDs to be mapped. If None,
+        defaults to all detected displays.
+
+    Returns:
+      A dictionary mapping PasitDisplay.DisplayId to camera.
+    """
     # TODO: b/431215234 - Remove the retry once the bug is fixed.
     return retry.retry(
-        self.helper.map_displays_to_cameras,
-        max_tries=3,
-        delay_seconds=10,
-        exceptions=(display_helper.MapDisplaysToCamerasError,),
+        lambda: self.camera_mapper.map_displays_to_cameras(display_ids),
+        policy=test_policy.DisplayTestPolicy.MAP_DISPLAYS_TO_CAMERAS_RETRY_POLICY,
+        exceptions=(display_camera_mapper.MapDisplaysToCamerasError,),
     )
+
+  def verify_external_display_colors(
+      self,
+      display_id_to_camera_id: dict[pasit_display.PasitDisplay.DisplayId, str],
+      external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+  ) -> None:
+    """Verifies that external displays show the correct colors.
+
+    Displays a sequence of colors on the provided external
+    displays and uses the corresponding cameras to verify the output.
+
+    Args:
+      display_id_to_camera_id: Mapping of display IDs to their camera IDs.
+      external_display_ids: List of external display IDs to be tested.
+    """
+
+    logging.info('Verifying background color on external display')
+    colors = [
+        image.NamedColor.RED,
+        image.NamedColor.GREEN,
+        image.NamedColor.BLUE,
+    ]
+
+    display_id_to_color = dict(zip(external_display_ids, colors))
+    for display_id, color in display_id_to_color.items():
+      self.painter.show_color_on_display(color.value, display_id)
+      self.capture_screenshots(
+          f'external_display_{display_id}_shows_{color.name}_after_lid_close'
+      )
+
+    for display_id, color in display_id_to_color.items():
+      self.verify_captured_color(
+          display_id_to_camera_id[display_id],
+          color,
+          f'{color}_on_external_{display_id}',
+          f'External display {display_id} failed to show {color}.',
+      )

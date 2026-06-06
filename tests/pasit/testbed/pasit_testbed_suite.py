@@ -14,12 +14,14 @@
 
 """A suite of tests that exercise PASIT testbed setup."""
 
+from lib.pasit.passport import passport_host
 from mobly import base_suite
 from mobly import config_parser
 from mobly import suite_runner
 from pasit.testbed import pasit_peripheral_test
 from pasit.testbed import pasit_servo_test
 from pasit.testbed import passport_host_test
+from pasit.testbed import typec_utc_smoke_test
 
 
 class PasitTestbedSuite(base_suite.BaseSuite):
@@ -30,15 +32,12 @@ class PasitTestbedSuite(base_suite.BaseSuite):
   """
 
   def setup_suite(self, config: config_parser.TestRunConfig):
-    self.add_test_class(
-        passport_host_test.PassportHostTest,
-    )
-    self.add_test_class(
-        pasit_servo_test.ServoTest,
-    )
-    self.add_test_class(
-        pasit_peripheral_test.PasitPeripheralTest,
-    )
+    passport_host.update_passport_host_config(config)
+
+    self.add_test_class(passport_host_test.PassportHostTest, config)
+    self.add_test_class(pasit_servo_test.ServoTest, config)
+    self.add_test_class(pasit_peripheral_test.PasitPeripheralTest, config)
+    self.add_test_class(typec_utc_smoke_test.UtcSmokeTest, config)
 
 
 def main() -> None:

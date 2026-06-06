@@ -20,6 +20,7 @@ python_test_host {
     name: "DesktopPASITStorageTests",
     main: "pasit_storage_suite.py",
     srcs: ["*.py"],
+    exclude_srcs: ["pasit_storage_import_test.py"],
     defaults: ["PASIT-defaults"],
     test_options: {
         unit_test: false,
@@ -28,12 +29,25 @@ python_test_host {
     },
     device_common_data: [
         // test APK module
-        ":mobly-bundled-snippets",
-        ":snippet-uiautomator",
+        ":PasitMergedSnippet",
     ],
     libs: [
         "py-pasit-storage",
         "py-pasit-file",
+        "py-peripheral-connector",
     ],
     pkg_path: "pasit/storage",
+}
+
+python_test_host {
+    name: "pasit_storage_import_test",
+    srcs: [
+        "pasit_storage_import_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "DesktopPASITStorageTests",
+    ],
 }

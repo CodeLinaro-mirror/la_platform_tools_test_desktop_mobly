@@ -14,164 +14,118 @@
 
 """Testing the System Bandwidth in supporting displays."""
 
-import time
-
+from display.utils import board_capabilities
 from display.utils import interface_types
-from display.utils import ucd_base_test
-from lib.pasit.passport import errors
+from display.utils import modetest_helper
+from display.utils import platform_info_helper
+from display.utils import ucd_test_base
+from lib.pasit.passport import passport_host
 from mobly import asserts
 from mobly import base_suite
 from mobly import config_parser
 from mobly import suite_runner
 
-PassportBaseError = errors.PassportBaseError
 
+class BwWithDisplaysTest(ucd_test_base.UcdTestBase):
+  """Test class for testing the system bandwidth with multiple displays."""
 
-class BwWithDisplaysTest(ucd_base_test.UcdBaseTest):
-  """Test class for testing the system bandwidth with multiple displays.
-
-  This class includes tests to verify the system's ability to handle an
-  increasing and decreasing number of displays, ensuring that each display is
-  correctly activated and managed.
-  """
-
-  def pre_run(self):
-    displays_range_arg_sets = [
-        (i,)
-        for i in range(1, self._UCD_ABSOLUTE_MAX_CONNECTED_DISPLAYS + 1)
-    ]
-
-    self.generate_tests(
-        test_logic=self.plug_n_at_once,
-        name_func=self.generate_test_name_plug_n_at_once,
-        arg_sets=displays_range_arg_sets,
-    )
-
-    self.generate_tests(
-        test_logic=self.increment_displays,
-        name_func=self.generate_test_name_increment_displays,
-        arg_sets=displays_range_arg_sets,
-    )
-
-    self.generate_tests(
-        test_logic=self.decrement_displays,
-        name_func=self.generate_test_name_decrement_displays,
-        arg_sets=displays_range_arg_sets,
-    )
-
-    self.generate_tests(
-        test_logic=self.toggle_mst_and_sbm,
-        name_func=self.generate_test_name_toggle_mst_sbm,
-        arg_sets=[(False, False), (False, True), (True, False), (True, True)],
-    )
-
-  def generate_test_name_increment_displays(self, display_count: int) -> str:
-    """Generates the test name for incrementing displays to a specific count."""
-    return f"test_increment_displays_to_{display_count}_displays"
-
-  def generate_test_name_decrement_displays(self, display_count: int) -> str:
-    """Generates the test name for decrementing displays to a specific count."""
-    return f"test_decrement_displays_from_{display_count}_displays"
-
-  def generate_test_name_plug_n_at_once(self, display_count: int) -> str:
-    """Generates the test name for plugging in and out displays at once."""
-    return f"test_plug_{display_count}_displays_at_once"
-
-  def generate_test_name_toggle_mst_sbm(self, is_mst: bool, is_sbm: bool) -> str:
-    """Generates the test name for toggling MST and SBM."""
-    return f"test_toggle_mst_{is_mst}_sbm_{is_sbm}"
-
-  def increment_displays(self, display_count: int):
-    """Tests the system's ability to handle an increasing number of displays.
-
-    This test gradually increases the number of attached displays by one,
-    verifying that the system can successfully activate and manage each
-    additional display.
-
-    Args:
-        max_display_count: The maximum number of displays to test up to.
-    """
-
-    self.skip_if_display_count_not_supported(display_count)
-
-    for i in range(display_count):
-      display_count_to_test = i + 1
-      self._ucd_manager.plug_additional_displays_to_active_displays(
-          additional_display_count=1,
-          force_mst=True,
-      )
-      self.check_all_screenshots_for_displays(display_count_to_test)
-
-  def decrement_displays(self, display_count: int):
-    """Tests the system's ability to handle a decreasing number of displays.
-
-    This test starts with the maximum number of supported displays, then
-    gradually removes one display at a time, verifying that the system
-    continues to function correctly with each reduction in the number of
-    active displays.
-
-    Args:
-        max_display_count: The maximum number of displays to test up to.
-    """
-    self.skip_if_display_count_not_supported(display_count)
-
-    self._ucd_manager.plug_additional_displays_to_active_displays(
-        display_count,
-        force_mst=True,
-    )
-
-    for i in range(display_count, 0, -1):
-      self.check_all_screenshots_for_displays(i)
-
-      self._ucd_manager.destroy_the_most_recently_attached_display(
-          force_mst=True
-      )
-
-  def plug_n_at_once(self, display_count: int):
-    """Tests the system's ability to plug in and out displays at once."""
-
-    self.skip_if_display_count_not_supported(display_count)
-
-    self._ucd_manager.plug_additional_displays_to_active_displays(
-        additional_display_count=display_count)
-    self.check_all_screenshots_for_displays(display_count)
-
-  def toggle_mst_and_sbm(self, is_mst: bool, is_sbm: bool):
-    """Tests the system's ability to toggle MST and SBM."""
+  def test_connected_display_max_bw(self):
+    """Test class for testing the connected Display Max BW."""
     asserts.skip_if(
         self._ucd_manager.interface_type != interface_types.InterfaceType.DP,
         "This test is only applicable to DP displays.",
     )
 
-    self._ucd_manager.unplug_and_destroy_all_displays()
+    original_spec, original_dsc = self._ucd_manager.get_dp_video_spec()
+    try:
+      # Setup UCD as a sink with required max resolution per model
+      model_name = platform_info_helper.get_current_model_name(self.dut)
+      model_caps = board_capabilities.get_model_display_capabilities(model_name)
+      asserts.assert_true(
+          model_caps,
+          f"No Display Capabilities found for model: '{model_name}'",
+      )
 
-    if not self.passport_host.video_tester_client.set_dp_link_capabilities(
-        mst=is_mst,
-        ss_sbm=is_sbm,
-        mst_sink_count=1,
-    ):
-      raise PassportBaseError("Failed to set DP link capabilities.")
-    time.sleep(5)
-    if not self.passport_host.video_tester_client.perform_attach_operation(True):
-      raise PassportBaseError("Failed to attach to the DUT.")
-    time.sleep(5)
+      self._ucd_manager.set_dp_video_spec(
+          model_caps.dp_spec, dsc=model_caps.dsc
+      )
+      edid_for_max_mode = model_caps.edid_for_max_mode
 
-    asserts.assert_true(
-        self._ucd_manager.are_displays_reporting_stream_info(1),
-        f"External displays is not active with MST={is_mst} and SBM={is_sbm}.",
-    )
-    self.check_all_screenshots_for_displays(1)
+      self._ucd_manager.replug_displays(
+          display_count=1,
+          wait_for_active=True,
+          displays_edids=[edid_for_max_mode.Edid],
+      )
+      streams = self._ucd_manager.get_active_displays()
+      asserts.assert_equal(
+          len(streams),
+          1,
+          "Number of valid streams do not match the number of ext displays"
+          " connected: 1",
+      )
+
+      # Verify the EDID on the connector matches what we expect.
+      _, connectors = modetest_helper.get_all_connectors_props(self.dut)
+      dut_edid = None
+      for _, props in connectors.items():
+        if props["connected"] and props["name"].startswith("DP"):
+          dut_edid = props["props"].get("EDID")
+          break
+      asserts.assert_is_not_none(
+          dut_edid, "Could not find EDID for connected DP."
+      )
+      expected_edid = "".join(edid_for_max_mode.Edid.edid_hex_string.split())
+      asserts.assert_equal(
+          dut_edid.lower(),
+          expected_edid.lower(),
+          "DUT EDID does not match the expected EDID. DUT EDID: "
+          f"{dut_edid}, Expected EDID: {expected_edid}",
+      )
+
+      requested_hactive = edid_for_max_mode.Hactive
+      requested_vactive = edid_for_max_mode.Vactive
+      requested_frame_rate_mhz = edid_for_max_mode.RefreshRate * 1000
+      refresh_rate_tolerance_mhz = (
+          edid_for_max_mode.refresh_rate_tolerance_hz * 1000
+      )
+
+      frame_rate_in_range = (
+          abs(streams[0].frame_rate - requested_frame_rate_mhz)
+          <= refresh_rate_tolerance_mhz
+      )
+
+      asserts.assert_true(
+          streams[0].hactive == requested_hactive
+          and streams[0].vactive == requested_vactive
+          and frame_rate_in_range,
+          "External display is not active with requested timings.\n"
+          f"Requested: Hactive={requested_hactive},"
+          f" Vactive={requested_vactive}, Refresh Rate"
+          f" ~{edid_for_max_mode.RefreshRate}Hz"
+          f" (+/- {edid_for_max_mode.refresh_rate_tolerance_hz}Hz)\n"
+          f"Actual: Hactive={streams[0].hactive},"
+          f" Vactive={streams[0].vactive}, Refresh Rate="
+          f"{streams[0].frame_rate / 1000.0:.2f}Hz"
+          f" ({streams[0].frame_rate}mHz)",
+      )
+
+      self.check_all_screenshots_for_displays(1)
+    finally:
+      self._ucd_manager.set_dp_video_spec(original_spec, original_dsc)
 
 
 class BwWithDisplaysTestSuite(base_suite.BaseSuite):
   """Test suite for testing the system bandwidth with displays."""
 
   def setup_suite(self, config: config_parser.TestRunConfig):
-    self.add_test_class(BwWithDisplaysTest)
+    passport_host.update_passport_host_config(config)
+
+    self.add_test_class(BwWithDisplaysTest, config)
 
 
 def main() -> None:
   suite_runner.run_suite_class()
+
 
 if __name__ == "__main__":
   main()

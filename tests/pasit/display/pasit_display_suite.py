@@ -14,9 +14,13 @@
 
 """PASIT Display Suite."""
 
+from lib.pasit.passport import passport_host
 from mobly import base_suite
 from mobly import config_parser
 from mobly import suite_runner
+from pasit.display import change_display_resolution
+from pasit.display import docked_mode_external_display
+from pasit.display import night_light
 from pasit.display import plug_in_external_display
 from pasit.display import shutdown_with_external_display
 from pasit.display import unplug_external_display
@@ -26,10 +30,23 @@ class PasitDisplaySuite(base_suite.BaseSuite):
   """PASIT Display Suite."""
 
   def setup_suite(self, config: config_parser.TestRunConfig):
-    self.add_test_class(unplug_external_display.UnplugExternalDisplayTest)
-    self.add_test_class(plug_in_external_display.PlugInExternalDisplayTest)
+    passport_host.update_passport_host_config(config)
+
     self.add_test_class(
-        shutdown_with_external_display.ShutdownWithExternalDisplayTest
+        unplug_external_display.UnplugExternalDisplayTest, config
+    )
+    self.add_test_class(
+        plug_in_external_display.PlugInExternalDisplayTest, config
+    )
+    self.add_test_class(
+        shutdown_with_external_display.ShutdownWithExternalDisplayTest, config
+    )
+    self.add_test_class(
+        change_display_resolution.ChangeDisplayResolutionTest, config
+    )
+    self.add_test_class(night_light.NightLightTest, config)
+    self.add_test_class(
+        docked_mode_external_display.DockedModeExternalDisplayTest, config
     )
 
 

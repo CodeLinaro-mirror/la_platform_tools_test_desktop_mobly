@@ -18,22 +18,31 @@ from typing import Optional
 
 from display.utils import compliance_tests_manager
 from display.utils import interface_types
-from display.utils import ucd_base_test
+from display.utils import platform_info_helper
 from display.utils import ucd_compliance_tests_lists
+from display.utils import ucd_test_base
+from lib.pasit.passport import passport_host
 from mobly import asserts
 from mobly import base_suite
 from mobly import config_parser
 from mobly import suite_runner
 
 
-class ComplianceTest(ucd_base_test.UcdBaseTest):
+class ComplianceTest(ucd_test_base.UcdTestBase):
   """Test class for running VESA compliance tests."""
+
+  board: str
+  model: str
 
   def pre_run(self):
     self.setup_generated_tests()
 
   def setup_class(self):
     super().setup_class()
+
+    self.board, self.model = platform_info_helper.get_current_board_model_names(
+        self.dut
+    )
 
   def _run_compliance_test(
       self, test_list, restrict_interface_type, test_name, test_filter=None
@@ -46,7 +55,9 @@ class ComplianceTest(ucd_base_test.UcdBaseTest):
       )
 
     asserts.assert_true(
-        self._ucd_manager.run_compliance_tests(test_list, test_filter),
+        self._ucd_manager.run_compliance_tests(
+            self.board, self.model, test_list, test_filter
+        ),
         f"{test_name} Failed.",
     )
 
@@ -155,7 +166,9 @@ class ComplianceTestSuite(base_suite.BaseSuite):
   """Compliance Test Suite."""
 
   def setup_suite(self, config: config_parser.TestRunConfig):
-    self.add_test_class(ComplianceTest)
+    passport_host.update_passport_host_config(config)
+
+    self.add_test_class(ComplianceTest, config)
 
 
 def main() -> None:

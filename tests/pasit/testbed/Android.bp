@@ -20,6 +20,7 @@ python_test_host {
     name: "DesktopPASITTestbedTests",
     main: "pasit_testbed_suite.py",
     srcs: ["*.py"],
+    exclude_srcs: ["pasit_testbed_import_test.py"],
     defaults: ["PASIT-defaults"],
     test_options: {
         unit_test: false,
@@ -28,8 +29,7 @@ python_test_host {
     },
     device_common_data: [
         // test APK module
-        ":mobly-bundled-snippets",
-        ":snippet-uiautomator",
+        ":PasitMergedSnippet",
         ":ColorFillTest",
         ":HidDeviceSnippet",
     ],
@@ -38,8 +38,26 @@ python_test_host {
         "py-pasit-camera",
         "py-pasit-display",
         "py-pasit-hid",
-        "py-display-painter",
+        "py-pasit-network",
         "py-display-helper",
+        "py-display-painter",
+        "py-display-camera-mapper",
+        "py-network-helper",
+        "py-peripheral-connector",
+        "py-typec-mobly-utils",
     ],
     pkg_path: "pasit/testbed",
+}
+
+python_test_host {
+    name: "pasit_testbed_import_test",
+    srcs: [
+        "pasit_testbed_import_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "DesktopPASITTestbedTests",
+    ],
 }

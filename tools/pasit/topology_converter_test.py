@@ -21,7 +21,6 @@ import unittest
 from unittest import mock
 
 from google.protobuf import json_format
-
 import topology_converter
 
 TEST_DATA = [
@@ -83,12 +82,37 @@ TEST_DATA = [
           type: CHILD_TYPE_2
 """,
         'dot': b"""digraph Topology {
-    "dut_hostname" [label="dut_hostname\nDUT"];
-    "child_1" [label="child_1\nSWITCH_FIXTURE"];
-    "child_2" [label="child_2\nMONITOR"];
-    "dut_hostname" -> "child_1" [label="CHILD_TYPE_1"];
-    "child_1" -> "child_2" [label="CHILD_TYPE_2"];
-}""",
+    node [shape=plain];
+    ranksep = 1.2;
+  "dut_hostname" [label=<
+              <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
+                  <TR><TD>dut_hostname<BR/>DUT</TD></TR>
+                  
+              </TABLE>>];
+
+          "child_1" [label=<
+              <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
+                  <TR><TD>child_1<BR/>SWITCH_FIXTURE</TD></TR>
+                  
+              </TABLE>>];
+
+          "child_2" [label=<
+              <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
+                  <TR><TD>child_2<BR/>MONITOR</TD></TR>
+                  
+              </TABLE>>];
+
+          "dut_hostname" -> "child_1" [
+            labeldistance="10",
+            
+          ];
+
+        "child_1" -> "child_2" [
+            labeldistance="10",
+            
+          ];
+
+        }""",
     },
     {
         'name': 'multiple_paths',
@@ -170,15 +194,53 @@ TEST_DATA = [
           type: CHILD_TYPE_3
 """,
         'dot': b"""digraph Topology {
-    "dut_hostname" [label="dut_hostname\nDUT"];
-    "child_1" [label="child_1\nSWITCH_FIXTURE"];
-    "child_2" [label="child_2\nMONITOR"];
-    "child_3" [label="child_3\nSWITCH_FIXTURE"];
-    "dut_hostname" -> "child_1" [label="CHILD_TYPE_1"];
-    "child_1" -> "child_2" [label="CHILD_TYPE_2"];
-    "child_3" -> "child_2" [label="CHILD_TYPE_2_ALTERNATE_PATH"];
-    "dut_hostname" -> "child_3" [label="CHILD_TYPE_3"];
-}""",
+    node [shape=plain];
+    ranksep = 1.2;
+  "dut_hostname" [label=<
+              <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
+                  <TR><TD>dut_hostname<BR/>DUT</TD></TR>
+                  
+              </TABLE>>];
+
+          "child_1" [label=<
+              <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
+                  <TR><TD>child_1<BR/>SWITCH_FIXTURE</TD></TR>
+                  
+              </TABLE>>];
+
+          "child_2" [label=<
+              <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
+                  <TR><TD>child_2<BR/>MONITOR</TD></TR>
+                  
+              </TABLE>>];
+
+          "child_3" [label=<
+              <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
+                  <TR><TD>child_3<BR/>SWITCH_FIXTURE</TD></TR>
+                  
+              </TABLE>>];
+
+          "dut_hostname" -> "child_1" [
+            labeldistance="10",
+            
+          ];
+
+        "child_1" -> "child_2" [
+            labeldistance="10",
+            
+          ];
+
+        "child_3" -> "child_2" [
+            labeldistance="10",
+            
+          ];
+
+        "dut_hostname" -> "child_3" [
+            labeldistance="10",
+            
+          ];
+
+        }""",
     },
     {
         'name': 'circular_topology',
@@ -246,13 +308,42 @@ TEST_DATA = [
           type: CHILD_TYPE_CIRCULAR_PATH
 """,
         'dot': b"""digraph Topology {
-    "dut_hostname" [label="dut_hostname\nDUT"];
-    "child_1" [label="child_1\nSWITCH_FIXTURE"];
-    "child_2" [label="child_2\nMONITOR"];
-    "dut_hostname" -> "child_1" [label="CHILD_TYPE_1"];
-    "child_1" -> "child_2" [label="CHILD_TYPE_2"];
-    "child_2" -> "dut_hostname" [label="CHILD_TYPE_CIRCULAR_PATH"];
-}""",
+    node [shape=plain];
+    ranksep = 1.2;
+  "dut_hostname" [label=<
+              <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
+                  <TR><TD>dut_hostname<BR/>DUT</TD></TR>
+                  
+              </TABLE>>];
+
+          "child_1" [label=<
+              <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
+                  <TR><TD>child_1<BR/>SWITCH_FIXTURE</TD></TR>
+                  
+              </TABLE>>];
+
+          "child_2" [label=<
+              <TABLE BORDER="2" CELLBORDER="1" CELLSPACING="0">
+                  <TR><TD>child_2<BR/>MONITOR</TD></TR>
+                  
+              </TABLE>>];
+
+          "dut_hostname" -> "child_1" [
+            labeldistance="10",
+            
+          ];
+
+        "child_1" -> "child_2" [
+            labeldistance="10",
+            
+          ];
+
+        "child_2" -> "dut_hostname" [
+            labeldistance="10",
+            
+          ];
+
+        }""",
     },
 ]
 
@@ -342,6 +433,58 @@ class TopologyConverterTest(unittest.TestCase):
           validate_mock_popen(
               mock_popen, mock_process, self.test_graph_file, dot_data
           )
+
+  def test_json_formatting(self):
+    JSON_FORMATTING_TEST_DATA = [
+        {
+            'name': 'no_port',
+            'json': """{
+  "devices": [
+    {
+      "id": "dock",
+      "type": "DOCKING_STATION",
+      "rpm": {
+        "powerunitName": "192.168.231.110",
+        "powerunitOutlet": "1",
+        "powerunitType": "TYPE_IP9850"
+      }
+    }
+  ]
+}
+""",
+        },
+        {
+            'name': 'with_port',
+            'json': """{
+  "devices": [
+    {
+      "id": "dock",
+      "type": "DOCKING_STATION",
+      "rpm": {
+        "powerunitName": "my-rpm-hostname:80",
+        "powerunitOutlet": "2",
+        "powerunitType": "TYPE_IP9850"
+      }
+    }
+  ]
+}
+""",
+        },
+    ]
+    for _, case in enumerate(JSON_FORMATTING_TEST_DATA):
+      json_data = case['json']
+      with self.subTest(name=f'test_case_{case["name"]}'):
+        with open(self.test_json_file, 'w') as f:
+          f.write(json_data)
+        parsed = topology_converter.parse_json(self.test_json_file)
+        topology_converter.write_to_json(parsed, self.test_json_file)
+        with open(self.test_json_file, 'r') as f:
+          back_to_json = f.read()
+        # compare after stripping whitespace and newlines
+        self.assertEqual(
+            back_to_json.strip('\n').strip(' '),
+            json_data.strip('\n').strip(' '),
+        )
 
 
 def setup_mock_popen(mock_popen):

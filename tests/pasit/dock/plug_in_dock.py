@@ -1,0 +1,143 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Test that plugs in dock when DUT is in different states."""
+
+import logging
+
+from android.platform.test.annotations import DesktopTest
+from lib.pasit import display_helper
+from lib.pasit import dut_state_manager
+from lib.pasit import pasit_display
+from lib.pasit import pasit_network
+from lib.pasit import pasit_storage
+from lib.pasit import pasit_test
+from lib.pasit import test_policy
+from lib.utils import functools
+from lib.utils import retry
+from mobly import asserts
+from mobly import test_runner
+from pasit.dock import dock_base_test
+
+
+@DesktopTest(
+    cujs=[
+        'b/378774075',  # Ethernet interface provided by docking station
+        'b/471032860',  # Dock/peripherals work after boot/reboot/suspend/resume
+        'b/471033476',  # Common peripherals function through dock
+        'b/498337108',  # Displays work after startup, resume and reboot
+        'b/498338005',  # Connect external displays via dock
+        'b/498337466',  # Connect to an external display
+    ],
+)
+@functools.generate_tests
+class PlugInDockTest(dock_base_test.DockBaseTest):
+  """Tests functionality when attaching a dock with connected peripherals."""
+
+  display: pasit_display.PasitDisplay
+  network: pasit_network.PasitNetwork
+  storage: pasit_storage.PasitStorage
+  helper: display_helper.DisplayHelper
+  requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_NETWORK
+
+  def setup_class(self):
+    """Handle setup: initialize peripherals."""
+    super().setup_class()  # pylint:disable=attribute-error
+    self.display = self.create(pasit_display)
+    self.storage = self.create(pasit_storage)
+    self.network = self.create(pasit_network)
+    self.helper = display_helper.DisplayHelper(self.display)
+
+  def teardown_class(self):
+    """Handle teardown: cleanup network."""
+    if hasattr(self, 'network'):
+      self.network.cleanup()
+    super().teardown_class()  # pylint:disable=attribute-error
+
+  @functools.with_variants(
+      suspend=(dut_state_manager.PowerAction.SUSPEND,),
+      shutdown=(dut_state_manager.PowerAction.SHUTDOWN,),
+      # TODO: b/489083801 - DUT not online within the
+      # expected timeout 180 seconds after reboot
+      # reboot=(dut_state_manager.PowerAction.REBOOT,),
+  )
+  def test_plug_in_dock_and_then(
+      self, action_after_plug_in_dock: dut_state_manager.PowerAction
+  ):
+    """Scenario: Plug dock while ON, then cycle to target power state."""
+    self._plug_in_dock_peripherals()
+    dut_state_manager.execute_power_action(self.dut, action_after_plug_in_dock)
+    self._verify_dock_peripherals()
+
+  @functools.with_variants(
+      on=(dut_state_manager.PowerState.ON,),
+      off=(dut_state_manager.PowerState.OFF,),
+      suspended=(dut_state_manager.PowerState.SUSPEND,),
+  )
+  def test_plug_in_dock_when_dut(
+      self, state_when_plug_dock: dut_state_manager.PowerState
+  ):
+    """Scenario: Change DUT state first, then plug dock while in that state."""
+    with dut_state_manager.EnterStateAndReturnToPowerOn(
+        self.dut, state_when_plug_dock
+    ):
+      self._plug_in_dock_peripherals()
+    self._verify_dock_peripherals()
+
+  def _plug_in_dock_peripherals(self):
+    """plug in all dock peripherals."""
+    self.plug_in_device_via_dock(self.DEVICE_TYPE_MONITOR)
+    self.plug_in_device_via_dock(self.DEVICE_TYPE_NETWORK)
+    self.plug_in_device_via_dock(self.DEVICE_TYPE_STORAGE)
+
+  def _verify_dock_peripherals(self):
+    """Verifies dock power and peripherals connectivity."""
+    self.verify_dut_powered()
+    self._verify_external_storage_mounted('External storage not mounted.')
+    is_display_setup_correct, error_message = (
+        self.helper.is_display_setup_correct(expected_display_count=2)
+    )
+    asserts.assert_true(
+        is_display_setup_correct,
+        'Display count is not 2, expected 1 internal + 1 external '
+        'displays.',
+        extras=error_message)
+    self._verify_dock_ethernet_interface_is_active()
+
+  def _verify_dock_ethernet_interface_is_active(self):
+    networks = self.network.get_network_infos()
+    active_eth_count = sum(
+        1
+        for n in networks.values()
+        if n.name.lower().startswith('eth')
+        and n.state == pasit_network.NetworkState.UP
+    )
+    asserts.assert_equal(
+        active_eth_count,
+        1,
+        f'Expected 1 active Ethernet, found {active_eth_count}.',
+    )
+
+  def _verify_external_storage_mounted(self, message: str):
+    mount_point = retry.retry(
+        self.storage.get_external_mount_point,
+        until=lambda mount_point: mount_point is not None,
+        policy=test_policy.StorageTestPolicy.EXTERNAL_STORAGE_MOUNTED_RETRY_POLICY,
+    )
+    asserts.assert_true(mount_point, message)
+    logging.info('External storage mounted at: %s.', mount_point)
+
+
+if __name__ == '__main__':
+  test_runner.main()

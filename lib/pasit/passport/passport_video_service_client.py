@@ -14,6 +14,7 @@
 
 """Passport Video service client."""
 
+from __future__ import annotations
 import logging
 import time
 from chromiumos.test.lab.api.passport import video_tester_service_pb2
@@ -27,14 +28,15 @@ class PassportVideoServiceClient:
 
   def __init__(self, server_address: str):
     self._channel = grpc.insecure_channel(
-      server_address,
-      options=[
-        ('grpc.max_send_message_length', 64*1024*1024), # 64MB
-        ('grpc.max_receive_message_length', 64*1024*1024), # 64MB
-      ],
+        server_address,
+        options=[
+            ("grpc.max_send_message_length", 256 * 1024 * 1024),  # 256MB
+            ("grpc.max_receive_message_length", 256 * 1024 * 1024),  # 256MB
+        ],
     )
     self._stub = video_tester_service_pb2_grpc.VideoTesterServiceStub(
-        self._channel)
+        self._channel
+    )
     self._tester_id = None
 
   def _ensure_tester_open(self):
@@ -182,8 +184,7 @@ class PassportVideoServiceClient:
 
     return retry.retry(
         _get_stream_info,
-        max_tries=timeout_sec,
-        delay_seconds=0,
+        retry.RetryPolicy(max_tries=timeout_sec, delay_seconds=0),
         exceptions=(grpc.RpcError,),
     )
 
@@ -214,6 +215,8 @@ class PassportVideoServiceClient:
       mst_sink_count: int | None = None,
       scrambler_seed: int | None = None,
       max_lane: int | None = None,
+      video_spec: video_tester_service_pb2.VideoSpecification | None = None,
+      dsc: bool | None = None,
   ) -> bool:
     """Sets the DP link parameters for the open video tester.
 
@@ -223,23 +226,31 @@ class PassportVideoServiceClient:
         mst_sink_count: Number of MST sinks.
         scrambler_seed: Scrambler seed value.
         max_lane: Maximum lane count.
+        video_spec: The video specification to apply.
+        dsc: Enable or disable Display Stream Compression.
 
     Returns:
         True if the link parameters were set successfully.
     """
     self._ensure_tester_open()
+    link_params = {
+        "mst": mst,
+        "ss_sbm": ss_sbm,
+        "mst_sink_count": mst_sink_count,
+        "scrambler_seed": scrambler_seed,
+        "max_lane": max_lane,
+        "video_spec": video_spec,
+        "dsc": dsc,
+    }
     request = video_tester_service_pb2.SetLinkVideoTesterRequest(
-        id=self._tester_id
+        id=self._tester_id,
+        # Setting only the values that are not None.
+        **{
+            key: value
+            for key, value in link_params.items()
+            if value is not None
+        },
     )
-    request.mst = mst
-    if ss_sbm is not None:
-      request.ss_sbm = ss_sbm
-    if mst_sink_count is not None:
-      request.mst_sink_count = mst_sink_count
-    if scrambler_seed is not None:
-      request.scrambler_seed = scrambler_seed
-    if max_lane is not None:
-      request.max_lane = max_lane
 
     try:
       self._stub.SetLinkVideoTester(request)
@@ -315,6 +326,8 @@ class PassportVideoServiceClient:
   def run_compliance_tests(
       self,
       tests: list[video_tester_service_pb2.ComplianceTestVideoTester],
+      board: str,
+      model: str,
   ) -> tuple[
       list[video_tester_service_pb2.ComplianceTestResultVideoTester], str
   ]:
@@ -322,6 +335,8 @@ class PassportVideoServiceClient:
 
     Args:
         tests: A list of ComplianceTestVideoTester objects.
+        board: The board of the DUT (e.g., "brya", "fatcat").
+        model: The model of the DUT (e.g., "redrix", "mithrax").
 
     Returns:
         A tuple containing:
@@ -330,10 +345,70 @@ class PassportVideoServiceClient:
     """
     self._ensure_tester_open()
     request = video_tester_service_pb2.RunComplianceTestRequest(
-        id=self._tester_id, tests=tests
+        id=self._tester_id, tests=tests, platform=board, model=model
     )
     response = self._stub.RunComplianceTest(request)
     return response.results, response.results_html
+
+  def is_open(self) -> bool:
+    """Returns True if the video tester is open, False otherwise."""
+    return self._tester_id is not None
+
+  def start_event_capture(
+      self,
+      dprx_config: (
+          video_tester_service_pb2.DpRxEventCaptureConfig | None
+      ) = None,
+      dptx_config: (
+          video_tester_service_pb2.DpTxEventCaptureConfig | None
+      ) = None,
+  ) -> bool:
+    """Starts event capture with the specified configuration.
+
+    Args:
+        dprx_config: Configuration for DP RX event capture.
+        dptx_config: Configuration for DP TX event capture.
+
+    Returns:
+        True if event capture was started successfully.
+    """
+    self._ensure_tester_open()
+    request = video_tester_service_pb2.StartEventCaptureRequest(
+        id=self._tester_id,
+        dprx_config=dprx_config,
+        dptx_config=dptx_config,
+    )
+
+    try:
+      self._stub.StartEventCapture(request)
+      return True
+    except grpc.RpcError:
+      logging.exception("Error starting event capture")
+      return False
+
+  def stop_event_capture(
+      self,
+      generate_reports: bool = False,
+  ) -> tuple[bytes | None, bytes | None]:
+    """Stops event capture and optionally generates reports.
+
+    Args:
+        generate_reports: If True, generate and return capture reports.
+
+    Returns:
+        A tuple containing (dptx_capture_html, dprx_capture_html).
+        Each element is bytes if report is generated, else None.
+    """
+    self._ensure_tester_open()
+    request = video_tester_service_pb2.StopEventCaptureRequest(
+        id=self._tester_id, generate_reports=generate_reports
+    )
+    try:
+      response = self._stub.StopEventCapture(request)
+      return response.dptx_capture_html, response.dprx_capture_html
+    except grpc.RpcError:
+      logging.exception("Error stopping event capture")
+      return None, None
 
   def __del__(self):
     """Closes the tester (if open) and the gRPC channel."""

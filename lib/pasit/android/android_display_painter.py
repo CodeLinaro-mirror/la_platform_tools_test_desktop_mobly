@@ -14,16 +14,31 @@
 
 """AndroidDisplayPainter shows colors on Android device displays for testing."""
 
-import datetime
+import logging
 import os
 import sys
 
+from lib.pasit import pasit_display
+from lib.pasit.android import android_ui_tools
+from lib.pasit.android import dumpsys_display_parser
 from lib.pasit.base import base_display_painter
 from lib.utils import image
 from lib.utils import retry
-from mobly import signals
 from mobly.controllers import android_device
+from mobly.controllers.android_device_lib import adb
 from mobly.controllers.android_device_lib import apk_utils
+
+DisplayPainterError = base_display_painter.BaseDisplayPainter.Error
+
+START_COLOR_FILL_TEST_APP_RETRY_POLICY = retry.RetryPolicy(
+    max_tries=10, delay_seconds=1
+)
+STOP_COLOR_FILL_TEST_APP_RETRY_POLICY = retry.RetryPolicy(
+    max_tries=3, delay_seconds=1
+)
+DETECT_EXPECTED_WINDOW_COUNT_RETRY_POLICY = retry.RetryPolicy(
+    max_tries=3, delay_seconds=5
+)
 
 
 class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
@@ -41,15 +56,13 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
   in its __init__.
   """
 
-  COLOR_FILL_TEST_APP_PACKAGE_NAME = 'com.google.android.colorfilltestapp'
-  COLOR_FILL_TEST_APP_APK_PATH = os.path.join(
+  _COLOR_FILL_TEST_APP_APK_PATH = os.path.join(
       os.path.dirname(os.path.abspath(sys.argv[0])),
       'ColorFillTest.apk',
   )
-  COLOR_FILL_TEST_APP_ACTIVITY_NAME = (
-      f'{COLOR_FILL_TEST_APP_PACKAGE_NAME}/.MainActivity'
+  _COLOR_FILL_TEST_APP: android_ui_tools.AndroidUIApplication = (
+      android_ui_tools.AndroidUIApplication.COLOR_FILL_TEST_APP
   )
-  COLOR_FILL_TEST_APP_WINDOW_DESCRIPTION = 'Color Fill Test'
 
   def __init__(self, controller: android_device.AndroidDevice):
     """Initializes the AndroidDisplayPainter.
@@ -60,144 +73,191 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
       controller: The Android device controller.
     """
     super().__init__(controller)
-    apk_utils.install(
-        self.controller,
-        self.COLOR_FILL_TEST_APP_APK_PATH,
-        params=['-t'],  # to allow installing test packages
+    self.ui_tools = android_ui_tools.AndroidUITools(self.controller)
+    self.package_name = self.ui_tools.get_app_package_name(
+        self._COLOR_FILL_TEST_APP
     )
+    # uninstall the app to avoid INSTALL_FAILED_UPDATE_INCOMPATIBLE error
+    apk_utils.uninstall(self.controller, self.package_name)
 
   def cleanup(self):
     """Cleans up after testing.
 
     Uninstalls the ColorFillTestApp when the object is garbage collected.
     """
-    self._force_stop_color_fill_test_app()
-    apk_utils.uninstall(self.controller, self.COLOR_FILL_TEST_APP_PACKAGE_NAME)
+    self.ui_tools.stop_app(self._COLOR_FILL_TEST_APP)
+    if self.ui_tools.is_app_installed(self._COLOR_FILL_TEST_APP):
+      apk_utils.uninstall(self.controller, self.package_name)
 
-  def show_color_on_display(self, color: image.Color, display_id: str = ''):
+  def show_color_on_display(
+      self,
+      color: image.Color,
+      display_id: pasit_display.PasitDisplay.DisplayId | None = None,
+  ):
+    """Shows the specified color on the Android device display.
+
+    This method launches the ColorFillTestApp to display a solid color.
+    It sets the screen brightness to maximum to ensure visibility and
+    retries the app launch multiple times if it fails initially.
+    The app can be launched on a specific display by providing `display_id`.
+    Importantly, this method supports multiple displays; if called for
+    different `display_id`s, each specified display will get the color APK
+    on that display.
+
+    Args:
+      color: The color to display on the screen.
+      display_id: The ID of the display to show the color on. If empty, the
+        color will be shown on the default display.
+    """
     # set screen brightness to max to ensure color is visible
+    if not self.ui_tools.is_app_installed(self._COLOR_FILL_TEST_APP):
+      apk_utils.install(
+          self.controller,
+          self._COLOR_FILL_TEST_APP_APK_PATH,
+          params=['-t'],  # to allow installing test packages
+      )
     self._set_screen_brightness(255)
 
-    window_count_before = self._get_color_fill_test_app_window_count()
+    window_count_before = self.ui_tools.get_window_count(
+        self._COLOR_FILL_TEST_APP
+    )
     # starting the app may fail, retry a few times to ensure color is shown
-    window_count_after = retry.retry(
+    retry.retry(
         lambda: self._try_show_color_on_display(
             color, window_count_before + 1, display_id
         ),
-        until=lambda window_count: window_count > window_count_before,
-        max_tries=10,
-        delay_seconds=1,
+        exceptions=(DisplayPainterError,),
+        policy=START_COLOR_FILL_TEST_APP_RETRY_POLICY,
     )
-    if window_count_after <= window_count_before:
-      raise signals.TestError(
-          'Failed to show color on display. Color fill test app window count'
-          f' did not increase by 1. Before: {window_count_before}, After:'
-          f' {window_count_after}'
-      )
     # maximize the window that shows custom background color
-    self._maximize_color_fill_test_app_window()
+    self.ui_tools.maximize_app_window(self._COLOR_FILL_TEST_APP)
 
   def clean_color_on_display(self):
-    if not retry.retry(
+    """Cleans up the color on the display.
+
+    This function closes all instances of the ColorFillTestApp. If the app was
+    started on multiple displays (by calling `show_color_on_display` with
+    different `display_id`s), all those instances will be stopped.
+    """
+    retry.retry(
         self._try_clean_color_on_display,
-        until=lambda result: result,
-    ):
-      raise signals.TestError('Failed to clean color on display.')
+        exceptions=(DisplayPainterError,),
+        policy=STOP_COLOR_FILL_TEST_APP_RETRY_POLICY,
+    )
 
   def _try_show_color_on_display(
-      self, color: image.Color, expected_window_count: int, display_id: str
-  ) -> int:
+      self,
+      color: image.Color,
+      expected_window_count: int,
+      display_id: pasit_display.PasitDisplay.DisplayId | None,
+  ):
     """Attempts to start the ColorFillTestApp.
 
-    Returns the number of windows that show custom background color.
+    Args:
+      color: The color to show on the display.
+      expected_window_count: The expected number of color fill test app windows.
+      display_id: The display ID to show the color on.
+
+    Raises:
+        DisplayPainterError: If the color fill test app window count did not
+        increase to the
+        expected number.
     """
     self._start_color_fill_test_app(color, display_id)
     # After starting the app the window may not appear immediately. So we need
     # to retry getting windowcount a few times.
-    return retry.retry(
-        lambda: self._get_color_fill_test_app_window_count(),
+    window_count = retry.retry(
+        lambda: self.ui_tools.get_window_count(self._COLOR_FILL_TEST_APP),
         until=lambda window_count: window_count >= expected_window_count,
-        delay_seconds=5,
+        policy=DETECT_EXPECTED_WINDOW_COUNT_RETRY_POLICY,
     )
+    if window_count < expected_window_count:
+      raise DisplayPainterError(
+          'Color fill test app window count did not increase to'
+          f' {expected_window_count}. Actual window count: {window_count}'
+      )
 
-  def _try_clean_color_on_display(self) -> bool:
+  def _try_clean_color_on_display(self):
     """Attempts to clean the color on the display.
 
     Stops the ColorFillTestApp and waits for its window to disappear.
-    Returns:
-      True if the color was successfully cleaned, False otherwise.
+
+    Raises:
+      DisplayPainterError: If the color fill test app window count did not
+      decrease to 0.
     """
-    self._force_stop_color_fill_test_app()
+    self.ui_tools.stop_app(self._COLOR_FILL_TEST_APP)
 
     # wait.gone is used to prevent StaleObjectException
     # use retry because there may be more than one window
     # return False if the color fill test app is still present
     if not retry.retry(
-        lambda: self.controller.ui(
-            pkg=self.COLOR_FILL_TEST_APP_PACKAGE_NAME
-        ).wait.gone(timeout=datetime.timedelta(seconds=10)),
-        until=lambda _: not self.controller.ui(
-            pkg=self.COLOR_FILL_TEST_APP_PACKAGE_NAME
-        ).exists,
-        max_tries=3,
+        lambda: self.ui_tools.wait_app_close(self._COLOR_FILL_TEST_APP),
+        until=lambda _: not self.ui_tools.wait_app_open(
+            self._COLOR_FILL_TEST_APP
+        ),
+        # The policy is defined locally because it is implementation specific.
+        # Wait to receive `gone` for every window
+        # We expect to have no more than 3 windows (with 2 external monitors),
+        # number of tries is set to 10 as a precaution.
+        policy=retry.RetryPolicy(max_tries=10, delay_seconds=1),
     ):
-      return False
+      raise DisplayPainterError('Color fill test app window still exists.')
 
     # wait for 0 windows count that show custom background color
-    if (
-        retry.retry(
-            self._get_color_fill_test_app_window_count,
-            until=lambda window_count: window_count == 0,
-        )
-        != 0
-    ):
-      return False
-
-    return True
+    window_count = retry.retry(
+        lambda: self.ui_tools.get_window_count(self._COLOR_FILL_TEST_APP),
+        until=lambda window_count: window_count == 0,
+        policy=DETECT_EXPECTED_WINDOW_COUNT_RETRY_POLICY,
+    )
+    if window_count != 0:
+      raise DisplayPainterError(
+          'Color fill test app window count did not decrease to 0. Actual'
+          f' window count: {window_count}'
+      )
 
   def _start_color_fill_test_app(
-      self, color: image.Color, display_id: str = ''
+      self,
+      color: image.Color,
+      display_id: pasit_display.PasitDisplay.DisplayId | None,
   ):
-    """Starts the ColorFillTestApp with the specified color and display."""
-    self.controller.adb.shell(
-        [
-            'am',
-            'start',
-            '-n',
-            self.COLOR_FILL_TEST_APP_ACTIVITY_NAME,
-            '-a',
-            'android.intent.activity.MAIN',
-            '-e',
-            'color',
-            repr(color),
-        ]
-        + (['--display', display_id] if display_id else [])
-    )
+    """Starts the ColorFillTestApp with the specified color and display.
 
-  def _force_stop_color_fill_test_app(self):
-    """Forces stop the ColorFillTestApp."""
-    self.controller.adb.shell([
-        'am',
-        'force-stop',
-        self.COLOR_FILL_TEST_APP_PACKAGE_NAME,
-    ])
+    Opens a new window filled with the specified color on the specified display.
+    """
+    try:
+      self.controller.adb.shell(
+          [
+              'am',
+              'start',
+              '-n',
+              f'{self.package_name}/.MainActivity',
+              '-a',
+              'android.intent.activity.MAIN',
+              '-e',
+              'color',
+              repr(color),
+          ]
+          + (['--display', display_id] if display_id else [])
+      )
+    except adb.AdbError as e:
+      if 'Permission Denial' in str(e):
+        # frequent failure is due to trying to start the app on a disconnected
+        # or invalid display_id, so handle this error separately and provide
+        # more useful error message.
+        connected_display_ids = dumpsys_display_parser.DumpsysDisplayParser(
+            self.controller
+        ).get_display_ids()
+        logging.debug('Currently connected displays: %s', connected_display_ids)
+        if display_id not in connected_display_ids:
+          raise DisplayPainterError(
+              f'Failed to start color fill test app on display ID {display_id},'
+              ' display is not connected.'
+          ) from e
+      raise DisplayPainterError('Failed to start color fill test app') from e
 
   def _set_screen_brightness(self, brightness: int):
     """Sets the screen brightness. Max brightness is 255."""
     self.controller.adb.shell(
         ['settings', 'put', 'system', 'screen_brightness', str(brightness)]
     )
-
-  def _get_color_fill_test_app_window_count(self) -> int:
-    """Returns the number of windows that show custom background color."""
-    return self.controller.ui(
-        desc=(
-            f'{self.COLOR_FILL_TEST_APP_WINDOW_DESCRIPTION} (Desktop windowing)'
-        )
-    ).count
-
-  def _maximize_color_fill_test_app_window(self):
-    """Maximizes the window that shows custom background color."""
-    self.controller.ui(
-        desc=f'Maximize {self.COLOR_FILL_TEST_APP_WINDOW_DESCRIPTION}'
-    ).click()

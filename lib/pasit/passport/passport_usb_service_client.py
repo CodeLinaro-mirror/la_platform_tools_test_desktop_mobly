@@ -90,12 +90,18 @@ class ActiveCC(enum.Enum):
   CC2 = uts_pb.CC2
 
 
-class CableMode(enum.Enum):
-  """Cable mode of the USB tester."""
+class PdSwapPolicy(enum.Enum):
+  """PD data swap policy of the USB tester.
 
-  CABLE_MODE_NOT_SET = uts_pb.CABLE_MODE_NOT_SET
-  NORMAL = uts_pb.NORMAL
-  ELEC_TEST = uts_pb.ELEC_TEST
+  PD_SWAP_POLICY_ACCEPT: Policy of accepting PD swap requests.
+  PD_SWAP_POLICY_REJECT: Policy of rejecting PD data requests.
+  PD_SWAP_POLICY_WAIT: Policy of replying with wait to PD swap requests.
+  """
+
+  PD_SWAP_POLICY_NOT_SET = uts_pb.PD_SWAP_POLICY_NOT_SET
+  PD_SWAP_POLICY_ACCEPT = uts_pb.PD_SWAP_POLICY_ALLOW
+  PD_SWAP_POLICY_REJECT = uts_pb.PD_SWAP_POLICY_REJECT
+  PD_SWAP_POLICY_WAIT = uts_pb.PD_SWAP_POLICY_WAIT
 
 
 class PassportUsbServiceClient:
@@ -126,6 +132,7 @@ class PassportUsbServiceClient:
     Args:
       tester_serial: The serial of the USB tester to open.
     """
+    tester_serial = tester_serial.upper()
 
     ret = self._stub.OpenTester(uts_pb.OpenTesterRequest(id=tester_serial))
     self._validate_reply(ret)
@@ -157,24 +164,19 @@ class PassportUsbServiceClient:
   def active_port(self, port_id: typing.Literal[0, 1] | None) -> None:
     """Sets the active port."""
     if port_id is None:
-      for port_id_deactivate in range(2):
-        req = uts_pb.SetActivePortRequest(
-            id=self._tester_serial,
-            port_id=port_id_deactivate,
-            state=uts_pb.PortState.PORT_STATE_OFF,
-        )
-        self._validate_reply(self._stub.SetActivePort(req))
+      req = uts_pb.SetActivePortRequest(
+          id=self._tester_serial,
+          port_id=0,
+          state=uts_pb.PortState.PORT_STATE_OFF,
+      )
+      self._validate_reply(self._stub.SetActivePort(req))
     else:
-      for port_id_action, action in zip(
-          [1 ^ port_id, port_id],
-          [uts_pb.PortState.PORT_STATE_OFF, uts_pb.PortState.PORT_STATE_ON],
-      ):
-        req = uts_pb.SetActivePortRequest(
-            id=self._tester_serial,
-            port_id=port_id_action,
-            state=action,
-        )
-        self._validate_reply(self._stub.SetActivePort(req))
+      req = uts_pb.SetActivePortRequest(
+          id=self._tester_serial,
+          port_id=port_id,
+          state=uts_pb.PortState.PORT_STATE_ON,
+      )
+      self._validate_reply(self._stub.SetActivePort(req))
 
   def hard_reset(self) -> None:
     """Hard resets the USB tester."""
@@ -280,79 +282,99 @@ class PassportUsbServiceClient:
     )
 
   @property
-  def data_swap_policy(self) -> bool:
+  def data_swap_policy(self) -> PdSwapPolicy:
     """Gets the PD data swap policy.
 
     Returns:
-      True if the data swap is accepted, False if rejected.
+      PD_SWAP_POLICY_ACCEPT if reply to data swap is accept,
+      PD_SWAP_POLICY_REJECT if rejected,
+      PD_SWAP_POLICY_WAIT if wait response is sent.
     """
     ret = self._get_capability(capability=uts_pb.DATA_SWAP_POLICY)
     return ret.data_role_swap_policy
 
   @data_swap_policy.setter
-  def data_swap_policy(self, enabled: bool) -> None:
+  def data_swap_policy(self, policy: PdSwapPolicy) -> None:
     """Sets the PD data swap policy.
 
     Args:
-      enabled: True to accept data swap, False to reject.
+      policy:
+        PD_SWAP_POLICY_ACCEPT if reply to data swap is accept,
+        PD_SWAP_POLICY_REJECT if rejected,
+        PD_SWAP_POLICY_WAIT if wait response is sent.
+
+
     """
     self._set_capability(
         uts_pb.SetUsbTesterCapabilityRequest(
             capability=uts_pb.DATA_SWAP_POLICY,
-            data_role_swap_policy=enabled,
+            data_role_swap_policy=policy.value,
         )
     )
 
   @property
-  def power_swap_policy(self) -> bool:
+  def power_swap_policy(self) -> PdSwapPolicy:
     """Gets the PD power swap policy.
 
     Returns:
-      True if the power swap is accepted, False if rejected.
+      PD_SWAP_POLICY_ACCEPT if the reply to power swap is accept,
+      PD_SWAP_POLICY_REJECT if rejected,
+      PD_SWAP_POLICY_WAIT if wait response is sent.
     """
     ret = self._get_capability(capability=uts_pb.POWER_SWAP_POLICY)
     return ret.power_role_swap_policy
 
   @power_swap_policy.setter
-  def power_swap_policy(self, enabled: bool) -> None:
+  def power_swap_policy(self, policy: PdSwapPolicy) -> None:
     """Sets the PD power swap policy.
 
     Args:
-      enabled: True to accept power swap, False to reject.
+      policy:
+        PD_SWAP_POLICY_ACCEPT if reply to power swap is accept,
+        PD_SWAP_POLICY_REJECT if rejected,
+        PD_SWAP_POLICY_WAIT if wait response is sent.
+
     """
     self._set_capability(
         uts_pb.SetUsbTesterCapabilityRequest(
             capability=uts_pb.POWER_SWAP_POLICY,
-            power_role_swap_policy=enabled,
+            power_role_swap_policy=policy.value,
         )
     )
 
   @property
-  def vconn_swap_policy(self) -> bool:
+  def vconn_swap_policy(self) -> PdSwapPolicy:
     """Gets the PD VCONN swap policy.
 
     Returns:
-      True if the vconn swap is accepted, False if rejected.
+      PD_SWAP_POLICY_ACCEPT if the reply to VCONN swap is accept,
+      PD_SWAP_POLICY_REJECT if rejected,
     """
     ret = self._get_capability(capability=uts_pb.VCONN_SWAP_POLICY)
     return ret.vconn_swap_policy
 
   @vconn_swap_policy.setter
-  def set_pd_vconn_swap_policy(self, enabled: bool) -> None:
+  def set_pd_vconn_swap_policy(self, policy: PdSwapPolicy) -> None:
     """Sets the PD VCONN swap policy.
 
     Args:
-      enabled: True to accept vconn swap, False to reject.
+      policy:
+        PD_SWAP_POLICY_ACCEPT if reply to VCONN swap is accept,
+        PD_SWAP_POLICY_REJECT if rejected,
+        PD_SWAP_POLICY_WAIT is not allowed.
     """
+    if policy == PdSwapPolicy.PD_SWAP_POLICY_WAIT:
+      raise ValueError('PD_SWAP_POLICY_WAIT is not allowed for VCONN swap.')
+
     self._set_capability(
         uts_pb.SetUsbTesterCapabilityRequest(
             capability=uts_pb.VCONN_SWAP_POLICY,
-            vconn_swap_policy=enabled,
+            vconn_swap_policy=policy.value,
         )
     )
 
   @property
-  def display_port_alternate_mode(self) -> bool:
+  def dpam_enabled(self) -> bool:
     """Gets the Display Port alternate mode on/off state.
 
     Returns:
@@ -361,8 +383,8 @@ class PassportUsbServiceClient:
     ret = self._get_capability(capability=uts_pb.DISPLAY_PORT_AM)
     return ret.display_port_am
 
-  @display_port_alternate_mode.setter
-  def display_port_alternate_mode(self, enabled: bool) -> None:
+  @dpam_enabled.setter
+  def dpam_enabled(self, enabled: bool) -> None:
     """Enable or disable Display Port alternate mode.
 
     Args:
@@ -372,6 +394,29 @@ class PassportUsbServiceClient:
         uts_pb.SetUsbTesterCapabilityRequest(
             capability=uts_pb.DISPLAY_PORT_AM,
             display_port_am=enabled,
+        )
+    )
+
+  @property
+  def pd_enabled(self) -> bool:
+    """Gets the PD state.
+
+    Returns:
+      True if PD is enabled, False otherwise"""
+    ret = self._get_capability(capability=uts_pb.POWER_DELIVERY)
+    return ret.power_delivery
+
+  @pd_enabled.setter
+  def pd_enabled(self, enabled: bool) -> None:
+    """Enables or disables the PD capability.
+
+    Args:
+      enabled: True to enable PD, False to disable.
+    """
+    self._set_capability(
+        uts_pb.SetUsbTesterCapabilityRequest(
+            capability=uts_pb.POWER_DELIVERY,
+            power_delivery=enabled,
         )
     )
 
@@ -409,19 +454,6 @@ class PassportUsbServiceClient:
     )
 
   @property
-  def cable_mode(self) -> CableMode:
-    ret = self._get_capability(capability=uts_pb.CABLE_MODE)
-    return CableMode(ret.cable_mode)
-
-  @cable_mode.setter
-  def cable_mode(self, cable_mode: CableMode) -> None:
-    self._set_capability(
-        uts_pb.SetUsbTesterCapabilityRequest(
-            capability=uts_pb.CABLE_MODE, cable_mode=cable_mode.value
-        )
-    )
-
-  @property
   def source_pdo_count(self) -> int:
     ret = self._get_capability(capability=uts_pb.SRC_PDO_COUNT)
     return ret.non_descrete
@@ -433,6 +465,16 @@ class PassportUsbServiceClient:
             capability=uts_pb.SRC_PDO_COUNT, non_descrete=count
         )
     )
+
+  @property
+  def vbus_voltage(self) -> int:
+    ret = self._get_capability(capability=uts_pb.VBUS_VOLTAGE)
+    return ret.non_descrete
+
+  @property
+  def vbus_current(self) -> int:
+    ret = self._get_capability(capability=uts_pb.VBUS_CURRENT)
+    return ret.non_descrete
 
   def get_dut_pdos(self) -> list[int]:
     """Gets the PD source power data objects (PDOs) of the USB tester.
@@ -448,6 +490,26 @@ class PassportUsbServiceClient:
     self._validate_reply(ret)
     return ret.src_pdos
 
+  def sink_current(self, current: int, pd: bool = False) -> None:
+    """Start sinking current by USB tester in SNK role.
+
+    Args:
+      current: The current in 0.1A.
+      pd: True in case of PD connection, False for non-PD.
+
+    Raises:
+      RuntimeError: If the request fails.
+    """
+    if pd:
+      capability = uts_pb.Capability.CURRENT_LOAD
+    else:
+      capability = uts_pb.Capability.NON_PD_CURRENT
+    self._set_capability(
+        uts_pb.SetUsbTesterCapabilityRequest(
+            capability=capability, non_descrete=current
+        )
+    )
+
   def is_open(self) -> bool:
     """Returns True if the USB tester is open, False otherwise."""
     return self._tester_serial is not None
@@ -456,6 +518,13 @@ class PassportUsbServiceClient:
     """Sends a soft or hard reset command to the DUT."""
     ret = self._stub.ResetPd(
         uts_pb.ResetPdRequest(id=self._tester_serial, soft=soft)
+    )
+    self._validate_reply(ret)
+
+  def simulate_key_press(self):
+    """Simulates a key press on the USB tester."""
+    ret = self._stub.SimulateKeyPress(
+        uts_pb.SimulateKeyPressRequest(id=self._tester_serial)
     )
     self._validate_reply(ret)
 
@@ -473,6 +542,7 @@ class PassportUsbServiceClient:
           | uts_pb.DoCableReplugReply
           | uts_pb.LoadEdidReply
           | uts_pb.GetPdosReply
+          | uts_pb.SimulateKeyPressReply
       ),
   ) -> None:
     """Validates the reply from a gRPC call.

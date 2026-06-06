@@ -23,6 +23,9 @@ from typing import Any
 class BasePasitCamera(metaclass=abc.ABCMeta):
   """Interface for camera operations for PASIT testing."""
 
+  class Error(Exception):
+    """BasePasitCamera error."""
+
   class Mode(enum.Enum):
     """The capture mode for the camera app."""
 
@@ -90,6 +93,18 @@ class BasePasitCamera(metaclass=abc.ABCMeta):
   @abc.abstractmethod
   def stop_recording_video(self):
     """Stops recording a video."""
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def is_recording_video(self, timeout_seconds: int = 1) -> bool:
+    """Checks if the camera is recording a video.
+
+    Args:
+      timeout_seconds: The timeout in seconds to wait for the validation.
+
+    Returns:
+      True if the camera is recording a video, False otherwise.
+    """
     raise NotImplementedError
 
   @abc.abstractmethod
