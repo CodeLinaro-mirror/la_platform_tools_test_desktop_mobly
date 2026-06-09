@@ -322,6 +322,7 @@ python_test_host {
         "android/testdata/dumpsys_surfaceflinger_internal.txt",
         "android/testdata/dumpsys_surfaceflinger_external.txt",
         "android/testdata/dumpsys_surfaceflinger_negative_id.txt",
+        "android/testdata/dumpsys_surfaceflinger_timeout.txt",
     ],
     test_options: {
         unit_test: true,
