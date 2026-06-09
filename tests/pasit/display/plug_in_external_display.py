@@ -23,6 +23,7 @@ from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
 from lib.utils import image
+from mobly import asserts
 from mobly import test_runner
 from pasit.display import display_base_test
 
@@ -133,9 +134,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     self.plug_in_external_displays(external_display_count, connection_type)
     self.verify_display_count(external_display_count + 1, 'after plug-in')
     display_map = self.map_displays_to_cameras_with_retries()
-    external_display_ids = self.helper.get_external_display_ids(
-        external_display_count
-    )
+    original_display_ids = self.display.get_display_ids()
     self.display.set_mirror_mode(enabled=mirror_mode_enabled)
     self.verify_mirror_mode(
         mirror_mode_enabled,
@@ -146,16 +145,26 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     self.verify_display_count(
         external_display_count + 1, f'after {target_action.name}'
     )
+    updated_display_map = self._verify_and_update_display_mappings(
+        original_display_ids,
+        display_map,
+        f'after {target_action.name}',
+    )
+    external_display_ids = self.helper.get_external_display_ids(
+        external_display_count
+    )
     self.verify_mirror_mode(
         mirror_mode_enabled,
         f'after {target_action.name}',
     )
     if mirror_mode_enabled:
       self._verify_external_display_colors_in_mirror_mode(
-          display_map, external_display_ids
+          updated_display_map, external_display_ids
       )
     else:
-      self.verify_external_display_colors(display_map, external_display_ids)
+      self.verify_external_display_colors(
+          updated_display_map,
+          external_display_ids)
 
   def _verify_external_display_colors_in_mirror_mode(
       self,
@@ -174,6 +183,50 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
           f'External window ({color.name}) not on external display '
           f'{display_id} during mirror mode.',
       )
+
+  def _verify_and_update_display_mappings(
+      self,
+      original_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+      old_display_map: dict[pasit_display.PasitDisplay.DisplayId, str],
+      action_context: str,
+  ) -> dict[pasit_display.PasitDisplay.DisplayId, str]:
+    """Fetches new display IDs and updates the display map and external IDs.
+
+    Args:
+      original_display_ids: All DisplayIds captured before the action.
+      old_display_map: The original mapping of DisplayId to Camera ID.
+      action_context: Context string for assertion logging.
+
+    Returns:
+      A dictionary mapping PasitDisplay.DisplayId to camera.
+    """
+    # Fetch the new display IDs after the reboot/power action
+    current_display_ids = self.display.get_display_ids()
+    original_to_current_map = {}
+
+    for current_id in current_display_ids:
+      original_id = next(
+          (
+              orig_id
+              for orig_id in original_display_ids
+              if current_id.is_same_physical_display(orig_id)
+          ),
+          None,
+      )
+      asserts.assert_is_not_none(
+          original_id,
+          f'Failed to find match for display {current_id} '
+          f'{action_context}.',
+      )
+      original_to_current_map[original_id] = current_id
+
+    # Update the display map with the new Display IDs
+    updated_display_map = {
+        original_to_current_map[orig_id]: camera_id
+        for orig_id, camera_id in old_display_map.items()
+    }
+
+    return updated_display_map
 
 
 if __name__ == '__main__':
