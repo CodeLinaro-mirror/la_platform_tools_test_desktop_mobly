@@ -158,5 +158,5 @@ class DockTestPolicy:
   )
   GOLDEN_DOCKS = {
       'd501': ('D501', '2.0.10832', True),
-      'thunderbolt dock g4': ('g4', '1.5.27.0', False),
+      'hp_g4': ('g4', '1.5.27.0', False),
   }
