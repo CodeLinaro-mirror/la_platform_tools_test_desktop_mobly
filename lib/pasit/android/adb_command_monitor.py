@@ -97,6 +97,7 @@ class AdbCommandMonitor(process_monitor.ProcessMonitor):
       self.log.warning('Device is not ready, skipping captured files copy.')
       return
 
+    self._wait_for_output_directory()
     captured_files = (
         self.controller.adb.shell(['ls', self._output_path])
         .decode('utf-8')

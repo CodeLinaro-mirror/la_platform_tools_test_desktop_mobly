@@ -345,7 +345,10 @@ class PasitTestClass(base_test.BaseTestClass):
     """Teardown steps after all tests are executed."""
     if hasattr(self, 'dut'):
       # stop the screen recording here in case teardown_test was not executed
-      self._stop_recordings(self.root_output_path)
+      try:
+        self._stop_recordings(self.root_output_path)
+      except Exception as e:  # pylint: disable=broad-except
+        logging.warning('Failed to stop recordings: %s', e)
       self.dut.cleanup()
     super().teardown_class()
 
