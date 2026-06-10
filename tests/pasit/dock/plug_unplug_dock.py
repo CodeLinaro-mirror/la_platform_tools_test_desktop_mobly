@@ -106,6 +106,7 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
     """Unplug/replug test across different power states."""
     self._plug_in_dock_peripherals(plug_into_dut=False)
     self.plug_in_dock()
+    self._verify_dock_peripherals()
     with dut_state_manager.EnterStateAndReturnToPowerOn(self.dut, state):
       self.unplug_dock()
     self.plug_in_dock()
