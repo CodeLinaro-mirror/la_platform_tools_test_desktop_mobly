@@ -23,7 +23,7 @@ from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
 from lib.utils import image
-from mobly import asserts
+from mobly import signals
 from mobly import test_runner
 from pasit.display import display_base_test
 
@@ -163,8 +163,8 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
       )
     else:
       self.verify_external_display_colors(
-          updated_display_map,
-          external_display_ids)
+          updated_display_map, external_display_ids
+      )
 
   def _verify_external_display_colors_in_mirror_mode(
       self,
@@ -213,11 +213,10 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
           ),
           None,
       )
-      asserts.assert_is_not_none(
-          original_id,
-          f'Failed to find match for display {current_id} '
-          f'{action_context}.',
-      )
+      if original_id is None:
+        raise signals.TestError(
+            f'Failed to match the display IDs: {action_context}'
+        )
       original_to_current_map[original_id] = current_id
 
     # Update the display map with the new Display IDs
