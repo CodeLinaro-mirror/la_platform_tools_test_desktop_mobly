@@ -15,6 +15,7 @@
 """Tests that verify dock plug and unplug scenarios in different DUT states."""
 
 import logging
+import time
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import display_helper
@@ -82,6 +83,7 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
   ):
     """Scenario: Plug dock while ON, then cycle to target power state."""
     self._plug_in_dock_peripherals()
+    self._verify_dock_peripherals()
     dut_state_manager.execute_power_action(self.dut, action_after_plug_in_dock)
     self._verify_dock_peripherals()
 
@@ -107,6 +109,8 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
   def test_unplug_dock_when_dut(self, state: dut_state_manager.PowerState):
     """Unplug/replug test across different power states."""
     self._plug_in_dock_peripherals(plug_into_dut=False)
+    # Wait for the peripherals to be connected to the dock.
+    time.sleep(2)
     self.plug_in_dock()
     self._verify_dock_peripherals()
     with dut_state_manager.EnterStateAndReturnToPowerOn(self.dut, state):
@@ -114,7 +118,7 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
     self.plug_in_dock()
     self._verify_dock_peripherals()
 
-  def _plug_in_dock_peripherals(self, plug_into_dut: bool = True)-> None:
+  def _plug_in_dock_peripherals(self, plug_into_dut: bool = True) -> None:
     """Plugs in peripherals to the docking station.
 
     Args:
@@ -157,7 +161,7 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
 
     asserts.assert_false(
         failed_peripherals,
-        f'Peripheral verification failed for: {", ".join(failed_peripherals)}'
+        f'Peripheral verification failed for: {", ".join(failed_peripherals)}',
     )
 
   def _is_dock_ethernet_interface_active(self) -> bool:
