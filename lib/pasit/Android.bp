@@ -383,6 +383,22 @@ python_test_host {
 }
 
 python_test_host {
+    name: "display_camera_mapper_test",
+    team: "trendy_team_desktop_peripherals",
+    srcs: [
+        "display_camera_mapper_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "py-display-camera-mapper",
+        "py-desktop-utils",
+        "py-pasit-device",
+    ],
+}
+
+python_test_host {
     name: "peripheral_connector_test",
     team: "trendy_team_desktop_peripherals",
     srcs: [

@@ -14,6 +14,7 @@ TestBeds:
         - id: my-dut
           model: redrix
           type: DUT
+          observingCamera: camera-serial-number-internal
         - id: '2209501'
           type: SWITCH_FIXTURE
         - id: dock_1
@@ -30,6 +31,7 @@ TestBeds:
         - id: monitor_1
           model: Dell_P2723DE
           type: MONITOR
+          observingCamera: camera-serial-number-external
         - id: '2007902'
           type: SWITCH_FIXTURE
         - id: monitor_2
@@ -51,7 +53,7 @@ TestBeds:
           type: STORAGE
         - id: '2001903'
           type: SWITCH_FIXTURE
-        - id: camera_1
+        - id: camera-serial-number-external
           model: Logitech_C920
           type: CAMERA
         - id: '2001904'
@@ -130,7 +132,7 @@ TestBeds:
           tags:
           - DOCKLESS
         - parentId: '2001903'
-          childId: camera_1
+          childId: camera-serial-number-external
           type: USBA
           tags:
           - DOCKLESS

@@ -42,6 +42,7 @@ from lib.pasit import pasit_test_config
 from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
 from lib.pasit.passport import utils
+from lib.utils import image
 from lib.utils import retry
 from mobly import asserts
 from mobly import signals
@@ -284,8 +285,73 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
         if device not in existing_camera_devices
     ]
 
+  def _verify_captured_color(
+      self,
+      camera_mapper: display_camera_mapper.DisplayCameraMapper,
+      camera_id: str,
+      expected_color: image.NamedColor,
+      camera_capture_name: str,
+      failure_message: str,
+  ) -> None:
+    """Verifies that the camera captured the expected color."""
+    match_status = retry.retry(
+        lambda: camera_mapper.try_match_color(
+            camera_id,
+            expected_color,
+            f'{camera_capture_name}',
+        ),
+        until=lambda status: status,
+        policy=test_policy.DisplayTestPolicy.MATCH_COLOR_RETRY_POLICY,
+    )
+    asserts.assert_true(
+        match_status,
+        failure_message,
+    )
+    logging.info(
+        'Camera %s detected color %s as expected',
+        camera_id,
+        expected_color.name,
+    )
+
+  def _verify_external_display_colors(
+      self,
+      camera_mapper: display_camera_mapper.DisplayCameraMapper,
+      painter: display_painter.DisplayPainter,
+      display_id_to_camera_id: dict[pasit_display.PasitDisplay.DisplayId, str],
+      external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+  ) -> None:
+    """Verifies that external displays show the correct colors."""
+    logging.info('Verifying background color on external display')
+    colors = [
+        image.NamedColor.RED,
+        image.NamedColor.GREEN,
+        image.NamedColor.BLUE,
+    ]
+
+    display_id_to_color = dict(zip(external_display_ids, colors))
+    for display_id, color in display_id_to_color.items():
+      painter.show_color_on_display(color.value, display_id)
+      self.capture_screenshots(
+          f'external_display_{display_id}_shows_{color.name}_verification'
+      )
+
+    for display_id, color in display_id_to_color.items():
+      camera_id = display_id_to_camera_id.get(display_id)
+      if not camera_id:
+        raise signals.TestError(
+            f'No camera mapped to external display {display_id!r}'
+        )
+      self._verify_captured_color(
+          camera_mapper,
+          camera_id,
+          color,
+          f'{color.name}_on_external_{display_id}',
+          f'The color {color.name} is not detected by display {display_id!r}.',
+      )
+    painter.safe_clean_color_on_display()
+
   def _check_display_mapping(self) -> None:
-    """Checks that the display mapping is correct."""
+    """Checks that the display mapping is correct and verifies rendering."""
     painter = self.create(display_painter)
     camera_mapper = display_camera_mapper.DisplayCameraMapper(
         self.passport_host,
@@ -302,6 +368,12 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     logging.info('Mapped displays to cameras: %s', mapping)
     asserts.assert_equal(
         len(mapping), 2, 'Unexpected number of displays to camera mappings.'
+    )
+
+    helper = display_helper.DisplayHelper(self.display)
+    external_display_ids = helper.get_external_display_ids(1)
+    self._verify_external_display_colors(
+        camera_mapper, painter, mapping, external_display_ids
     )
 
   def _get_topology(self) -> pasit_host_pb2.PasitHost:

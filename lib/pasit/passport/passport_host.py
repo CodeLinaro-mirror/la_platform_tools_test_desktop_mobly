@@ -878,6 +878,18 @@ class PassportHost:
     resp = self.camera_client.get_cameras()
     return [camera.id for camera in resp.cameras]
 
+  def get_observing_cameras(self) -> dict[str, str]:
+    """Returns a map of device ID to observing camera ID from the topology.
+
+    Returns:
+      A dictionary mapping device ID to observing camera ID.
+    """
+    observing_cameras = {}
+    for device in self.topology.devices:
+      if device.observing_camera:
+        observing_cameras[device.id] = device.observing_camera
+    return observing_cameras
+
   def get_device_by_id(self, device_id: str) -> pasit_host_pb2.PasitHost.Device:
     """Returns the device with the given device ID.
 
