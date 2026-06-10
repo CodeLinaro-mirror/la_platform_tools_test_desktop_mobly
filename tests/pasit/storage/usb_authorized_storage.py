@@ -40,17 +40,15 @@ class USBAuthorizedStorageTests(
 
   def setup_test(self):
     """Sets up the test by clearing history and resetting UI state."""
-    super().setup_test()
+    super().setup_test()  # pylint: disable=attribute-error
     self.dut.clear_usb_device_authorization_history()
     self.dut.reset_ui_watchers()
 
   def teardown_test(self):
     auth_window_appeared = self.dut.resume_usb_device_authorization_watcher()
     if auth_window_appeared:
-      logging.error(
-          'USB device authorization window detected during teardown.'
-      )
-    super().teardown_test()
+      logging.error('USB device authorization window detected during teardown.')
+    super().teardown_test()  # pylint: disable=attribute-error
 
   def _pre_authorize_storage(
       self, connection_type: peripheral_connector.ConnectionType
@@ -59,9 +57,7 @@ class USBAuthorizedStorageTests(
     logging.info('Pre-authorizing storage for %s', connection_type)
 
     self.plug_in_external_storage(connection_type=connection_type)
-    self.verify_external_storage_mounted(
-        f'Failed to detect storage for pre-authorization: {connection_type}'
-    )
+    self.verify_external_storage_mounted('for pre-authorization')
     self.unplug_external_storage(connection_type=connection_type)
     self.verify_external_storage_unmounted(
         'External storage not unmounted after unplugging.'
@@ -84,7 +80,7 @@ class USBAuthorizedStorageTests(
     self.plug_in_external_storage(connection_type=connection_type)
 
     external_storage_path = self.verify_external_storage_mounted(
-        'External storage not mounted while logged in.'
+        'after initial plug in'
     )
     external_storage_file_path = self.copy_file_to_external_storage(
         self.host_file_path, external_storage_path
@@ -157,7 +153,7 @@ class USBAuthorizedStorageTests(
     self.plug_in_external_storage(connection_type=connection_type)
 
     external_storage_path = self.verify_external_storage_mounted(
-        'External storage not mounted while screen is locked.'
+        'when the screen is locked'
     )
     external_storage_file_path = self.copy_file_to_external_storage(
         self.host_file_path, external_storage_path

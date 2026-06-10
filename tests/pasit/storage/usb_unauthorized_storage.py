@@ -64,7 +64,7 @@ class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
     # Log in and check that the storage is mounted. This is to ensure that the
     # test is passing not because the storage was not functioning.
     self.dut.user_tools.login()
-    self.verify_external_storage_mounted('Storage failed to mount after login.')
+    self.verify_external_storage_mounted('after login')
 
   @functools.with_variants(
       dock=(peripheral_connector.ConnectionType.DOCK,),
@@ -94,7 +94,7 @@ class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
         'Expected Authorization prompt did not appear.',
     )
     self.verify_external_storage_mounted(
-        'Storage failed to mount after approval.'
+        'after usb device authorization prompt was approved'
     )
 
   @functools.with_variants(

@@ -76,7 +76,7 @@ class PlugUnplugExternalStorageTest(
       self.plug_in_external_storage(connection_type=connection_type)
 
     external_storage_path = self.verify_external_storage_mounted(
-        'External storage not mounted after plugging in.'
+        f'after plug in when DUT is {state_when_plug_storage}'
     )
     external_storage_file_path = self.copy_file_to_external_storage(
         self.host_file_path, external_storage_path
@@ -111,9 +111,7 @@ class PlugUnplugExternalStorageTest(
     self.skip_if_servo_needed_and_not_configured(state_when_unplug_storage)
 
     self.plug_in_external_storage(connection_type=connection_type)
-    self.verify_external_storage_mounted(
-        'External storage not mounted after plugging in.'
-    )
+    self.verify_external_storage_mounted('after initial plug in')
 
     with dut_state_manager.EnterStateAndReturnToPowerOn(
         self.dut, state_when_unplug_storage
@@ -125,7 +123,7 @@ class PlugUnplugExternalStorageTest(
     )
     self.plug_in_external_storage(connection_type=connection_type)
     external_storage_path = self.verify_external_storage_mounted(
-        'External storage not mounted after replugging.'
+        'after replugging'
     )
     external_storage_file_path = self.copy_file_to_external_storage(
         self.host_file_path, external_storage_path
@@ -154,13 +152,11 @@ class PlugUnplugExternalStorageTest(
 
     self.plug_in_external_storage(connection_type=connection_type)
 
-    self.verify_external_storage_mounted(
-        'External storage not mounted or usable before power action.'
-    )
+    self.verify_external_storage_mounted('after initial plug in')
     dut_state_manager.execute_power_action(self.dut, target_action)
 
     external_storage_path = self.verify_external_storage_mounted(
-        f'External storage not mounted after {target_action.name} transition.'
+        f'after {target_action.name}'
     )
     external_storage_file_path = self.copy_file_to_external_storage(
         self.host_file_path, external_storage_path
