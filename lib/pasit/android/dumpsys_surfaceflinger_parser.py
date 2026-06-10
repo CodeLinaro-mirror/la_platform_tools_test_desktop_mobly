@@ -24,6 +24,10 @@ DisplayResolution = base_pasit_display.BasePasitDisplay.DisplayResolution
 InfoNotFoundError = base_pasit_display.BasePasitDisplay.InfoNotFoundError
 
 
+class DeviceDeadlockError(Exception):
+  """Raised when dumpsys surfaceflinger times out."""
+
+
 class DumpsysSurfaceFlingerParser:
   """Parser for dumpsys surfaceflinger output.
 
@@ -32,13 +36,19 @@ class DumpsysSurfaceFlingerParser:
   output about a specific display.
   """
 
+  TIMEOUT_PATTERN = 'DUMP TIMEOUT'
+
   def __init__(self, controller: android_device.AndroidDevice):
     self.controller = controller
-    self.dumpsys_surfaceflinger_lines = (
-        self.controller.adb.shell(['dumpsys', 'SurfaceFlinger'])
-        .decode()
-        .splitlines()
-    )
+
+    stdout = self.controller.adb.shell(['dumpsys', 'SurfaceFlinger']).decode()
+    if self.TIMEOUT_PATTERN in stdout:
+      # likely a deadlock in SurfaceFlinger
+      # expect the DUT to be rebooted on fail in Display tests
+      raise DeviceDeadlockError(
+          'dumpsys SurfaceFlinger timed out. The system is likely deadlocked.'
+      )
+    self.dumpsys_surfaceflinger_lines = stdout.splitlines()
 
   def get_display_resolution(
       self, display_id: DisplayId

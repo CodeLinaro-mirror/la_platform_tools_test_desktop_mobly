@@ -58,6 +58,9 @@ class DumpsysSurfaceFlingerParserTest(unittest.TestCase):
     self.negative_unique_id_display_lines = self._get_test_data(
         'dumpsys_surfaceflinger_negative_id.txt'
     ).splitlines()
+    self.timeout_display_lines = self._get_test_data(
+        'dumpsys_surfaceflinger_timeout.txt'
+    ).splitlines()
 
   def test_get_display_resolution_internal_display(self):
     self.parser = self._get_parser(self.internal_display_lines)
@@ -79,6 +82,10 @@ class DumpsysSurfaceFlingerParserTest(unittest.TestCase):
         self.parser.get_display_resolution(self._NEGATIVE_UNIQUE_ID_DISPLAY_ID),
         ('0', self._EXTERNAL_DISPLAY_RESOLUTION),
     )
+
+  def test_get_display_resolution_timeout(self):
+    with self.assertRaises(dumpsys_surfaceflinger_parser.DeviceDeadlockError):
+      self.parser = self._get_parser(self.timeout_display_lines)
 
   def test_get_supported_display_resolutions_internal_display(self):
     self.parser = self._get_parser(self.internal_display_lines)
