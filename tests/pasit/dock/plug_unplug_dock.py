@@ -40,6 +40,8 @@ from pasit.dock import dock_base_test
         'b/498337108',  # Displays work after startup, resume and reboot
         'b/498338005',  # Connect external displays via dock
         'b/498337466',  # Connect to an external display
+        # Acer USB Type-C Dock D501 in PASIT GoldenSet Testbed1 covers this CUJ.
+        'b/352601207',  # All the peripherals connected to my basic USB hub
     ],
 )
 @functools.generate_tests
