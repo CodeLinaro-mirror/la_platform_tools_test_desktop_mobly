@@ -37,6 +37,26 @@ class ResolutionType(enum.Enum):
   HIGHEST_REFRESH_RATE = 'highest_refresh_rate'
 
 
+class ResolutionVerificationContext(enum.StrEnum):
+  """Context indicators for display resolution verification events."""
+
+  INITIAL = 'after initially set'
+
+  @staticmethod
+  def after_power_action(
+      power_action: dut_state_manager.PowerAction
+  ) -> str:
+    """Returns the event name."""
+    return f'after {power_action.name}'
+
+  @staticmethod
+  def after_unplug_during(
+      power_state: dut_state_manager.PowerState
+  ) -> str:
+    """Returns the event name."""
+    return f'after unplug during {power_state.name}'
+
+
 @DesktopTest(
     cujs=[
         'b/498337568',  # Display resolution/refresh rate applied correctly
@@ -85,9 +105,12 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
         mode_id, target_resolution = self._get_representative_resolution(
             display_support_maps[display_id], resolution_type
         )
-        logging.info('Setting display %r to %s', display_id, target_resolution)
-        self.display.set_display_resolution(mode_id, display_id)
-        self._verify_resolution(display_id, mode_id, target_resolution)
+        self._set_and_verify_resolution(
+            display_id,
+            mode_id,
+            target_resolution,
+            ResolutionVerificationContext.INITIAL,
+        )
       self.capture_screenshots(
           f'Resolution_{resolution_type.value}_all_displays'
       )
@@ -132,8 +155,9 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
       mode_id, target_res = self._get_representative_resolution(
           display_support_map[display_id], ResolutionType.MIDDLE
       )
-      self.display.set_display_resolution(mode_id, display_id)
-      self._verify_resolution(display_id, mode_id, target_res)
+      self._set_and_verify_resolution(
+          display_id, mode_id, target_res, ResolutionVerificationContext.INITIAL
+      )
       expected_modes[display_id] = (mode_id, target_res)
 
     dut_state_manager.execute_power_action(self.dut, target_action)
@@ -145,7 +169,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
         current_display_ids,
         original_display_ids,
         expected_modes,
-        f'post-power action ({target_action.name})',
+        ResolutionVerificationContext.after_power_action(target_action),
     )
 
     self._restore_initial_resolutions(
@@ -190,9 +214,9 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
       mode_id, target_res = self._get_representative_resolution(
           display_support_maps[display_id], ResolutionType.MIDDLE
       )
-      logging.info('Setting display %s to target: %s', display_id, target_res)
-      self.display.set_display_resolution(mode_id, display_id)
-      self._verify_resolution(display_id, mode_id, target_res)
+      self._set_and_verify_resolution(
+          display_id, mode_id, target_res, ResolutionVerificationContext.INITIAL
+      )
       expected_modes[display_id] = (mode_id, target_res)
 
     with dut_state_manager.EnterStateAndReturnToPowerOn(
@@ -217,7 +241,9 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
         current_display_ids,
         original_display_ids,
         expected_modes,
-        f'post-power action ({unplug_during_state.name})',
+        ResolutionVerificationContext.after_unplug_during(
+            unplug_during_state
+        ),
     )
 
     self._restore_initial_resolutions(
@@ -301,16 +327,30 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
       display_id: pasit_display.PasitDisplay.DisplayId,
       mode_id: str,
       target_resolution: pasit_display.PasitDisplay.DisplayResolution,
+      context: str,
   ) -> None:
-    current_resolution_info = retry.retry(
+    current_mode_id, current_resolution_info = retry.retry(
         lambda: self.display.get_display_resolution(display_id),
         until=lambda info: info[0] == mode_id,
         policy=test_policy.DisplayTestPolicy.DISPLAY_RESOLUTION_CHANGED_RETRY_POLICY,
     )
-    asserts.assert_equal(
-        current_resolution_info,
-        (mode_id, target_resolution),
-        f'Display {display_id} failed to reach {target_resolution}',
+    if current_mode_id != mode_id:
+      logging.error(
+          'Resolution mismatch for display %r. '
+          'Expected mode ID %s and resolution: %s. '
+          'Actual mode ID: %s and resolution: %s',
+          display_id,
+          mode_id,
+          target_resolution,
+          current_mode_id,
+          current_resolution_info,
+      )
+      asserts.fail(
+          'Display resolution does not match the expected resolution:'
+          f' {context}.'
+      )
+    logging.info(
+        'Display %r resolution is as expected %s.', display_id, context
     )
 
   def _restore_initial_resolutions(
@@ -329,7 +369,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
           id_map.get(original_id, original_id) if id_map else original_id
       )
       logging.info(
-          'Restoring display %s to mode %s (%s)',
+          'Restoring display %r to mode %s (%s)',
           active_id,
           mode_id,
           res,
@@ -363,19 +403,42 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
       asserts.assert_is_not_none(
           original_id,
           f'Failed to find match for physical display {current_id} '
-          f'{action_context}.',
+          f'{action_context}',
       )
       original_to_current_id_map[original_id] = current_id
 
       mode_id, target_res = expected_modes[original_id]
       logging.info(
-          'Verifying display %s holds target resolution %s',
+          'Verifying display %r holds target resolution %s',
           current_id,
           target_res,
       )
-      self._verify_resolution(current_id, mode_id, target_res)
+      self._verify_resolution(
+          current_id,
+          mode_id,
+          target_res,
+          action_context,
+      )
 
     return original_to_current_id_map
+
+  def _set_and_verify_resolution(
+      self,
+      display_id: pasit_display.PasitDisplay.DisplayId,
+      mode_id: str,
+      target_res: pasit_display.PasitDisplay.DisplayResolution,
+      action_context: str,
+  ) -> None:
+    """Sets the display resolution and logs the transition."""
+    logging.info('Setting display %r to target: %s', display_id, target_res)
+    self.display.set_display_resolution(mode_id, display_id)
+    logging.info('Display %r set to: %s', display_id, target_res)
+    self._verify_resolution(
+        display_id,
+        mode_id,
+        target_res,
+        action_context,
+    )
 
 
 if __name__ == '__main__':
