@@ -259,5 +259,8 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
   def _set_screen_brightness(self, brightness: int):
     """Sets the screen brightness. Max brightness is 255."""
     self.controller.adb.shell(
+        ['settings', 'put', 'system', 'screen_brightness_mode', '0']
+    )
+    self.controller.adb.shell(
         ['settings', 'put', 'system', 'screen_brightness', str(brightness)]
     )

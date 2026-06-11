@@ -323,7 +323,7 @@ class MatchedColorIterator(HSVMatchInfoIterator):
   # end to make it pass on sample set of images in passport unit tests.
   _HSV_MASKS_PASIT = {
       image.NamedColor.RED.name: image.HSVMask(
-          image.HSV(h=330, s=0.45, v=0.55),
+          image.HSV(h=330, s=0.40, v=0.55),
           image.HSV(h=30, s=1.0, v=1.0),
       ),
       image.NamedColor.GREEN.name: image.HSVMask(
