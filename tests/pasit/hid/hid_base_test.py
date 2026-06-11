@@ -21,6 +21,7 @@ from lib.pasit import hid_helper
 from lib.pasit import hid_keys
 from lib.pasit import pasit_hid
 from lib.pasit import pasit_test
+from lib.pasit import pasit_test_config
 from lib.pasit import test_policy
 from lib.utils import retry
 from mobly import asserts
@@ -38,6 +39,7 @@ class HIDBaseTest(pasit_test.PasitTestClass):
   helper: hid_helper.HIDHelper
 
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_HID
+  input_recording_policy = pasit_test_config.RecordingPolicy.ENABLED
 
   _EMULATOR_TO_PASIT_MOUSE_BUTTON = {
       hid_emulator.MouseButton.LEFT: pasit_hid.PasitHID.MouseButton.LEFT,
@@ -60,27 +62,6 @@ class HIDBaseTest(pasit_test.PasitTestClass):
     super().setup_class()
     self.emulator = hid_emulator.HIDEmulator(self.passport_host)
     self.helper = hid_helper.HIDHelper(self.emulator)
-
-  def setup_test(self):
-    """Handle the setup for the test."""
-    super().setup_test()
-    self.dut.start_input_recording()
-
-  def teardown_test(self):
-    """Handle the teardown for the test."""
-    try:
-      self.dut.stop_input_recording(self.current_test_info.output_path)
-    except Exception:  # pylint: disable=broad-except
-      logging.exception('Exception during hid teardown_test steps.')
-    finally:
-      super().teardown_test()
-
-  def teardown_class(self):
-    """Handle the teardown for the class."""
-    if hasattr(self, 'dut'):
-      # stop the input recording here in case teardown_test was not executed
-      self.dut.stop_input_recording(self.root_output_path)
-    super().teardown_class()
 
   def plug_in_hid_emulator(self) -> None:
     """Plugs in the HID emulator to the DUT."""
@@ -106,7 +87,7 @@ class HIDBaseTest(pasit_test.PasitTestClass):
     )
     asserts.assert_false(
         hid_devices,
-        f'Expected 0 HID after unplugging, but found: {len(hid_devices)}'
+        f'Expected 0 HID after unplugging, but found: {len(hid_devices)}',
     )
     logging.info('HID is no longer detected.')
 

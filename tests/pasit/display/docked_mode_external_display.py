@@ -41,7 +41,7 @@ from pasit.display import display_base_test
 class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that external displays remain active with lid closed when DUT is in different states."""
 
-  screen_recording_policy = pasit_test_config.ScreenRecordingPolicy.DISABLED
+  screen_recording_policy = pasit_test_config.RecordingPolicy.DISABLED
 
   def teardown_test(self):
     """Handle the teardown for the test."""

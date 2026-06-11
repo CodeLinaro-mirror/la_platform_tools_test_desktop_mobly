@@ -28,7 +28,7 @@ from mobly import test_runner
 
 class PasitTestTest(pasit_test.PasitTestClass):
 
-  screen_recording_policy = pasit_test_config.ScreenRecordingPolicy.DISABLED
+  screen_recording_policy = pasit_test_config.RecordingPolicy.DISABLED
   bugreport_policy = pasit_test_config.BugReportPolicy.NONE
 
   def setup_class(self):
