@@ -62,8 +62,11 @@ class PasitTestClass(base_test.BaseTestClass):
   failure_policy: pasit_test_config.FailurePolicy = (
       pasit_test_config.FailurePolicy.CONTINUE
   )
-  screen_recording_policy: pasit_test_config.ScreenRecordingPolicy = (
-      pasit_test_config.ScreenRecordingPolicy.ENABLED
+  screen_recording_policy: pasit_test_config.RecordingPolicy = (
+      pasit_test_config.RecordingPolicy.ENABLED
+  )
+  input_recording_policy: pasit_test_config.RecordingPolicy = (
+      pasit_test_config.RecordingPolicy.DISABLED
   )
   camera_recording_policy: pasit_test_config.CameraRecordingPolicy = (
       pasit_test_config.CameraRecordingPolicy.ON_FAIL
@@ -232,6 +235,8 @@ class PasitTestClass(base_test.BaseTestClass):
     """Setup steps before each test is executed."""
     super().setup_test()
     self._test_failed = False
+    if self.input_recording_policy.should_record():
+      self.dut.start_input_recording()
     self.dut.start_dmesg_recording()
     if self.screen_recording_policy.should_record():
       self.dut.start_screen_recording()
@@ -345,18 +350,26 @@ class PasitTestClass(base_test.BaseTestClass):
     """Teardown steps after all tests are executed."""
     if hasattr(self, 'dut'):
       # stop the screen recording here in case teardown_test was not executed
-      try:
-        self._stop_recordings(self.root_output_path)
-      except Exception as e:  # pylint: disable=broad-except
-        logging.warning('Failed to stop recordings: %s', e)
+      self._stop_recordings(self.root_output_path)
       self.dut.cleanup()
     super().teardown_class()
 
   def _stop_recordings(self, output_path: str | None = None) -> None:
     """Stops the screen recording and copies the files to the output path."""
     if self.screen_recording_policy.should_record():
-      self.dut.stop_screen_recording(output_path)
-    self.dut.stop_dmesg_recording(output_path)
+      try:
+        self.dut.stop_screen_recording(output_path)
+      except Exception as e:  # pylint: disable=broad-except
+        logging.warning('Failed to stop screen recording: %s', e)
+    try:
+      self.dut.stop_dmesg_recording(output_path)
+    except Exception as e:  # pylint: disable=broad-except
+      logging.warning('Failed to stop dmesg recording: %s', e)
+    if self.input_recording_policy.should_record():
+      try:
+        self.dut.stop_input_recording(output_path)
+      except Exception as e:  # pylint: disable=broad-except
+        logging.warning('Failed to stop input recording: %s', e)
 
   def create(self, module: types.ModuleType) -> Any:
     """Create a component utility instance for the test Mobly controller.

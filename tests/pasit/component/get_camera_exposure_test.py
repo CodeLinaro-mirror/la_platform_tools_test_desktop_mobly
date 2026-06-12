@@ -37,7 +37,7 @@ class GetCameraExposureTest(pasit_test.PasitTestClass):
   bugreport_policy: pasit_test_config.BugReportPolicy = (
       pasit_test_config.BugReportPolicy.NONE
   )
-  screen_recording_policy = pasit_test_config.ScreenRecordingPolicy.DISABLED
+  screen_recording_policy = pasit_test_config.RecordingPolicy.DISABLED
 
   display: pasit_display.PasitDisplay
   painter: display_painter.DisplayPainter
