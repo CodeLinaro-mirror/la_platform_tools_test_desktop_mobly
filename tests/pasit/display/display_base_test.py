@@ -222,6 +222,11 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         is_display_setup_correct,
         f'The display setup is not correct {event_to_log}: {error_message}',
     )
+    logging.info(
+        'The display count is %s and %s displays are OFF as expected.',
+        expected_count,
+        expected_off,
+    )
 
   def verify_captured_color(
       self,
@@ -244,14 +249,8 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         fails.
     """
 
-    match_status = retry.retry(
-        lambda: self.camera_mapper.try_match_color(
-            camera_id,
-            expected_color,
-            f'{camera_capture_name}',
-        ),
-        until=lambda status: status,
-        policy=test_policy.DisplayTestPolicy.MATCH_COLOR_RETRY_POLICY,
+    match_status = self.is_color_captured(
+        camera_id, expected_color, camera_capture_name
     )
     asserts.assert_true(
         match_status,
@@ -334,3 +333,29 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         msg=f'{mode_name} mode is not detected {context}',
     )
     logging.info('%s detected %s as expected', mode_name, context)
+
+  def is_color_captured(
+      self,
+      camera_id: str,
+      expected_color: image.NamedColor,
+      camera_capture_name: str,
+  ) -> bool:
+    """Checks if a camera captured the expected color.
+
+    Args:
+      camera_id: ID of the camera validating the display.
+      expected_color: The color to match.
+      camera_capture_name: Prefix for the captured image filename.
+
+    Returns:
+      True if the color was successfully matched, False otherwise.
+    """
+    return retry.retry(
+        lambda: self.camera_mapper.try_match_color(
+            camera_id,
+            expected_color,
+            camera_capture_name,
+        ),
+        until=lambda status: status,
+        policy=test_policy.DisplayTestPolicy.MATCH_COLOR_RETRY_POLICY,
+    )

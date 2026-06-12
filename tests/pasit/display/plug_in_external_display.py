@@ -23,6 +23,7 @@ from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
 from lib.utils import image
+from mobly import asserts
 from mobly import signals
 from mobly import test_runner
 from pasit.display import display_base_test
@@ -161,7 +162,9 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     )
     if mirror_mode_enabled:
       self._verify_external_display_colors_in_mirror_mode(
-          updated_display_map, external_display_ids
+          updated_display_map,
+          external_display_ids,
+          f'after {target_action.name}',
       )
     else:
       self.verify_external_display_colors(
@@ -172,19 +175,29 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
       self,
       display_map: dict[pasit_display.PasitDisplay.DisplayId, str],
       external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+      context: str,
   ) -> None:
 
     internal_display_id = self.helper.get_internal_display_id()
     color = image.NamedColor.RED
     self.painter.show_color_on_display(color.value, internal_display_id)
+    any_displays_failed = False
     for display_id in external_display_ids:
-      self.verify_captured_color(
-          display_map[display_id],
-          color,
-          f'{display_id}_mirror_mode',
-          f'External window ({color.name}) not on external display '
-          f'{display_id} during mirror mode.',
+      color_matched = self.is_color_captured(
+          display_map[display_id], color, f'mirror_mode_{display_id}'
       )
+      if not color_matched:
+        any_displays_failed = True
+        logging.error(
+            'Failed to detect %s on the external display %r',
+            color.name,
+            display_id,
+        )
+
+    asserts.assert_false(
+        any_displays_failed,
+        f'External display is not mirroring the internal display: {context}',
+    )
 
   def _verify_and_update_display_mappings(
       self,
