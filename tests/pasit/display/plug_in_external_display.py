@@ -57,7 +57,9 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     finally:
       super().teardown_test()
 
-  @pasit_tags.unstable(bug='b/506997762', test_regex='two_displays')
+  @pasit_tags.unstable(
+      bug='b/506997762', test_regex='when_dut_(off|suspended).*two_displays'
+  )
   @functools.with_dimensions(
       on=(dut_state_manager.PowerState.ON,),
       off=(dut_state_manager.PowerState.OFF,),
