@@ -32,7 +32,7 @@ Sample Config:
 
 import enum
 import logging
-from typing import Any, cast, List
+from typing import Any, Callable, List, cast
 import xmlrpc.client
 
 MOBLY_CONTROLLER_CONFIG_NAME = 'HmrDevice'
@@ -62,6 +62,7 @@ class HmrTestState(enum.StrEnum):
 
     Args:
       value: Output from HMR API /is_complete/ endpoint.
+
     Returns:
       A HmrTestState enum member.
     """
@@ -90,15 +91,44 @@ class HmrDevice:
   def __init__(self, config: dict[str, Any]):
     self.generation = config['generation']
     if self.generation is None:
-      raise Error('Missing required field "generation" in device configuration'
-                  f' {config!r}.')
+      raise Error(
+          'Missing required field "generation" in device configuration'
+          f' {config!r}.'
+      )
     self.address = config['address']
     if self.address is None:
-      raise Error('Missing required field "address" in device configuration'
-                  f' {config!r}.')
+      raise Error(
+          'Missing required field "address" in device configuration'
+          f' {config!r}.'
+      )
     self.port = config.get('port', _HMR_PORT)
     self.tool_type = config.get('tool_type')
     self.base_url = f'http://{self.address}:{self.port}'
+
+  def _safe_rpc_call(
+      self,
+      operation: Callable[[xmlrpc.client.ServerProxy], Any],
+      default_value: Any,
+      error_msg: str,
+      *error_args: Any,
+  ) -> Any:
+    """Executes an RPC call safely, handling XML-RPC Faults.
+
+    Args:
+      operation: A callable that takes the ServerProxy instance.
+      default_value: The value to return if a Fault occurs.
+      error_msg: The error log message format string.
+      *error_args: Arguments to format into the error message.
+
+    Returns:
+      The result of the operation, or default_value if a Fault occurs.
+    """
+    with xmlrpc.client.ServerProxy(self.base_url) as proxy:
+      try:
+        return operation(proxy)
+      except (xmlrpc.client.Fault, ConnectionRefusedError):
+        logging.exception(error_msg, *error_args)
+        return default_value
 
   def get_info(self) -> dict[str, Any]:
     """Used to return info on controller."""
@@ -106,7 +136,7 @@ class HmrDevice:
         'generation': self.generation,
         'address': self.address,
         'port': self.port,
-        'tool_type': self.tool_type
+        'tool_type': self.tool_type,
     }
 
   def test_connection(self) -> bool:
@@ -115,13 +145,15 @@ class HmrDevice:
     Returns:
       True if connection doesn't fail, False otherwise.
     """
-    try:
-      with xmlrpc.client.ServerProxy(self.base_url) as proxy:
-        proxy.TestConnection()
-        return True
-    except (xmlrpc.client.Fault, ConnectionRefusedError) as e:
-      logging.error('TestConnection failed: %s', e)
-      return False
+    def _test(proxy):
+      proxy.TestConnection()
+      return True
+
+    return self._safe_rpc_call(
+        _test,
+        False,
+        'TestConnection failed',
+    )
 
   def get_all_files(self) -> List[Any]:
     """Return list of all files on HMR from default gcode directory.
@@ -130,13 +162,11 @@ class HmrDevice:
       List of files in the default gcode directory on the HMR, may be empty.
       An empty list is also return if there are any errors.
     """
-    try:
-      with xmlrpc.client.ServerProxy(self.base_url) as proxy:
-        response = proxy.GetAllFiles()
-        return list(response)  # type: ignore
-    except xmlrpc.client.Fault as e:
-      logging.exception('Failed to retrieve file list on HMR: %s', e)
-      return []
+    return self._safe_rpc_call(
+        lambda proxy: list(proxy.GetAllFiles()),  # type: ignore
+        [],
+        'Failed to retrieve file list on HMR',
+    )
 
   def file_exists(self, file_name: str) -> bool:
     """Returns whether a file exists on the HMR.
@@ -147,10 +177,12 @@ class HmrDevice:
     Return:
       True if file exists, False otherwise.
     """
-    with xmlrpc.client.ServerProxy(self.base_url) as proxy:
-      response = bool(proxy.FileExists(file_name))
-      return response
-    return False
+    return self._safe_rpc_call(
+        lambda proxy: bool(proxy.FileExists(file_name)),
+        False,
+        "Failed to check if file '%s' exists on HMR",
+        file_name,
+    )
 
   def upload_file(self, file_name: str, file_data: bytes) -> bool:
     """Upload a file to the HMR.
@@ -162,14 +194,114 @@ class HmrDevice:
     Returns:
       True if file upload succeeded, False otherwise.
     """
+
+    def _upload(proxy):
+      proxy.UploadFile(file_name, file_data)
+      return True
+
+    return self._safe_rpc_call(
+        _upload,
+        False,
+        "Failed to upload file '%s' to HMR",
+        file_name,
+    )
+
+  def get_file_contents(self, file_name: str) -> bytes:
+    """Get file contents from the HMR.
+
+    Args:
+      file_name: Name/path of the file to read.
+
+    Returns:
+      Bytes content of the file.
+    """
+    return self._safe_rpc_call(
+        lambda proxy: proxy.GetFileContents(file_name).encode('utf-8'),
+        b'',
+        "Failed to get file '%s' from HMR",
+        file_name,
+    )
+
+  def get_files_in_directory(self, directory_name: str) -> list[str]:
+    """Get list of files in a directory on the HMR.
+
+    Args:
+      directory_name: Name of the directory to list.
+
+    Returns:
+      List of file names.
+    """
+    return self._safe_rpc_call(
+        lambda proxy: list(proxy.GetFilesInDirectory(directory_name)),
+        [],
+        "Failed to list files in directory '%s' on HMR",
+        directory_name,
+    )
+
+  def zip_directory(self, directory_name: str) -> str:
+    """Zip a directory on the HMR.
+
+    Args:
+      directory_name: Name of the directory to zip.
+
+    Returns:
+      The name of the created zip file.
+    """
+    return self._safe_rpc_call(
+        lambda proxy: str(proxy.ZipDirectory(directory_name)),
+        '',
+        "Failed to zip directory '%s' on HMR",
+        directory_name,
+    )
+
+  def get_file_bytes(self, file_name: str) -> bytes:
+    """Get binary file contents from the HMR.
+
+    Args:
+      file_name: Name/path of the file to read.
+
+    Returns:
+      Bytes content of the file.
+    """
+    return self._safe_rpc_call(
+        lambda proxy: bytes(proxy.GetFileBytes(file_name).data),
+        b'',
+        "Failed to get file bytes '%s' from HMR",
+        file_name,
+    )
+
+  def analyze_logs(self, log_path: str) -> bool:
+    """Trigger log analysis on the HMR.
+
+    Args:
+      log_path: Path to the log file on the HMR to analyze.
+
+    Returns:
+      True if analysis succeeded, False otherwise.
+    """
+    # TODO: b/428775867 - Update this method to call the AnalyzeLogs method once
+    # implemented. Currently logs are manually analyzed.
+    logging.info(
+        'Placeholder analyze_logs called for %s. Returning True.', log_path
+    )
+    return True
+
+  def generate_test_files(self, config: dict[str, Any]) -> str:
+    """Trigger test file generation on the HMR.
+
+    Args:
+      config: Dictionary containing generator parameters.
+
+    Returns:
+      The name of the output directory containing the generated files.
+    """
     with xmlrpc.client.ServerProxy(self.base_url) as proxy:
       try:
-        proxy.UploadFile(file_name, file_data)
+        response = proxy.GenerateTestFiles(self.tool_type, config)
+        return str(response)
       except xmlrpc.client.Fault as e:
-        logging.exception('Failed to upload file \'%s\' to HMR: %s', file_name,
-                          e)
-        return False
-    return True
+        logging.exception('Failed to generate test files on HMR: %s', e)
+        raise
 
   def delete_file(self, file_name: str) -> bool:
     """Delete a file from the HMR.
@@ -180,14 +312,17 @@ class HmrDevice:
     Returns:
       True if file exists, False otherwise.
     """
-    with xmlrpc.client.ServerProxy(self.base_url) as proxy:
-      try:
-        proxy.DeleteFile(file_name)
-      except xmlrpc.client.Fault as e:
-        logging.exception('Failed to delete file \'%s\' on HMR: %s', file_name,
-                          e)
-        return False
-    return True
+
+    def _delete(proxy):
+      proxy.DeleteFile(file_name)
+      return True
+
+    return self._safe_rpc_call(
+        _delete,
+        False,
+        "Failed to delete file '%s' on HMR",
+        file_name,
+    )
 
   def start_job(self, file_name: str) -> None:
     """Start a HMR job for the given file name (Must be uploaded).
@@ -195,19 +330,26 @@ class HmrDevice:
     Args:
       file_name: Name/path of the file to run
     """
-    with xmlrpc.client.ServerProxy(self.base_url) as proxy:
-      try:
-        proxy.StartJob(file_name)
-      except xmlrpc.client.Fault as e:
-        logging.exception('Failed to start test job for file \'%s\' on HMR: %s',
-                          file_name, e)
+    self._safe_rpc_call(
+        lambda proxy: proxy.StartJob(file_name),
+        None,
+        "Failed to start test job for file '%s' on HMR",
+        file_name,
+    )
 
   def stop_job(self) -> None:
     """Stop currently running job on HMR."""
     try:
       with xmlrpc.client.ServerProxy(self.base_url) as proxy:
         proxy.StopJob()
-    except (xmlrpc.client.Fault, ConnectionRefusedError) as e:
+    except xmlrpc.client.Fault as e:
+      if 'Stop.sh' in e.faultString and 'exit status 1' in e.faultString:
+        logging.info(
+            'Job was already stopped or could not be stopped: %s', e.faultString
+        )
+      else:
+        logging.error('Failed to stop currently running job on HMR: %s', e)
+    except ConnectionRefusedError as e:
       logging.error('Failed to stop currently running job on HMR: %s', e)
 
   def create_directory(self, directory_path: str) -> None:
@@ -216,11 +358,11 @@ class HmrDevice:
     Args:
       directory_path: Path of directory to create.
     """
-    try:
-      with xmlrpc.client.ServerProxy(self.base_url) as proxy:
-        proxy.CreateDirectory(directory_path)
-    except (xmlrpc.client.Fault, ConnectionRefusedError) as e:
-      logging.error('Failed to create directory on HMR: %s', e)
+    self._safe_rpc_call(
+        lambda proxy: proxy.CreateDirectory(directory_path),
+        None,
+        'Failed to create directory on HMR',
+    )
 
   def get_progress(self) -> float:
     """Returns float corresponding to the progress of the current HMR job.
@@ -228,13 +370,11 @@ class HmrDevice:
     1.0 = complete, 0.0 = hasn’t started.
     Gen_2 currently only reports 0.5 for "in progress", 0.0 otherwise.
     """
-    try:
-      with xmlrpc.client.ServerProxy(self.base_url) as proxy:
-        response = proxy.GetProgress()
-        return cast(float, response)
-    except (xmlrpc.client.Fault, ConnectionRefusedError) as e:
-      logging.error('Failed to get progress from HMR: %s', e)
-      return 0.0
+    return self._safe_rpc_call(
+        lambda proxy: cast(float, proxy.GetProgress()),
+        0.0,
+        'Failed to get progress from HMR',
+    )
 
   def get_errors(self):
     """Get errors currently being reported by HMR.
