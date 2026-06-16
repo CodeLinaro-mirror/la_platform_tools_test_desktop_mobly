@@ -247,6 +247,7 @@ class ColorCapturerTest(unittest.TestCase):
     # 250us -> over (2nd sample)
     # 125us -> stable sequence: s1(125), s2(125), s3(125) -> balanced
     self.mock_passport.analyze_hsv.side_effect = [
+        {},  # warm-up (0us)
         {'over': 80.0},  # 500us
         {'over': 80.0},  # 250us
         {'over': 5.0},  # 125us
@@ -263,14 +264,17 @@ class ColorCapturerTest(unittest.TestCase):
     )
 
     self.assertEqual(exposure, 125)
-    self.assertEqual(self.mock_passport.analyze_hsv.call_count, 3)
+    self.assertEqual(self.mock_passport.analyze_hsv.call_count, 4)
 
   def test_get_camera_exposure_fails_to_converge_max_iterations(self):
     # Always overexposed but never settles
-    self.mock_passport.analyze_hsv.side_effect = itertools.cycle([
-        {'over': 15.0, 'black': 50.0},  # over
-        {'over': 20.0, 'black': 50.0},  # over
-    ])
+    self.mock_passport.analyze_hsv.side_effect = itertools.chain(
+        [{}],  # warm-up (0us)
+        itertools.cycle([
+            {'over': 15.0, 'black': 50.0},  # over
+            {'over': 20.0, 'black': 50.0},  # over
+        ]),
+    )
     with self.assertRaisesRegex(
         RuntimeError, 'Could not find optimal exposure'
     ):
@@ -282,8 +286,8 @@ class ColorCapturerTest(unittest.TestCase):
           max_exposure=1000000,  # large range to ensure we hit max iterations
           camera_capture_prefix='test_fail',
       )
-    # 15 iterations + 1 final call with built-in auto-exposure
-    self.assertEqual(self.mock_passport.analyze_hsv.call_count, 18)
+    # 1 warm-up + 17 iterations + 1 final call with built-in auto-exposure
+    self.assertEqual(self.mock_passport.analyze_hsv.call_count, 19)
 
   def test_get_camera_exposure_stuck_near_limit(self):
     # Simulate getting stuck near the 20% limit
@@ -303,6 +307,7 @@ class ColorCapturerTest(unittest.TestCase):
   def test_get_camera_exposure_oscillation(self):
     # Simulate oscillation observed in logs for NightLightTest
     hsv_values = [
+        {},  # warm-up (0us)
         {'over': 100.0},  # 25000
         {'over': 99.98},  # 12500
         {'over': 99.35},  # 6250
