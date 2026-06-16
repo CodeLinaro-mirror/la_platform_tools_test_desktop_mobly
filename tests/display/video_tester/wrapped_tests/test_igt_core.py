@@ -28,6 +28,7 @@ class IgtCoreTest(igt_base.IgtTestBase):
       'IgtKmsPropertiesTestCases': 'kms_properties',
       'IgtKmsInvalidModeTestCases': 'kms_invalid_mode',
       'IgtKmsSysfsEdidTimingTestCases': 'kms_sysfs_edid_timing',
+      'IgtKmsExplicitFenceTestCases': 'kms_explicit_fence',
   }
 
 
