@@ -90,35 +90,57 @@ class BasePasitDisplay(metaclass=abc.ABCMeta):
   class DisplayResolution:
     """Class for holding the resolution and refresh rate of a display."""
 
-    def __init__(self, width: int, height: int, refresh_rate: float):
-      self.width = width
-      self.height = height
-      self.refresh_rate = refresh_rate
-
-    def __str__(self) -> str:
-      return f'{self.width} x {self.height} @ {self.refresh_rate}Hz'
+    def __init__(self, width: str, height: str, refresh_rate: str):
+      self._width = width
+      self._height = height
+      self._refresh_rate = refresh_rate
 
     @property
     def area(self) -> int:
-      return self.width * self.height
+      return int(self._width) * int(self._height)
 
-    def __lt__(self, other) -> bool:
+    @property
+    def refresh_rate_as_float(self) -> float:
+      return float(self._refresh_rate)
+
+    @property
+    def width(self) -> str:
+      return self._width
+
+    @property
+    def height(self) -> str:
+      return self._height
+
+    @property
+    def refresh_rate(self) -> str:
+      return self._refresh_rate
+
+    def __str__(self) -> str:
+      return f'{self._width} x {self._height} @ {self._refresh_rate}Hz'
+
+    def __repr__(self) -> str:
+      return f'{self._width}x{self._height}@{self._refresh_rate}Hz'
+
+    def __lt__(self, other: 'DisplayResolution') -> bool:
       if not isinstance(other, type(self)):
         return NotImplemented
       if self.area != other.area:
         return self.area < other.area
-      return self.refresh_rate < other.refresh_rate
-
-    def __repr__(self) -> str:
-      return f'{self.width}x{self.height}@{self.refresh_rate}Hz'
-
-    def __eq__(self, other) -> bool:
-      if not isinstance(other, type(self)):
+      # compare refresh rate as floats for better matching
+      if math.isclose(self.refresh_rate_as_float, other.refresh_rate_as_float):
         return False
+      return self.refresh_rate_as_float < other.refresh_rate_as_float
+
+    def __eq__(self, other: 'DisplayResolution') -> bool:
+      if not isinstance(other, type(self)):
+        return NotImplemented
       return (
-          self.width == other.width
-          and self.height == other.height
-          and math.isclose(self.refresh_rate, other.refresh_rate)
+          self._width == other._width
+          and self._height == other._height
+          # compare refresh rate as floats for better matching
+          and math.isclose(
+              self.refresh_rate_as_float, other.refresh_rate_as_float
+          )
       )
 
   class InfoNotFoundError(Exception):

@@ -273,7 +273,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
     sorted_by_refresh = sorted(
         support_map.keys(),
         key=lambda m: (
-            support_map[m].refresh_rate,
+            support_map[m].refresh_rate_as_float,
             support_map[m].area,
         ),
     )
