@@ -61,7 +61,7 @@ class FormatExternalStorageTest(
     )
 
     external_storage_path = self.verify_external_storage_mounted(
-        'External storage not mounted after formatting.'
+        'after formatting'
     )
 
     external_storage_file_path = self.copy_file_to_external_storage(
