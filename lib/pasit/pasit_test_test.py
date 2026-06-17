@@ -216,7 +216,9 @@ class PasitTestFilteringTest(unittest.TestCase):
       _ = test_logic
       for args in arg_sets:
         name = name_func(*args)
-        setattr(self.test_instance, name, lambda: None)
+        mock_method = lambda: None
+        self.test_instance._generated_test_table[name] = mock_method
+        setattr(self.test_instance, name, mock_method)
 
     with mock.patch.object(
         pasit_test.base_test.BaseTestClass,
@@ -231,11 +233,13 @@ class PasitTestFilteringTest(unittest.TestCase):
 
     self.assertTrue(hasattr(self.test_instance.test_gen_param1, 'tags'))
     self.assertEqual(
-        self.test_instance.test_gen_param1.tags, [{'tag_name': 'tag1'}]
+        self.test_instance.test_gen_param1.tags,
+        [{'tag_name': 'tag1', 'bug': None, 'test_regex': None}],
     )
     self.assertTrue(hasattr(self.test_instance.test_gen_param2, 'tags'))
     self.assertEqual(
-        self.test_instance.test_gen_param2.tags, [{'tag_name': 'tag1'}]
+        self.test_instance.test_gen_param2.tags,
+        [{'tag_name': 'tag1', 'bug': None, 'test_regex': None}],
     )
 
   def test_generate_tests_no_tags(self):
@@ -301,6 +305,41 @@ class PasitTestFilteringTest(unittest.TestCase):
 
     self.assertEqual([m[0] for m in methods], ['test_b'])
     self.assertEqual(self.test_instance.results.requested, ['test_b'])
+
+  def test_generate_tests_with_regex_tags(self):
+    class DummyTestClass(pasit_test.PasitTestClass):
+      pass
+
+    mock_config = mock.MagicMock()
+    inst = DummyTestClass(mock_config)
+
+    def my_logic():
+      pass
+
+    my_logic.tags = [
+        {'tag_name': 'unstable', 'bug': 'b/123', 'test_regex': 'matching'}
+    ]
+
+    def pre_run():
+      inst.generate_tests(
+          test_logic=my_logic,
+          name_func=lambda x: f'test_{x}',
+          arg_sets=[('matching_variant',), ('other_variant',)],
+      )
+
+    pre_run()
+
+    method_matching = inst._generated_test_table.get('test_matching_variant')
+    self.assertIsNotNone(method_matching)
+    self.assertTrue(hasattr(method_matching, 'tags'))
+    self.assertEqual(
+        method_matching.tags,
+        [{'tag_name': 'unstable', 'bug': 'b/123', 'test_regex': None}],
+    )
+
+    method_other = inst._generated_test_table.get('test_other_variant')
+    self.assertIsNotNone(method_other)
+    self.assertFalse(hasattr(method_other, 'tags'))
 
 
 class PasitTestExecutionTest(unittest.TestCase):

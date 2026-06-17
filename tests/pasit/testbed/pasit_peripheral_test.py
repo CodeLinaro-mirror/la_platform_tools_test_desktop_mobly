@@ -37,6 +37,7 @@ from lib.pasit import pasit_fwupd
 from lib.pasit import pasit_hid
 from lib.pasit import pasit_network
 from lib.pasit import pasit_storage
+from lib.pasit import pasit_tags
 from lib.pasit import pasit_test
 from lib.pasit import pasit_test_config
 from lib.pasit import peripheral_connector
@@ -156,6 +157,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     """Tests that we can activate and detect a specific display device and verify count."""
     self._test_display(device_id, False, tag)
 
+  @pasit_tags.unstable(bug='b/525005737', test_regex=r'_daisy_chain_')
   def _display_mapping_test_logic(self, device_id: str, tag: str | None):
     """Tests that we can activate and detect a specific display device and verify mapping."""
     self._test_display(device_id, True, tag)
@@ -198,7 +200,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     logging.info('Display count is %d', expected_display_count)
     time.sleep(delay)
     if test_display_mapping:
-      self._check_display_mapping()
+      self._check_display_mapping(expected_display_count)
 
   def _hid_test_logic(self, device_id: str):
     """Tests that we can activate and detect a specific HID emulator."""
@@ -350,7 +352,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
       )
     painter.safe_clean_color_on_display()
 
-  def _check_display_mapping(self) -> None:
+  def _check_display_mapping(self, expected_display_count: int) -> None:
     """Checks that the display mapping is correct and verifies rendering."""
     painter = self.create(display_painter)
     camera_mapper = display_camera_mapper.DisplayCameraMapper(
@@ -367,11 +369,16 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     )
     logging.info('Mapped displays to cameras: %s', mapping)
     asserts.assert_equal(
-        len(mapping), 2, 'Unexpected number of displays to camera mappings.'
+        len(mapping),
+        expected_display_count,
+        'Unexpected number of displays to camera mappings.',
     )
 
     helper = display_helper.DisplayHelper(self.display)
-    external_display_ids = helper.get_external_display_ids(1)
+    expected_external_display_count = expected_display_count - 1
+    external_display_ids = helper.get_external_display_ids(
+        expected_external_display_count
+    )
     self._verify_external_display_colors(
         camera_mapper, painter, mapping, external_display_ids
     )
@@ -463,14 +470,9 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
           # intermediate displays and only test the leaf node.
           continue
         display_count_test_devices.append((device.id, tag))
-        if tag != peripheral_connector.ConnectionTag.DAISY_CHAIN:
-          # Generate display mapping tests for dock and dockless only, ignoring
-          # daisy chain.  We want to minimize the tests in this suite to only
-          # cover the basic cases and rely on the real PASIT tests to cover the
-          # rest.  Dock/dockless single display tests should be able to cover
-          # the camera alignment and mapping we don't need to test the daisy
-          # chain functionality in this suite.
-          display_mapping_devices.append((device.id, tag))
+        # Generate display mapping tests for all paths (dock, dockless, and
+        # daisy chain).
+        display_mapping_devices.append((device.id, tag))
 
     if display_count_test_devices:
       self.generate_tests(

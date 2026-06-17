@@ -15,6 +15,7 @@
 """Base test class for PASIT Mobly tests."""
 
 import logging
+import re
 import time
 import types
 from typing import Any
@@ -135,11 +136,22 @@ class PasitTestClass(base_test.BaseTestClass):
     tags = getattr(test_logic, 'tags', [])
     if not tags:
       return
+
     for args in arg_sets:
       test_name = name_func(*args)
-      method = getattr(self, test_name, None)
+      method = self._generated_test_table.get(test_name)
       if method:
-        setattr(method, 'tags', tags)
+        matched_tags = []
+        for t in tags:
+          regex = t.get('test_regex')
+          if not regex or re.search(regex, test_name):
+            matched_tags.append({
+                'tag_name': t['tag_name'],
+                'bug': t.get('bug'),
+                'test_regex': None,
+            })
+        if matched_tags:
+          setattr(method, 'tags', matched_tags)
 
   def _setup_class(self):
     if hasattr(self, '_cached_test_methods') and not self._cached_test_methods:
