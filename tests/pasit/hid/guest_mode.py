@@ -27,6 +27,7 @@ from pasit.hid import hid_base_test
     ],
 )
 @pasit_tags.unstable(bug='b/430647548')
+@pasit_tags.unstable(bug='b/509968190')
 class GuestModeTest(hid_base_test.HIDBaseTest):
   """Test for HID detection and basic functionality in Guest Mode."""
 
