@@ -43,6 +43,11 @@ class WrappedDynamicIgtTest(wrapped_display_base_test.WrappedDisplayBaseTest):
   # Don't configure any displays.
   num_default_displays: int = 0
 
+  def setup_class(self) -> None:
+    super().setup_class()
+    for module in _TEST_MODULES:
+      self.test_display_counts[f'test_wrapped_{module}'] = 1
+
   def setup_test(self) -> None:
     super().setup_test()
     self.passport_host.activate_device_by_type(
