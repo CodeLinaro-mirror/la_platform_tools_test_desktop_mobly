@@ -20,6 +20,7 @@ from lib.pasit import color_capturer
 from lib.pasit import display_camera_mapper
 from lib.pasit import display_painter
 from lib.pasit import pasit_display
+from lib.pasit import pasit_tags
 from lib.pasit import pasit_test
 from lib.pasit import pasit_test_config
 from lib.utils import image
@@ -29,6 +30,7 @@ from mobly import base_test
 
 # Do not schedule this test class for running in the lab meant for validating
 # with local runs only.
+@pasit_tags.disabled(bug='b/507421076')
 class GetCameraExposureTest(pasit_test.PasitTestClass):
   """Component tests for get_camera_exposure."""
 

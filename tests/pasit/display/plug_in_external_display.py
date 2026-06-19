@@ -18,6 +18,7 @@ import logging
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
+from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
 from mobly import test_runner
@@ -45,6 +46,7 @@ from pasit.display import display_base_test
 class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that plugs in external displays when DUT is in different states."""
 
+  @pasit_tags.unstable(bug='b/506997762', test_regex='two_displays')
   @functools.with_dimensions(
       on=(dut_state_manager.PowerState.ON,),
       off=(dut_state_manager.PowerState.OFF,),
@@ -88,6 +90,8 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
         display_id_to_camera_id, external_display_ids
     )
 
+  @pasit_tags.unstable(bug='b/494328067', test_regex='one_display')
+  @pasit_tags.unstable(bug='b/506997762', test_regex='two_displays')
   @functools.with_dimensions(
       reboot=dut_state_manager.PowerAction.REBOOT,
       suspend=dut_state_manager.PowerAction.SUSPEND,

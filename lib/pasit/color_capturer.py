@@ -35,7 +35,7 @@ _EXPOSURE_FEEDBACK_MASKS = {
         image.HSV(h=360, s=1.0, v=0.5),
     ),
     ExposureFeedback.OVEREXPOSED.value: image.HSVMask(
-        image.HSV(h=0, s=0, v=0.85),
+        image.HSV(h=0, s=0, v=0.90),
         image.HSV(h=360, s=1.0, v=1.0),
     ),
 }
@@ -105,7 +105,8 @@ class ExposureStabilityTracker:
 
   _STABILITY_THRESHOLD = 2.0
   _STABILITY_COUNT = 3
-  _BALANCED_THRESHOLD = 20.0
+  _BALANCED_THRESHOLD = 22.0
+  _RELAXED_BALANCED_THRESHOLD = 10.0
 
   def __init__(self):
     self._history = []
@@ -130,8 +131,14 @@ class ExposureStabilityTracker:
 
   def get_feedback(self) -> ExposureFeedback:
     """Returns the exposure feedback based on stability."""
+    logging.debug('get_feedback: history length=%d', len(self._history))
     if len(self._history) < self._STABILITY_COUNT:
-      return self._get_directional_feedback()
+      fb = self._get_directional_feedback()
+      logging.debug(
+          'get_feedback: history too short, returning directional feedback: %s',
+          fb,
+      )
+      return fb
 
     # Check stability across all masks
     is_stable = True
@@ -139,22 +146,50 @@ class ExposureStabilityTracker:
       prev = self._history[i - 1]
       curr = self._history[i]
       is_stable = self._is_stable(prev, curr)
+      logging.debug(
+          'get_feedback: checked stability between %d and %d: %s',
+          i - 1,
+          i,
+          is_stable,
+      )
       if not is_stable:
         break
 
+    latest = self._history[-1]
+    over_percentage = latest.get(ExposureFeedback.OVEREXPOSED.value, 0.0)
+    under_percentage = latest.get(ExposureFeedback.UNDEREXPOSED.value, 0.0)
+
     if is_stable:
-      latest = self._history[-1]
-      over_percentage = latest.get(ExposureFeedback.OVEREXPOSED.value, 0.0)
-      under_percentage = latest.get(ExposureFeedback.UNDEREXPOSED.value, 0.0)
+      logging.debug(
+          'get_feedback: stable! latest over=%.2f, under=%.2f',
+          over_percentage,
+          under_percentage,
+      )
       # Prevent maxed out over or under exposure from being considered balanced
       # and causing the exposure search to fail too early.
       if (
           over_percentage < self._BALANCED_THRESHOLD
           and under_percentage < self._BALANCED_THRESHOLD
       ):
+        logging.debug('get_feedback: returning BALANCED')
+        return ExposureFeedback.BALANCED
+    else:
+      # Even if not stable, if both are very small, consider it balanced to
+      # avoid oscillation.
+      if (
+          over_percentage < self._RELAXED_BALANCED_THRESHOLD
+          and under_percentage < self._RELAXED_BALANCED_THRESHOLD
+      ):
+        logging.debug(
+            'get_feedback: not stable but both small, returning BALANCED'
+        )
         return ExposureFeedback.BALANCED
 
-    return self._get_directional_feedback()
+    fb = self._get_directional_feedback()
+    logging.debug(
+        'get_feedback: not balanced, returning directional feedback: %s', fb
+    )
+    return fb
 
   def _get_directional_feedback(self) -> ExposureFeedback:
     """Returns OVER or UNDER based on the latest sample."""
@@ -412,12 +447,21 @@ def get_camera_exposure(
       # since we aren't relying on a color match to help stop the search tweak
       # the tolerance and max iterations to give the stability tracker a better
       # chance to converge.
-      max_iterations=15,
+      max_iterations=20,
       tolerance=10,
   )
   for exposure_time, _ in iterator:
     last_exposure = exposure_time
+    logging.debug(
+        'get_camera_exposure: exposure_time=%s, feedback=%s',
+        exposure_time,
+        iterator.exposure_feedback,
+    )
     if iterator.exposure_feedback == ExposureFeedback.BALANCED:
+      logging.debug('get_camera_exposure: returning %s', last_exposure)
       return last_exposure
 
+  logging.debug(
+      'get_camera_exposure: loop ended without returning, raising RuntimeError'
+  )
   raise RuntimeError(f'Could not find optimal exposure for camera {camera_id}')

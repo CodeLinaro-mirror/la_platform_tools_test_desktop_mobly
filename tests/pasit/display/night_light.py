@@ -18,6 +18,7 @@ import logging
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import color_capturer
+from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
 from lib.utils import image
@@ -43,6 +44,7 @@ class NightLightTest(display_base_test.DisplayBaseTest):
     super().teardown_test()  # pylint: disable=attribute-error
     self.display.set_night_light_enabled(False)
 
+  @pasit_tags.unstable(bug='b/503313074')
   @functools.with_variants(
       one_display_dock=(1, peripheral_connector.ConnectionType.DOCK),
       two_displays_dock=(2, peripheral_connector.ConnectionType.DOCK),
@@ -136,21 +138,21 @@ class NightLightTest(display_base_test.DisplayBaseTest):
           cool_setting_score,
           warm_setting_score,
       )
-      # TODO: b/491020824 - Night light intensity fails to update
-      # visually despite successful assertion
-      #   asserts.assert_greater(
-      #       warm_setting_score,
-      #       cool_setting_score,
-      #       f'Display {display_id}: Night light validation failed. '
-      #       f'Expected warm setting score to be higher than '
-      #       f'cool setting score.'
-      #     )
 
       asserts.assert_greater(
+          warm_setting_score,
           cool_setting_score,
+          f'Display {display_id!r}: Night light validation failed. '
+          'Expected warm setting score to be higher than '
+          'cool setting score.',
+      )
+
+      asserts.assert_greater(
+          warm_setting_score,
           baseline_score,
-          f'Display {display_id}: Night light validation failed. '
-          'Expected cool setting score to be higher than baseline score.',
+          f'Display {display_id!r}: Night light validation failed. '
+          'Expected warm setting score to be higher than '
+          'baseline score.',
       )
 
   def _get_all_display_warmth_scores(

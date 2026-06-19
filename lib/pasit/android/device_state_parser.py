@@ -20,10 +20,6 @@ from lib.pasit.base import base_pasit_device
 from mobly.controllers import android_device
 
 
-FormFactor = base_pasit_device.FormFactor
-DeviceState = base_pasit_device.DeviceState
-
-
 class FormFactorParser:
   """Parser for device hardware form factor."""
 
@@ -34,9 +30,9 @@ class FormFactorParser:
         .strip()
     )
     try:
-      self.form_factor = FormFactor(output.upper())
+      self.form_factor = base_pasit_device.FormFactor(output.upper())
     except ValueError:
-      self.form_factor = FormFactor.UNKNOWN
+      self.form_factor = base_pasit_device.FormFactor.UNKNOWN
 
 
 class DeviceStateParser:
@@ -46,7 +42,7 @@ class DeviceStateParser:
   """
 
   def __init__(self, controller: android_device.AndroidDevice):
-    self.current_state = DeviceState.UNKNOWN
+    self.current_state = base_pasit_device.DeviceState.UNKNOWN
 
     states_raw = controller.adb.shell(
         ['cmd', 'device_state', 'print-states']
@@ -72,7 +68,7 @@ class DeviceStateParser:
     if match:
       state_name = match.group(1).upper()
       try:
-        self.current_state = DeviceState(state_name)
+        self.current_state = base_pasit_device.DeviceState(state_name)
       except ValueError:
         logging.warning(
             "Current device state '%s' is not a known state in "

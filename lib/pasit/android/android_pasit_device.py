@@ -23,6 +23,7 @@ import time
 from lib.pasit.android import android_ui_tools
 from lib.pasit.android import android_user_tools
 from lib.pasit.android import device_state_parser
+from lib.pasit.android import dmesg_recorder
 from lib.pasit.android import dumpsys_battery_parser
 from lib.pasit.android import input_recorder
 from lib.pasit.android import process_monitor_group
@@ -36,7 +37,6 @@ from lib.utils import retry
 from lib.utils import servo_client
 from mobly.controllers import android_device
 from mobly.controllers.android_device_lib import adb
-
 
 PasitDeviceError = base_pasit_device.PasitDeviceError
 
@@ -73,6 +73,8 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       text_to_click='Allow',
   )
 
+  _USB_AUTH_HISTORY_PATH = '/data/system_de/0/usb_auth_persisted_devices.xml'
+
   def __init__(
       self,
       controller: android_device.AndroidDevice,
@@ -104,12 +106,15 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._snippets.uninstall_all()
     self._snippets.install(android_user_tools.LOGIN_SCREEN_USER_ID)
     self._snippets.register()
-    self._ui_watcher.add(self._PROCESS_NOT_RESPONDING_PARAMS)
-    self._ui_watcher.add(self._ANDROID_SETUP_KEEPS_STOPPING_PARAMS)
-    self._ui_watcher.add(self._USB_DEVICE_AUTHORIZATION_PARAMS)
+    self._add_ui_watchers()
     self._user_tools.login()
     self._boot_id = None
     self._update_boot_id()
+
+  def _add_ui_watchers(self):
+    self._ui_watcher.add(self._PROCESS_NOT_RESPONDING_PARAMS)
+    self._ui_watcher.add(self._ANDROID_SETUP_KEEPS_STOPPING_PARAMS)
+    self._ui_watcher.add(self._USB_DEVICE_AUTHORIZATION_PARAMS)
 
   def _override_boot_completion_timeout(self):
     """Overrides the boot completion timeout to reduce test time.
@@ -156,14 +161,17 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     # ensure that boot ID is cleared before reboot to avoid false positives
     # if the device fails to boot completely after a reboot.
     self._boot_id = None
+    self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
     self.controller.reboot()
     self._process_monitor_group.resume_all()
     self._update_boot_id()
+    self._add_ui_watchers()
     self._user_tools.login()
 
   def cold_reset(self):
     self._boot_id = None
+    self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
     try:
       self._stop_services()
@@ -198,10 +206,12 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     if login:
       self._user_tools.logout()
     self._start_services()
+    self._add_ui_watchers()
     if login:
       self._user_tools.login()
 
   def power_off(self):
+    self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
     self._stop_services()
     self.request_power_off()
@@ -210,6 +220,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._boot_id = None
 
   def suspend(self):
+    self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
     self._stop_services()
     self._suspend()
@@ -241,6 +252,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       raise PasitDeviceError('Device rebooted between suspend and wakeup.')
     self._process_monitor_group.resume_all()
     self._start_services()
+    self._add_ui_watchers()
     # if device was previously suspended ensure that the wakelocks are restored
     self._set_wakup_timeout(0)
 
@@ -256,6 +268,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
           f'Wakeup timeout {wakeup_timeout_seconds} is less than the minimum'
           f' sleep timer {self.MIN_WAKEUP_TIMEOUT_SECONDS}.'
       )
+    self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
     self._stop_services()
     self._set_wakup_timeout(wakeup_timeout_seconds)
@@ -267,6 +280,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._wait_for_boot_completion()
     self._process_monitor_group.resume_all()
     self._start_services()
+    self._add_ui_watchers()
 
   def is_device_online(self) -> bool:
     try:
@@ -338,11 +352,23 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     if not self.unexpected_reboots():
       return
     self._wait_for_boot_completion()
+    self._ui_watcher.remove_all()
+    # 1. Pause services (fatal if fails)
     try:
-      # pause before stop seems to work through the unexpected reboot, while
-      # _stop_services() alone does not.
       self.controller.services.pause_all()
+    except Exception as e:
+      raise PasitDeviceError('Failed to pause services during recovery.') from e
+
+    # 2. Try to stop services (expected to fail, so ignore)
+    try:
       self._stop_services()
+    except Exception as e:  # pylint: disable=broad-except
+      logging.warning(
+          'Failed to stop services during recovery, ignoring: %s', e
+      )
+
+    # 3. Power on and restart (fatal if fails)
+    try:
       self._power_on_routine(reinstall_snippets=True)
     except Exception as e:  # pylint: disable=broad-except
       raise PasitDeviceError('Failed to recover from unexpected reboot.') from e
@@ -364,7 +390,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   def start_screen_recording(self):
     self._process_monitor_group.start(screen_recorder.ScreenRecorder)
 
-  def stop_screen_recording(self, output_path: str):
+  def stop_screen_recording(self, output_path: str | None):
     self._process_monitor_group.stop(
         screen_recorder.ScreenRecorder, output_path
     )
@@ -372,8 +398,14 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   def start_input_recording(self):
     self._process_monitor_group.start(input_recorder.InputRecorder)
 
-  def stop_input_recording(self, output_path: str):
+  def stop_input_recording(self, output_path: str | None):
     self._process_monitor_group.stop(input_recorder.InputRecorder, output_path)
+
+  def start_dmesg_recording(self):
+    self._process_monitor_group.start(dmesg_recorder.DmesgRecorder)
+
+  def stop_dmesg_recording(self, output_path: str | None):
+    self._process_monitor_group.stop(dmesg_recorder.DmesgRecorder, output_path)
 
   @property
   def user_tools(self) -> base_user_tools.BaseUserTools:
@@ -382,6 +414,30 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   @property
   def ui_tools(self) -> base_ui_tools.BaseUITools:
     return self._ui_tools
+
+  def get_form_factor(self) -> base_pasit_device.FormFactor:
+    """Returns the DUT form factor as an enum."""
+    return device_state_parser.FormFactorParser(self.controller).form_factor
+
+  def get_device_state(self) -> base_pasit_device.DeviceState:
+    """Returns the current DeviceState enum."""
+    return device_state_parser.DeviceStateParser(self.controller).current_state
+
+  def reset_ui_watchers(self) -> None:
+    self._ui_watcher.reset()
+
+  def is_usb_device_authorization_watcher_triggered(self) -> bool:
+    return self._ui_watcher.is_triggered(
+        self._USB_DEVICE_AUTHORIZATION_PARAMS.watcher_name
+    )
+
+  def suspend_usb_device_authorization_watcher(self) -> bool:
+    return self._ui_watcher.remove(
+        self._USB_DEVICE_AUTHORIZATION_PARAMS.watcher_name
+    )
+
+  def resume_usb_device_authorization_watcher(self) -> bool:
+    return self._ui_watcher.add(self._USB_DEVICE_AUTHORIZATION_PARAMS)
 
   def _wait_for_boot_completion(self):
     try:
@@ -462,10 +518,9 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
         ['su', f'{user_id}'] + cmd,
     )
 
-  def get_form_factor(self) -> base_pasit_device.FormFactor:
-    """Returns the DUT form factor as an enum."""
-    return device_state_parser.FormFactorParser(self.controller).form_factor
-
-  def get_device_state(self) -> base_pasit_device.DeviceState:
-    """Returns the current DeviceState enum."""
-    return device_state_parser.DeviceStateParser(self.controller).current_state
+  def clear_usb_device_authorization_history(self) -> None:
+    logging.info('Clearing USB device authorization history.')
+    self.controller.root_adb()
+    self.controller.adb.shell(['rm', '-f', self._USB_AUTH_HISTORY_PATH])
+    logging.info('Rebooting DUT')
+    self.reboot()

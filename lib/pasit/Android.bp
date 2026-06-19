@@ -99,6 +99,7 @@ python_library_host {
         "*/dumpsys_battery_parser.py",
         "*/screen_recorder.py",
         "*/input_recorder.py",
+        "*/dmesg_recorder.py",
         "*/adb_command_monitor.py",
         "*/process_monitor_group.py",
         "*/ui_watcher.py",
@@ -192,6 +193,7 @@ python_library_host {
         "*/*test.py",
         "*test.py",
         "pasit_test_config.py",
+        "pasit_tags.py",
     ],
     exclude_srcs: [
         "passport/*",
@@ -284,6 +286,7 @@ python_test_host {
     data: [
         "android/testdata/dumpsys_display_internal.txt",
         "android/testdata/dumpsys_display_external.txt",
+        "android/testdata/dumpsys_display_external_2.txt",
         "android/testdata/dumpsys_display_lid_closed.txt",
     ],
     test_options: {

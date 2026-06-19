@@ -16,6 +16,7 @@
 
 import unittest
 
+from lib.pasit import pasit_tags
 from lib.utils import functools
 
 
@@ -56,7 +57,8 @@ class FunctoolsTest(unittest.TestCase):
 
       @functools.with_dimensions(variant_1=1, variant_2=2)
       @functools.with_dimensions(param_a='a', param_b='b')
-      def test_method_matrix(slf, variant, param):  # pylint: disable=no-self-argument
+      # pylint: disable=no-self-argument
+      def test_method_matrix(slf, variant, param):
         pass
 
       def test_another_method(slf):  # pylint: disable=no-self-argument
@@ -154,14 +156,16 @@ class WithVariantsTest(unittest.TestCase):
           variant_1=(1,),
           variant_2=(4,),
       )
-      def test_method_single_param(slf, param):  # pylint: disable=no-self-argument
+      # pylint: disable=no-self-argument
+      def test_method_single_param(slf, param):
         self.assertEqual(param, expected_param_values[0])
 
       @functools.with_variants(
           variant_a=(1, 2),
           variant_b=(3, 4),
       )
-      def non_test_method_multiple_params(slf, param1, param2):  # pylint: disable=no-self-argument
+      # pylint: disable=no-self-argument
+      def non_test_method_multiple_params(slf, param1, param2):
         self.assertEqual(param1, expected_param_values[0])
         self.assertEqual(param2, expected_param_values[1])
 
@@ -213,15 +217,18 @@ class WithVariantsTest(unittest.TestCase):
         pass
 
       @functools.with_variants(variant_1=(1,))
-      def test_method_too_many_params(slf, param1, param2):  # pylint: disable=no-self-argument
+      # pylint: disable=no-self-argument
+      def test_method_too_many_params(slf, param1, param2):
         pass
 
       @functools.with_variants(variant_1=(1, 2))
-      def test_method_too_few_params(slf, param):  # pylint: disable=no-self-argument
+      # pylint: disable=no-self-argument
+      def test_method_too_few_params(slf, param):
         pass
 
       @functools.with_variants(variant_1=('abc', 'def'))
-      def test_method_type_mismatch(slf, param1: int, param2: int):  # pylint: disable=no-self-argument
+      # pylint: disable=no-self-argument
+      def test_method_type_mismatch(slf, param1: int, param2: int):
         self.assertEqual(param1, 'abc')
         self.assertEqual(param2, 'def')
 
@@ -310,7 +317,8 @@ class WithDimensionsTest(unittest.TestCase):
 
       @functools.with_dimensions(one_display=1, two_displays=2)
       @functools.with_dimensions(param_a='a', param_b='b')
-      def test_method(slf, num_displays: int, param: str):  # pylint: disable=no-self-argument
+      # pylint: disable=no-self-argument
+      def test_method(slf, num_displays: int, param: str):
         self.assertEqual(num_displays, expected_num_displays)
         self.assertEqual(param, expected_param_value)
 
@@ -335,6 +343,204 @@ class WithDimensionsTest(unittest.TestCase):
     expected_num_displays = 2
     expected_param_value = 'b'
     ComplexTestClass().test_method_two_displays_param_b()
+
+
+class TaggingTest(unittest.TestCase):
+  """Test class for tagging decorators."""
+
+  def test_tag_decorator_single_test(self):
+    """Verify that @tag attaches tags to a single test method."""
+
+    class TestClass:
+
+      @functools.tag('generic_tag', bug='b/12345')
+      def test_method(self):
+        pass
+
+    self.assertTrue(hasattr(TestClass.test_method, 'tags'))
+    self.assertEqual(
+        TestClass.test_method.tags,
+        [{'tag_name': 'generic_tag', 'bug': 'b/12345', 'test_regex': None}],
+    )
+
+  def test_unstable_decorator_single_test(self):
+    """Verify that @unstable attaches tags to a single test method."""
+
+    class TestClass:
+
+      @pasit_tags.unstable(bug='b/12345')
+      def test_method(self):
+        pass
+
+    self.assertTrue(hasattr(TestClass.test_method, 'tags'))
+    self.assertEqual(
+        TestClass.test_method.tags,
+        [{'tag_name': 'unstable', 'bug': 'b/12345', 'test_regex': None}],
+    )
+
+  def test_disabled_decorator_single_test(self):
+    """Verify that @disabled attaches tags to a single test method."""
+
+    class TestClass:
+
+      @pasit_tags.disabled(bug='b/12345')
+      def test_method(self):
+        pass
+
+    self.assertTrue(hasattr(TestClass.test_method, 'tags'))
+    self.assertEqual(
+        TestClass.test_method.tags,
+        [{'tag_name': 'disabled', 'bug': 'b/12345', 'test_regex': None}],
+    )
+
+  def test_tag_decorator_multiple_tags(self):
+    """Verify that @tag attaches multiple tags to a single test method."""
+
+    class TestClass:
+
+      @functools.tag('tag1', bug='b/12345')
+      @functools.tag('tag2', bug='b/67890')
+      def test_method(self):
+        pass
+
+    self.assertTrue(hasattr(TestClass.test_method, 'tags'))
+    self.assertEqual(
+        TestClass.test_method.tags,
+        [
+            {'tag_name': 'tag2', 'bug': 'b/67890', 'test_regex': None},
+            {'tag_name': 'tag1', 'bug': 'b/12345', 'test_regex': None},
+        ],
+    )
+
+  def test_tag_with_variants_regex(self):
+    """Verify that tags with test_regex apply to matching variants."""
+
+    @functools.generate_tests
+    class TestClass:
+
+      @functools.tag('generic_tag', bug='b/12345', test_regex='case1')
+      @functools.with_variants(case1=(1,), case2=(2,))
+      def test_method(self, val):
+        pass
+
+    self.assertIn('test_method_case1', dir(TestClass))
+    method1 = getattr(TestClass, 'test_method_case1')
+    self.assertTrue(hasattr(method1, 'tags'))
+    self.assertEqual(
+        method1.tags,
+        [{'tag_name': 'generic_tag', 'bug': 'b/12345', 'test_regex': None}],
+    )
+
+    self.assertIn('test_method_case2', dir(TestClass))
+    method2 = getattr(TestClass, 'test_method_case2')
+    self.assertFalse(hasattr(method2, 'tags'))
+
+  def test_tag_with_dimensions_regex(self):
+    """Verify that tags with test_regex apply to matching dimensions."""
+
+    @functools.generate_tests
+    class TestClass:
+
+      @functools.tag('generic_tag', bug='b/12345', test_regex=r'(^|_)dock(_|$)')
+      @functools.with_dimensions(reboot=1, suspend=2)
+      @functools.with_dimensions(dock=10, dockless=20)
+      def test_method(self, action, connection):
+        pass
+
+    self.assertIn('test_method_reboot_dock', dir(TestClass))
+    method1 = getattr(TestClass, 'test_method_reboot_dock')
+    self.assertTrue(hasattr(method1, 'tags'))
+    self.assertEqual(
+        method1.tags,
+        [{'tag_name': 'generic_tag', 'bug': 'b/12345', 'test_regex': None}],
+    )
+
+    self.assertIn('test_method_suspend_dock', dir(TestClass))
+    method2 = getattr(TestClass, 'test_method_suspend_dock')
+    self.assertTrue(hasattr(method2, 'tags'))
+    self.assertEqual(
+        method2.tags,
+        [{'tag_name': 'generic_tag', 'bug': 'b/12345', 'test_regex': None}],
+    )
+
+    self.assertIn('test_method_reboot_dockless', dir(TestClass))
+    method3 = getattr(TestClass, 'test_method_reboot_dockless')
+    self.assertFalse(hasattr(method3, 'tags'))
+
+  def test_tag_with_dimensions_multiple_tags(self):
+    """Verify that multiple tags can be applied to dimensions."""
+
+    @functools.generate_tests
+    class TestClass:
+
+      @functools.tag('tag1', bug='b/12345', test_regex=r'(^|_)dock(_|$)')
+      @functools.tag('tag2', bug='b/67890', test_regex=r'(^|_)dock(_|$)')
+      @functools.with_dimensions(reboot=1, suspend=2)
+      @functools.with_dimensions(dock=10, dockless=20)
+      def test_method(self, action, connection):
+        pass
+
+    self.assertIn('test_method_reboot_dock', dir(TestClass))
+    method1 = getattr(TestClass, 'test_method_reboot_dock')
+    self.assertTrue(hasattr(method1, 'tags'))
+    self.assertEqual(
+        method1.tags,
+        [
+            {'tag_name': 'tag2', 'bug': 'b/67890', 'test_regex': None},
+            {'tag_name': 'tag1', 'bug': 'b/12345', 'test_regex': None},
+        ],
+    )
+
+    self.assertIn('test_method_reboot_dockless', dir(TestClass))
+    method2 = getattr(TestClass, 'test_method_reboot_dockless')
+    self.assertFalse(hasattr(method2, 'tags'))
+
+    self.assertIn('test_method_suspend_dock', dir(TestClass))
+    method3 = getattr(TestClass, 'test_method_suspend_dock')
+    self.assertTrue(hasattr(method3, 'tags'))
+    self.assertEqual(
+        method3.tags,
+        [
+            {'tag_name': 'tag2', 'bug': 'b/67890', 'test_regex': None},
+            {'tag_name': 'tag1', 'bug': 'b/12345', 'test_regex': None},
+        ],
+    )
+
+    self.assertIn('test_method_suspend_dockless', dir(TestClass))
+    method4 = getattr(TestClass, 'test_method_suspend_dockless')
+    self.assertFalse(hasattr(method4, 'tags'))
+
+  def test_tag_class_with_regex_raises_error(self):
+    """Verify that applying @tag with test_regex to a class raises ValueError."""
+    with self.assertRaises(ValueError) as cm:
+
+      @functools.tag('generic_tag', test_regex='dock')
+      class TestClass:
+        pass
+
+      _ = TestClass
+
+    self.assertEqual(
+        str(cm.exception), 'test_regex cannot be used on class-level tags.'
+    )
+
+  def test_tag_single_method_with_regex_raises_error(self):
+    """Verify that a single test method tagged with test_regex raises ValueError in generate_tests."""
+    with self.assertRaises(ValueError) as cm:
+
+      @functools.generate_tests
+      class TestClass:
+
+        @functools.tag('generic_tag', test_regex='dock')
+        def test_method(self):
+          pass
+
+      _ = TestClass
+
+    self.assertEqual(
+        str(cm.exception),
+        "test_regex cannot be used on single test method 'test_method'.",
+    )
 
 
 if __name__ == '__main__':

@@ -31,6 +31,8 @@ PasitDevice: TypeAlias = base_pasit_device.BasePasitDevice
 PasitDeviceError: TypeAlias = base_pasit_device.PasitDeviceError
 SessionStatus: TypeAlias = base_user_tools.SessionStatus
 UIApplication: TypeAlias = base_ui_tools.BaseUITools.UIApplication
+FormFactor: TypeAlias = base_pasit_device.FormFactor
+DeviceState: TypeAlias = base_pasit_device.DeviceState
 
 
 def create_controller(

@@ -17,6 +17,7 @@
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_hid
+from lib.pasit import pasit_tags
 from lib.pasit.base import base_pasit_device
 from lib.utils import functools
 from mobly import asserts
@@ -46,6 +47,7 @@ FORM_FACTORS_SUPPORTING_TABLET_MODE = [
     ],
 )
 @functools.generate_tests
+@pasit_tags.unstable(bug='b/430629699')
 class PlugInHIDTest(hid_base_test.HIDBaseTest):
   """Verifies top row and character keys persist through power cycles."""
 
@@ -54,9 +56,11 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
     self.hid = self.create(pasit_hid)
 
   def teardown_test(self):
-    self.hid.stop_key_capture()
-    self.dut.set_tablet_mode(enabled=False)
-    super().teardown_test()  # pylint: disable=attribute-error
+    try:
+      self.hid.stop_key_capture()
+      self.dut.set_tablet_mode(enabled=False)
+    finally:
+      super().teardown_test()  # pylint: disable=attribute-error
 
   def teardown_class(self):
     if hasattr(self, 'hid'):
@@ -105,7 +109,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
     asserts.skip_if(
         self.dut.get_form_factor() not in FORM_FACTORS_SUPPORTING_TABLET_MODE,
         f'Device form factor ({self.dut.get_form_factor()}) does not support '
-        'tablet mode. Skipping test.'
+        'tablet mode. Skipping test.',
     )
     self.plug_in_hid_emulator_and_verify(self.hid)
     self.dut.set_tablet_mode(enabled=True)
@@ -117,7 +121,7 @@ class PlugInHIDTest(hid_base_test.HIDBaseTest):
     asserts.skip_if(
         self.dut.get_form_factor() not in FORM_FACTORS_SUPPORTING_TABLET_MODE,
         f'Device form factor ({self.dut.get_form_factor()}) does not support '
-        'tablet mode. Skipping test.'
+        'tablet mode. Skipping test.',
     )
     self.dut.set_tablet_mode(enabled=True)
     self.plug_in_hid_emulator_and_verify(self.hid)

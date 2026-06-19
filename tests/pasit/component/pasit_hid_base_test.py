@@ -35,8 +35,8 @@ class PasitHIDBaseTest(pasit_test.PasitTestClass):
     self.passport_host.activate_device_by_type(self.DEVICE_TYPE_HID)
     self.emulator = hid_emulator.HIDEmulator(self.passport_host)
     self.helper = hid_helper.HIDHelper(self.emulator)
-    self.helper.initialize_hid_emulator()
     self.helper.wait_for_hid_connected(self.hid)
+    self.helper.initialize_hid_emulator()
 
   def teardown_test(self):
     """Handle the teardown for the test."""
