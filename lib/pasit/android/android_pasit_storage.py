@@ -64,9 +64,9 @@ class AndroidPasitStorage(base_pasit_storage.BasePasitStorage):
     if not output:
       return []
     decoded_output = output.decode('utf-8', errors='ignore').strip()
-    return list({
-        line.strip() for line in decoded_output.splitlines() if line.strip()
-    })
+    return list(
+        {line.strip() for line in decoded_output.splitlines() if line.strip()}
+    )
 
   def get_external_mount_point(self) -> str:
     volumes = self._get_volume_info()
@@ -92,8 +92,7 @@ class AndroidPasitStorage(base_pasit_storage.BasePasitStorage):
       )
       return False
     disk = disks[0]
-    self.controller.log.info(
-        'Formatting external storage: %s.', disk
-    )
-    self.controller.adb.shell(['sm', 'partition', disk, 'public', '100'])
+    self.controller.log.info('Formatting external storage: %s.', disk)
+    disk_id = os.path.basename(disk)
+    self.controller.adb.shell(['sm', 'partition', disk_id, 'public'])
     return True
