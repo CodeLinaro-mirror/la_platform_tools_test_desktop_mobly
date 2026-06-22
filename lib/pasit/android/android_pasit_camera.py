@@ -88,15 +88,13 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
     self.ui_tools.stop_app(android_ui_tools.BaseUIApplication.CAMERA)
 
   def get_connected_cameras(self) -> MutableSequence[str]:
-    return [
-        item
-        for item in (
-            self.controller.adb.shell(['ls', '/dev/video*'])
-            .decode('utf-8')
-            .split('\n')
-        )
-        if item
-    ]
+    try:
+      output = self.controller.adb.shell(['ls', '/dev/video*']).decode('utf-8')
+    except android_device.adb.AdbError:
+      # The command may fail if cameras are being connected or disconnected at
+      # the time of execution.
+      return []
+    return [item for item in output.split('\n') if item]
 
   def is_camera_app_using_camera(self, camera_device: str) -> bool:
     try:
