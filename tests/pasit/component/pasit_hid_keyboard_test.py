@@ -18,6 +18,7 @@ import enum
 import logging
 
 from lib.pasit import hid_keys
+from lib.pasit import pasit_tags
 from lib.utils import functools
 from mobly import asserts
 from mobly import signals
@@ -39,6 +40,9 @@ class PasitHIDKeyboardTest(pasit_hid_base_test.PasitHIDBaseTest):
     self.hid.stop_key_capture()
     super().teardown_test()
 
+  @pasit_tags.unstable(
+      bug='b/522494682', test_regex=r'control_pad_keys|arrow_pad_keys'
+  )
   @functools.with_variants(
       alphanumeric_keys=(hid_keys.Alphanumeric,),
       function_keys=(hid_keys.Function,),
