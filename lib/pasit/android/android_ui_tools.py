@@ -23,6 +23,7 @@ import datetime
 import logging
 from typing import TypeAlias, Union
 
+from lib.pasit import pasit_display
 from lib.pasit.base import base_ui_tools
 from mobly.controllers import android_device
 
@@ -118,13 +119,22 @@ class AndroidUITools(base_ui_tools.BaseUITools[UIApplication]):
     except Exception as e:  # pylint: disable=broad-except
       raise self.Error(f'Failed to wait for app to close: {app}') from e
 
-  def maximize_app_window(self, app: UIApplication) -> bool:
+  def maximize_app_window(
+      self,
+      app: UIApplication,
+      display_id: pasit_display.PasitDisplay.DisplayId | None = None,
+  ) -> bool:
     self._ensure_app_has_label(app)
-    button = self.controller.ui(
-        res='com.android.systemui:id/maximize_window',
-        pkg='com.android.systemui',
-        descContains=self._UI_APPLICATION_LABEL[app],
-    )
+    ui_kwargs = {
+        'res': 'com.android.systemui:id/maximize_window',
+        'pkg': 'com.android.systemui',
+        'descContains': self._UI_APPLICATION_LABEL[app],
+    }
+
+    if display_id is not None:
+      ui_kwargs['displayId'] = int(display_id)
+
+    button = self.controller.ui(**ui_kwargs)
 
     if not button.wait.exists(timeout=datetime.timedelta(seconds=5)):
       logging.warning(

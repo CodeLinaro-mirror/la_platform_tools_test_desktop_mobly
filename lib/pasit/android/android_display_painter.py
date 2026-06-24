@@ -130,7 +130,7 @@ class AndroidDisplayPainter(base_display_painter.BaseDisplayPainter):
         policy=START_COLOR_FILL_TEST_APP_RETRY_POLICY,
     )
     # maximize the window that shows custom background color
-    self.ui_tools.maximize_app_window(self._COLOR_FILL_TEST_APP)
+    self.ui_tools.maximize_app_window(self._COLOR_FILL_TEST_APP, display_id)
 
   def clean_color_on_display(self):
     """Cleans up the color on the display.
