@@ -16,6 +16,7 @@
 
 import functools
 import logging
+import re
 
 from chromiumos.test.lab.api import pasit_host_pb2
 from google.protobuf import json_format
@@ -121,19 +122,26 @@ class UtcBaseTest(base_test.BaseTestClass):
 
     self._capture_bugreport(record, test_failed=True)
 
-    # Loops 0 through 5, reasurance that this will not loop forever.
+    # Check typecstatus for all ports.
     for port in range(6):
       try:
         output = self.dut.adb.shell(['ectool', 'typecstatus', str(port)])
         if isinstance(output, bytes):
           output = output.decode('utf-8', errors='replace')
+        # Sometimes output contains escape sequences, decode them.
+        output = re.sub(
+            r'\\x?[0-9a-fA-F]{2}', lambda m: chr(int(m.group(1), 16)), output
+        )
+        # Remove null characters.
+        output = output.replace('\00', '')
         logging.info('ectool typecstatus %s:\n%s', port, output)
       except Exception as e:
         # Assuming failure means no more ports exist, so we break
-        logging.info('Stopped checking typecstatus at port %s: %s', port, e)
+        logging.info('Stopped checking typecstatus at port %s', port)
+        logging.debug('Failed to run ectool typecstatus %s: %s', port, e)
         break
 
-    # Check mux info independently
+    # Check mux info.
     try:
       output = self.dut.adb.shell(['ectool', 'usbpdmuxinfo'])
       if isinstance(output, bytes):
@@ -141,6 +149,18 @@ class UtcBaseTest(base_test.BaseTestClass):
       logging.info('ectool usbpdmuxinfo:\n%s', output)
     except Exception as e:
       logging.warning('Failed to run ectool usbpdmuxinfo: %s', e)
+
+    # Check pdchipinfo for all ports.
+    for port in range(6):
+      try:
+        output = self.dut.adb.shell(['ectool', 'pdchipinfo', str(port)])
+        if isinstance(output, bytes):
+          output = output.decode('utf-8', errors='replace')
+        logging.info('ectool pdchipinfo %s:\n%s', port, output)
+      except Exception as e:
+        logging.info('Stopped checking pdchipinfo at port %s', port)
+        logging.debug('Failed to run ectool pdchipinfo %s: %s', port, e)
+        break
 
   def setup_test(self):
     super().setup_test()
