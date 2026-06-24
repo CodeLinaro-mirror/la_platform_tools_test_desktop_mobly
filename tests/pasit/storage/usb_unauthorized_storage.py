@@ -41,6 +41,12 @@ class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
     self.dut.clear_usb_device_authorization_history()
     self.dut.reset_ui_watchers()
 
+  def teardown_test(self):
+    try:
+      self.dut.resume_usb_device_authorization_watcher()
+    finally:
+      super().teardown_test()  # pylint: disable=attribute-error
+
   @functools.with_variants(
       dock=(peripheral_connector.ConnectionType.DOCK,),
       dockless=(peripheral_connector.ConnectionType.DOCKLESS,),
