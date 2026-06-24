@@ -81,6 +81,9 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       servo: servo_client.ServoBase,
   ):
     super().__init__(controller, servo)
+    # Bind silent_shell to the raw controller so it's accessible to display
+    # parsers that only have reference to the controller.
+    self.controller.silent_shell = self.silent_shell
     self._override_boot_completion_timeout()
     self._wait_for_boot_completion()
 
@@ -156,6 +159,34 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
           return_code=e.ret_code,
           device_uri=self.controller.serial,
       ) from e
+
+  def silent_shell(self, params: Iterable[str]) -> bytes:
+    """Sends the given parameters to the console silently (without logging)."""
+
+    class MoblyAdbFilter(logging.Filter):
+      """Filters out debug log records originating from Mobly ADB execution.
+
+      This is used to temporarily suppress verbose command logging (e.g., from
+      dumpsys polling) without affecting concurrent PASIT logs or other threads.
+      """
+
+      def filter(self, record: logging.LogRecord) -> bool:
+        """Filters out verbose ADB command execution logs."""
+        if record.levelno <= logging.INFO and (
+            record.filename == 'adb.py'
+            or record.module == 'adb'
+            or record.getMessage().startswith('cmd: adb')
+        ):
+          return False
+        return True
+
+    root_logger = logging.getLogger()
+    filter_obj = MoblyAdbFilter()
+    root_logger.addFilter(filter_obj)
+    try:
+      return self.shell(params)
+    finally:
+      root_logger.removeFilter(filter_obj)
 
   def reboot(self):
     # ensure that boot ID is cleared before reboot to avoid false positives

@@ -43,15 +43,17 @@ class DumpsysSurfaceFlingerParser:
 
   def __init__(self, controller: android_device.AndroidDevice):
     self.controller = controller
+    stdout_str = self.controller.silent_shell(
+        ['dumpsys', 'SurfaceFlinger']
+    ).decode()
 
-    stdout = self.controller.adb.shell(['dumpsys', 'SurfaceFlinger']).decode()
-    if self.TIMEOUT_PATTERN in stdout:
+    if self.TIMEOUT_PATTERN in stdout_str:
       # likely a deadlock in SurfaceFlinger
       # expect the DUT to be rebooted on fail in Display tests
       raise DeviceDeadlockError(
           'dumpsys SurfaceFlinger timed out. The system is likely deadlocked.'
       )
-    self.dumpsys_surfaceflinger_lines = stdout.splitlines()
+    self.dumpsys_surfaceflinger_lines = stdout_str.splitlines()
 
   def get_display_resolution(
       self, display_id: DisplayId
