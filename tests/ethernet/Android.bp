@@ -33,3 +33,20 @@ python_test_host {
         "py-desktop-utils",
     ],
 }
+
+python_test_host {
+    name: "DesktopInternalEthernetSpeedTestCases",
+    main: "bulk/ethernet_speed.py",
+    srcs: ["bulk/*.py"],
+    defaults: ["PASIT-defaults"],
+    device_common_data: [
+        ":PasitMergedSnippet",
+    ],
+    test_options: {
+        unit_test: false,
+    },
+    libs: [
+        "py-chromiumos-config-passport",
+        "py-desktop-utils",
+    ],
+}
