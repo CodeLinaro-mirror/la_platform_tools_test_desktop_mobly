@@ -43,16 +43,12 @@ class ResolutionVerificationContext(enum.StrEnum):
   INITIAL = 'after initially set'
 
   @staticmethod
-  def after_power_action(
-      power_action: dut_state_manager.PowerAction
-  ) -> str:
+  def after_power_action(power_action: dut_state_manager.PowerAction) -> str:
     """Returns the event name."""
     return f'after {power_action.name}'
 
   @staticmethod
-  def after_unplug_during(
-      power_state: dut_state_manager.PowerState
-  ) -> str:
+  def after_unplug_during(power_state: dut_state_manager.PowerState) -> str:
     """Returns the event name."""
     return f'after unplug during {power_state.name}'
 
@@ -68,7 +64,6 @@ class ResolutionVerificationContext(enum.StrEnum):
 class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
   """Test changing external display resolution and refresh rate with dock and dockless mode."""
 
-  @pasit_tags.unstable(bug='b/506997762', test_regex='two_displays')
   @functools.with_variants(
       one_display_dock=(peripheral_connector.ConnectionType.DOCK, 1),
       one_display_dockless=(peripheral_connector.ConnectionType.DOCKLESS, 1),
@@ -241,9 +236,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
         current_display_ids,
         original_display_ids,
         expected_modes,
-        ResolutionVerificationContext.after_unplug_during(
-            unplug_during_state
-        ),
+        ResolutionVerificationContext.after_unplug_during(unplug_during_state),
     )
 
     self._restore_initial_resolutions(

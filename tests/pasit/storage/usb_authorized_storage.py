@@ -32,7 +32,6 @@ from pasit.storage import write_to_storage_base_test
     ],
 )
 @functools.generate_tests
-@pasit_tags.unstable(bug='b/504892313')
 class USBAuthorizedStorageTests(
     write_to_storage_base_test.WriteToStorageBaseTest
 ):
@@ -111,6 +110,7 @@ class USBAuthorizedStorageTests(
         f'Expected 1 external storage block device, found {len(blkdevs)}.',
     )
 
+  @pasit_tags.unstable(bug='b/504892313')
   @functools.with_variants(
       dock=(peripheral_connector.ConnectionType.DOCK,),
       dockless=(peripheral_connector.ConnectionType.DOCKLESS,),
