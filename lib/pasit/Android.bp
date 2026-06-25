@@ -111,6 +111,7 @@ python_library_host {
         "py-desktop-utils",
         "py-snippet-uiautomator",
         "py-test-policy",
+        "py-pasit-display",
     ],
     pkg_path: "lib/pasit",
 }
