@@ -64,3 +64,24 @@ python_test_host {
     ],
     libs: ["py-typec-base"],
 }
+
+python_test_host {
+    name: "TestUsb4TestSuite",
+    main: "suite_usb4.py",
+    srcs: [
+        "suite_usb4.py",
+        "usb4_enumeration.py",
+        "usb4_lock_unlock.py",
+        "usb4_login_logout.py",
+    ],
+    defaults: ["PASIT-defaults"],
+    test_options: {
+        unit_test: false,
+        runner: "mobly",
+        tags: ["mobly"],
+    },
+    device_common_data: [
+        ":PasitMergedSnippet",
+    ],
+    libs: ["py-typec-base"],
+}
