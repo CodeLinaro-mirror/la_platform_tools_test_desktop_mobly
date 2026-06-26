@@ -24,11 +24,13 @@ class SmVolumeInfo:
   """Represents information about a storage manager volume."""
 
   def __init__(self, volume_info: str):
-    [
-        self._volume_id,
-        self._state,
-        self._fsid,
-    ] = volume_info.split()
+    parts = volume_info.split()
+    if len(parts) < 2:
+      raise ValueError(f'Invalid volume info: {volume_info}')
+    self._volume_id = parts[0]
+    self._state = parts[1]
+    fsid = parts[2] if len(parts) > 2 else None
+    self._fsid = None if fsid == 'null' else fsid
 
   @property
   def volume_id(self) -> str:
@@ -40,12 +42,12 @@ class SmVolumeInfo:
 
   @property
   def mount_point(self) -> str:
-    if self._fsid != 'null':
+    if self._fsid:
       return os.path.join('/mnt', 'media_rw', self._fsid)
     return ''
 
   @property
-  def fsid(self) -> str:
+  def fsid(self) -> str | None:
     return self._fsid
 
 
