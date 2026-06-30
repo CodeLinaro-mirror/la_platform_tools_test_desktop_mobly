@@ -133,7 +133,7 @@ class UcdTestBase(pasit_test.PasitTestClass):
 
   def teardown_test(self):
     try:
-      self._ucd_manager.unplug_all_displays(wait_for_active=False)
+      self._ucd_manager.unplug_all_displays(wait_for_active=True)
     except Exception:  # pylint: disable=broad-except
       pass
 

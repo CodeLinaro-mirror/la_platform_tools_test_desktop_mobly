@@ -16,7 +16,9 @@
 
 import logging
 
+from display.utils import board_capabilities
 from display.utils import interface_types
+from display.utils import platform_info_helper
 from display.utils import ucd_test_base
 from lib.pasit.passport import passport_host
 from mobly import asserts
@@ -173,6 +175,25 @@ class HotplugsTest(ucd_test_base.UcdTestBase):
         self._ucd_manager.wait_for_display_count(display_count),
         f"Expected {display_count} displays to be active.",
     )
+
+  def test_known_issues_tracking(self):
+    """Fails if the model has any known issues to remind owners to resolve them."""
+    model_name = platform_info_helper.get_current_model_name(self.dut)
+    known_issues = board_capabilities.get_model_known_issues(model_name)
+    if known_issues:
+      issues_str = []
+      if getattr(known_issues, "disable_dsc", False):
+        issues_str.append("disable_dsc=True")
+      if getattr(known_issues, "fails_rapid_unplug_replug", False):
+        issues_str.append("fails_rapid_unplug_replug=True")
+
+      asserts.fail(
+          f"Model {model_name} has known issues that need to be resolved:"
+          f" {', '.join(issues_str)}. Associated bugs:"
+          f" {', '.join(known_issues.bug_ids)}. Once resolved, please remove"
+          " these known issues from board_capabilities.py so this test can"
+          " pass."
+      )
 
 
 class HotplugsTestSuite(base_suite.BaseSuite):
