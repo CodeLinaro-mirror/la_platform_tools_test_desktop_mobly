@@ -62,3 +62,29 @@ It is highly recommended to deploy at least one target (Dev or Release) to stagi
         lunch brya-arsp_desktop_next-userdebug
         ./tools/test/desktop/mobly/tools/container/build_docker.sh push
         ```
+
+## Dock Firmware Update Automation
+
+The `dock_fw_update.sh` script automates the update of HP G4 and D501 docks connected to Android DUTs in PASIT testbeds. It runs locally on the Satlab host and coordinates with the PDU (power control) and Passport switches to flash the dock using `fwupdmgr` on the DUT.
+
+### Deployment & Usage
+
+To run the script on a Satlab host, copy it over and run it from there:
+
+1.  **Copy the script to the Satlab host:**
+    ```bash
+    scp tools/container/dock_fw_update.sh <satlab-host>:/tmp/
+    ```
+
+2.  **SSH to the Satlab host, navigate to `/tmp`, and run the script:**
+    ```bash
+    ssh <satlab-host>
+    cd /tmp
+    ./dock_fw_update.sh [options]
+    ```
+
+### Options
+
+*   `--no-dry-run`: Disables default dry-run mode and performs the actual installation of the firmware on the DUT.
+*   `--servo-board <board>`: Specify the servo board name (e.g. `brya`) for unenrolled/swapped DUTs. This adds `--unenrolled` to `pasit_test` calls.
+*   `--topology-file <file>`: Specify the path to a local topology JSON file for unenrolled DUTs (requires `--servo-board`).
