@@ -115,7 +115,7 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
     try:
       clicked = retry.retry(
           lambda: self.controller.ui(
-              pkg=self.package_name, desc='Switch camera'
+              pkg=self.package_name, descStartsWith='Switch camera'
           ).click(),
           policy=retry.RetryPolicy(max_tries=3, delay_seconds=1),
           # Catch ApiError which is thrown by the snippet client when
