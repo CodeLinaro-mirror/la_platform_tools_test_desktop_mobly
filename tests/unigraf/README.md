@@ -4,10 +4,11 @@ This test suite is designed to perform continuous testing and validation of the 
 
 ## Testbed Topology
 
-Special testbeds consist of two UTC274 devices connected directly to each other:
-* Port 1 of UTC 1 is connected to Port 2 of UTC 2.
-* Port 2 of UTC 1 is connected to Port 1 of UTC 2.
+Special testbeds consist of two UTC274 devices connected directly to each other via their ports:
+* Port 1 of UTC 1 is plugged with an electrical test cable to Port 1 of UTC 2.
+* Port 2 of UTC 1 is plugged with an electrical test cable to Port 2 of UTC 2.
 
 ## Tests
 
-*  `DesktopUnigrafSanityTests`: Small sanity check to ensure that both UTCs are reachable and controllable.
+*  `DesktopUnigrafSanityTests`: Small sanity check to ensure that both UTCs are reachable and controllable self-contained.
+*  `DesktopUnigrafDataSwapTests`: Stability and rejection tests for USB Type-C PD data role swaps between the connected UTCs (b/527839858).
