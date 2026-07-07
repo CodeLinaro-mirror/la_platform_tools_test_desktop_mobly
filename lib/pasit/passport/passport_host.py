@@ -270,11 +270,12 @@ class PassportHost:
           )
 
   def _activate_usb_testers(self):
-    """Acivate the topology usb tester.
+    """Activates the topology usb tester if exactly one is present.
+
+    If more than 1 usb tester is found in the topology, skips automatic default
+    opening.
 
     Raises:
-      PassportConfigError: if there are more than 1 usb tester in the topology
-        or if the tester was in the open state.
       PassportConfigError: if there is a tester specified in the topology but it
         is not controlled by the current instance of passport host.
     """
@@ -284,9 +285,12 @@ class PassportHost:
         if device.type == pasit_host_pb2.PasitHost.Device.Type.USB_TESTER
     ]
     if len(topology_ids) > 1:
-      raise errors.PassportConfigError(
-          f'More than 1 usb tester found, found {len(topology_ids)} testers.'
+      logging.info(
+          'More than 1 USB tester found in topology (%d testers). Skipping'
+          ' automatic default opening.',
+          len(topology_ids),
       )
+      return
     if not topology_ids:
       logging.info('No USB testers are used in the topology.')
       return
