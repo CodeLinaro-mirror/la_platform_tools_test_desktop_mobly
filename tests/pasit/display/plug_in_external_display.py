@@ -56,7 +56,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     try:
       self.display.set_mirror_mode(enabled=False)
     finally:
-      super().teardown_test()
+      super().teardown_test()  # pylint: disable=attribute-error
 
   @pasit_tags.unstable(
       bug='b/506997762', test_regex='(off|suspended).*two_displays'
@@ -95,13 +95,12 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     )
 
     display_id_to_camera_id = self.map_displays_to_cameras_with_retries()
-    logging.info('Open red background on external display')
     external_display_ids = self.helper.get_external_display_ids(
         external_display_count
     )
 
     self.verify_external_display_colors(
-        display_id_to_camera_id, external_display_ids
+        display_id_to_camera_id, external_display_ids, 'after plug-in'
     )
 
   @pasit_tags.unstable(bug='b/494328067', test_regex='one_display')
@@ -168,7 +167,9 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
       )
     else:
       self.verify_external_display_colors(
-          updated_display_map, external_display_ids
+          updated_display_map,
+          external_display_ids,
+          f'after {target_action.name}',
       )
 
   def _verify_external_display_colors_in_mirror_mode(

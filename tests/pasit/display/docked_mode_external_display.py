@@ -117,7 +117,9 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
         self.map_displays_to_cameras_with_retries(external_display_ids)
     )
     self.verify_external_display_colors(
-        display_id_to_camera_id_after_power_action, external_display_ids
+        display_id_to_camera_id_after_power_action,
+        external_display_ids,
+        f'after {power_action.name}',
     )
 
   @functools.with_variants(

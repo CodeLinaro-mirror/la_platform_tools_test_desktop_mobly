@@ -252,10 +252,13 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     match_status = self.is_color_captured(
         camera_id, expected_color, camera_capture_name
     )
-    asserts.assert_true(
-        match_status,
-        failure_message,
-    )
+    if not match_status:
+      logging.error(
+          'Camera %s did not detect expected color %s',
+          camera_id,
+          expected_color.name,
+      )
+      asserts.fail(failure_message)
     logging.info(
         'Camera %s detected color %s as expected',
         camera_id,
@@ -286,6 +289,7 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
       self,
       display_id_to_camera_id: dict[pasit_display.PasitDisplay.DisplayId, str],
       external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+      context: str,
   ) -> None:
     """Verifies that external displays show the correct colors.
 
@@ -295,9 +299,11 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     Args:
       display_id_to_camera_id: Mapping of display IDs to their camera IDs.
       external_display_ids: List of external display IDs to be tested.
+      context: Context string for assertion logging.
     """
 
-    logging.info('Verifying background color on external display')
+    logging.info('Verifying background colors on external displays %s', context)
+
     colors = [
         image.NamedColor.RED,
         image.NamedColor.GREEN,
@@ -306,17 +312,23 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
 
     display_id_to_color = dict(zip(external_display_ids, colors))
     for display_id, color in display_id_to_color.items():
+      logging.info('Showing color %s on display %r', color.name, display_id)
       self.painter.show_color_on_display(color.value, display_id)
       self.capture_screenshots(
-          f'external_display_{display_id}_shows_{color.name}_after_lid_close'
+          f'external_display_{display_id}_shows_{color.name}'
       )
+
+    # Capture images from all cameras for better debugging
+    # (verify_captured_color captures images from the specified camera and may
+    # fail an assertion before capturing images from other cameras)
+    self.try_capture_images_from_all_cameras('color_verification')
 
     for display_id, color in display_id_to_color.items():
       self.verify_captured_color(
           display_id_to_camera_id[display_id],
           color,
           f'{color.name}_on_external_{display_id}',
-          f'The color {color.name} is not detected by display {display_id!r}.',
+          f'External display did not show expected color {context}',
       )
 
   def verify_mirror_mode(self, mirror_mode_enabled: bool, context: str) -> None:

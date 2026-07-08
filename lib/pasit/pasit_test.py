@@ -487,11 +487,11 @@ class PasitTestClass(base_test.BaseTestClass):
     except Exception as e:  # pylint: disable=broad-except
       logging.warning('Failed to capture screenshots: %s', e)
 
-  def _try_capture_images_from_all_cameras(self) -> None:
+  def try_capture_images_from_all_cameras(self, context: str) -> None:
     """Captures images from all cameras."""
     try:
       self.passport_host.capture_images_from_all_cameras(
-          self.current_test_info.output_path, 'on_test_failure'
+          self.current_test_info.output_path, context
       )
     except Exception as e:  # pylint: disable=broad-except
       logging.warning('Failed to capture images from all cameras: %s', e)
@@ -582,7 +582,6 @@ class PasitTestClass(base_test.BaseTestClass):
         self._try_capture_camera_recordings()
         self._capture_bugreport(True)
         self._try_capture_screenshots()
-        self._try_capture_images_from_all_cameras()
         self._try_create_excerpts()
         self._debug_on_test_failure(e)
         raise e
