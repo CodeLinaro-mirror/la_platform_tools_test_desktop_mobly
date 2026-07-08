@@ -16,6 +16,7 @@
 
 import functools
 import logging
+import math
 import re
 
 from chromiumos.test.lab.api import pasit_host_pb2
@@ -48,6 +49,13 @@ def test_entry(func):
   def wrapper(*args, **_):
     instance = args[0]
     params = args[1]
+    if instance.iterations_multiplier != 1:
+      logging.info(
+          'Applying iterations multiplier: %d', instance.iterations_multiplier
+      )
+      params.iterations = math.ceil(
+          params.iterations * instance.iterations_multiplier
+      )
     logging.info('Running %d iterations', params.iterations)
     params.apply(instance.utc)
     return func(instance, params)
@@ -68,6 +76,7 @@ class UtcBaseTest(base_test.BaseTestClass):
   dut: android_device.AndroidDevice
   enabled_ports: list[int]
   keep_servo_power: bool = False
+  iterations_multiplier: int = 1
 
   def setup_class(self):
     super().setup_class()
