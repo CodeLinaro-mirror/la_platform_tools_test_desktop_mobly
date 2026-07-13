@@ -95,12 +95,11 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     )
 
     display_id_to_camera_id = self.map_displays_to_cameras_with_retries()
-    external_display_ids = self.helper.get_external_display_ids(
-        external_display_count
-    )
-
-    self.verify_external_display_colors(
-        display_id_to_camera_id, external_display_ids, 'after plug-in'
+    display_ids = [
+        self.helper.get_internal_display_id()
+    ] + self.helper.get_external_display_ids(external_display_count)
+    self.verify_display_colors(
+        display_id_to_camera_id, display_ids, 'after plug-in'
     )
 
   @pasit_tags.unstable(bug='b/494328067', test_regex='one_display')
@@ -166,10 +165,12 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
           f'after {target_action.name}',
       )
     else:
-      self.verify_external_display_colors(
-          updated_display_map,
-          external_display_ids,
-          f'after {target_action.name}',
+      display_ids = [
+          self.helper.get_internal_display_id()
+      ] + external_display_ids
+
+      self.verify_display_colors(
+          updated_display_map, display_ids, f'after {target_action.name}'
       )
 
   def _verify_external_display_colors_in_mirror_mode(
@@ -182,6 +183,17 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     internal_display_id = self.helper.get_internal_display_id()
     color = image.NamedColor.RED
     self.painter.show_color_on_display(color.value, internal_display_id)
+
+    if not self.is_color_captured(
+        display_map[internal_display_id],
+        color,
+        f'mirror_mode_{internal_display_id}',
+    ):
+      logging.warning(
+          'Internal display did not show expected color %s',
+          context,
+      )
+
     any_displays_failed = False
     for display_id in external_display_ids:
       color_matched = self.is_color_captured(

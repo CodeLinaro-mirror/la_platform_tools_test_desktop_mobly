@@ -285,24 +285,24 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         exceptions=(display_camera_mapper.MapDisplaysToCamerasError,),
     )
 
-  def verify_external_display_colors(
+  def verify_display_colors(
       self,
       display_id_to_camera_id: dict[pasit_display.PasitDisplay.DisplayId, str],
-      external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+      display_ids: list[pasit_display.PasitDisplay.DisplayId],
       context: str,
   ) -> None:
-    """Verifies that external displays show the correct colors.
+    """Verifies that displays show the correct colors.
 
-    Displays a sequence of colors on the provided external
-    displays and uses the corresponding cameras to verify the output.
+    Displays a sequence of colors on the provided displays and uses the
+    corresponding cameras to verify the output.
 
     Args:
       display_id_to_camera_id: Mapping of display IDs to their camera IDs.
-      external_display_ids: List of external display IDs to be tested.
+      display_ids: List of display IDs to be tested.
       context: Context string for assertion logging.
     """
 
-    logging.info('Verifying background colors on external displays %s', context)
+    logging.info('Verifying background colors on displays %s', context)
 
     colors = [
         image.NamedColor.RED,
@@ -310,26 +310,66 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         image.NamedColor.BLUE,
     ]
 
-    display_id_to_color = dict(zip(external_display_ids, colors))
+    display_id_to_color = dict(zip(display_ids, colors))
     for display_id, color in display_id_to_color.items():
       logging.info('Showing color %s on display %r', color.name, display_id)
       self.painter.show_color_on_display(color.value, display_id)
-      self.capture_screenshots(
-          f'external_display_{display_id}_shows_{color.name}'
-      )
+      self.capture_screenshots(f'display_{display_id}_shows_{color.name}')
 
     # Capture images from all cameras for better debugging
     # (verify_captured_color captures images from the specified camera and may
     # fail an assertion before capturing images from other cameras)
     self.try_capture_images_from_all_cameras('color_verification')
 
+    failed_displays = []
     for display_id, color in display_id_to_color.items():
-      self.verify_captured_color(
+      color_matched = self.is_color_captured(
           display_id_to_camera_id[display_id],
           color,
-          f'{color.name}_on_external_{display_id}',
-          f'External display did not show expected color {context}',
+          f'{color.name}_on_display_{display_id}',
       )
+      if not color_matched:
+        failed_displays.append(display_id)
+        logging.error(
+            'Failed to detect %s on the display %r',
+            color.name,
+            display_id,
+        )
+
+    if not failed_displays:
+      logging.info('All displays showed the expected colors %s', context)
+      return
+
+    internal_display_id = self.helper.get_internal_display_id()
+    external_display_ids = [
+        d
+        for d in display_ids
+        if not d.is_same_physical_display(internal_display_id)
+    ]
+    has_internal_failed = any(
+        d.is_same_physical_display(internal_display_id) for d in failed_displays
+    )
+    failed_external_displays = [
+        d
+        for d in failed_displays
+        if not d.is_same_physical_display(internal_display_id)
+    ]
+    all_external_failed = len(failed_external_displays) == len(
+        external_display_ids
+    )
+    if len(failed_displays) == len(display_ids):
+      asserts.fail(
+          'None of the displays (internal or external) showed the expected'
+          ' color {context}'
+      )
+    elif has_internal_failed and len(failed_external_displays) == 0:
+      asserts.fail(f'Internal display did not show expected color {context}')
+    elif not has_internal_failed and all_external_failed:
+      asserts.fail(
+          f'None of the external displays showed expected color {context}'
+      )
+    else:
+      asserts.fail(f'Some displays did not show expected color {context}')
 
   def verify_mirror_mode(self, mirror_mode_enabled: bool, context: str) -> None:
     """Verifies mirror mode and logs status.
