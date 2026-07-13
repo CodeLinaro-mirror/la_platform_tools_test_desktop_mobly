@@ -173,10 +173,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._boot_id = None
     self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
-    try:
-      self._stop_services()
-    except Exception as e:  # pylint: disable=broad-except
-      logging.warning('Failed to stop services during cold reset: %s', e)
+    self._stop_services()
     self._servo.cold_reset()
     self.wait_for_device_online()
     self._power_on_routine()
@@ -359,13 +356,8 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     except Exception as e:
       raise PasitDeviceError('Failed to pause services during recovery.') from e
 
-    # 2. Try to stop services (expected to fail, so ignore)
-    try:
-      self._stop_services()
-    except Exception as e:  # pylint: disable=broad-except
-      logging.warning(
-          'Failed to stop services during recovery, ignoring: %s', e
-      )
+    # 2. Stop services
+    self._stop_services()
 
     # 3. Power on and restart (fatal if fails)
     try:
@@ -462,7 +454,10 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
 
   def _stop_services(self):
     logging.debug('Stopping services...')
-    self.controller.services.stop_all()
+    try:
+      self.controller.services.stop_all()
+    except Exception as e:  # pylint: disable=broad-except
+      logging.warning('Failed to stop services: %s', e)
 
   def _suspend(self):
     self.controller.adb.shell(['cmd', 'power', 'sleep', '--disable-wakelocks'])
