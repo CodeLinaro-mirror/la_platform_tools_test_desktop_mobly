@@ -53,3 +53,10 @@ class AndroidPasitFile(base_pasit_file.BasePasitFile):
       self.controller.adb.shell(['rm', '-f', file_path])
     else:
       self.controller.adb.shell(['rm', file_path])
+
+  def exists(self, file_path: str) -> bool:
+    try:
+      self.controller.adb.shell(['test', '-e', file_path])
+      return True
+    except adb.AdbError:
+      return False

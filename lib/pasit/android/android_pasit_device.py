@@ -22,6 +22,7 @@ import time
 
 from lib.pasit.android import android_ui_tools
 from lib.pasit.android import android_user_tools
+from lib.pasit.android import device_specific_policy
 from lib.pasit.android import device_state_parser
 from lib.pasit.android import dmesg_recorder
 from lib.pasit.android import dumpsys_battery_parser
@@ -81,6 +82,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
       servo: servo_client.ServoBase,
   ):
     super().__init__(controller, servo)
+    self._model = None
     # Bind silent_shell to the raw controller so it's accessible to display
     # parsers that only have reference to the controller.
     self.controller.silent_shell = self.silent_shell
@@ -100,6 +102,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     )
     # must bypass setup wizard before switch to login screen user
     self.controller.root_adb()
+    self._model_specific_setup()
     self._test_settings()
     self._user_tools.skip_oobe()
     # for consistency across all runs
@@ -195,6 +198,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._ui_watcher.remove_all()
     self._process_monitor_group.pause_all()
     self.controller.reboot()
+    self._model_specific_setup()
     self._process_monitor_group.resume_all()
     self._update_boot_id()
     self._add_ui_watchers()
@@ -223,6 +227,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     self._wait_for_boot_completion()
     self._update_boot_id()
     self.controller.root_adb()
+    self._model_specific_setup()
     if reinstall_snippets:
       self._snippets.install(android_user_tools.LOGIN_SCREEN_USER_ID)
     # resume process monitors after root_adb
@@ -438,6 +443,16 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   def ui_tools(self) -> base_ui_tools.BaseUITools:
     return self._ui_tools
 
+  @property
+  def model(self) -> str:
+    if not self._model:
+      self._model = (
+          self.controller.adb.shell(['getprop', 'ro.product.name'])
+          .decode()
+          .strip()
+      )
+    return self._model
+
   def get_form_factor(self) -> base_pasit_device.FormFactor:
     """Returns the DUT form factor as an enum."""
     return device_state_parser.FormFactorParser(self.controller).form_factor
@@ -510,6 +525,22 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
         ],
     )
 
+  def _model_specific_setup(self) -> None:
+    """Runs model-specific device setup."""
+    try:
+      model = self.model
+      fingerprint = (
+          self.controller.adb.shell(['getprop', 'ro.build.fingerprint'])
+          .decode()
+          .strip()
+      )
+      logging.info('Device model: %s, Fingerprint: %s', model, fingerprint)
+    except adb.AdbError as e:
+      logging.warning('Failed to get device info: %s', e)
+      return
+
+    device_specific_policy.USBDisablePolicy.disable_usb_devices(self)
+
   def _test_settings(self):
     # settings are same settings set by tradefed for GoogleDeviceSetup
     settings = [
@@ -547,6 +578,7 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
   def clear_usb_device_authorization_history(self) -> None:
     logging.info('Clearing USB device authorization history.')
     self.controller.root_adb()
+    self._model_specific_setup()
     self.controller.adb.shell(['rm', '-f', self._USB_AUTH_HISTORY_PATH])
     logging.info('Rebooting DUT')
     self.reboot()

@@ -302,6 +302,12 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     """Returns the UI tools instance for the device."""
     raise NotImplementedError
 
+  @property
+  @abc.abstractmethod
+  def model(self) -> str:
+    """Returns the model name of the device."""
+    raise NotImplementedError
+
   @abc.abstractmethod
   def get_form_factor(self) -> FormFactor:
     """Returns the DUT form factor as an enum."""
