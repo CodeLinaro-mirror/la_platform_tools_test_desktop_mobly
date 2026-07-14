@@ -36,6 +36,7 @@ class FwupdDevice:
   protocols: list[str] = dataclasses.field(default_factory=list)
   vendor_ids: list[str] = dataclasses.field(default_factory=list)
   version_format: str = ''
+  serial_number: str = ''
 
 
 class BasePasitFwupd(metaclass=abc.ABCMeta):
