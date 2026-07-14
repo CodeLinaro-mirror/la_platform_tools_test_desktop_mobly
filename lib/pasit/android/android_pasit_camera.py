@@ -26,6 +26,7 @@ from mobly.snippet import errors
 
 CameraError: TypeAlias = base_pasit_camera.BasePasitCamera.Error
 Mode: TypeAlias = base_pasit_camera.BasePasitCamera.Mode
+CameraDevice: TypeAlias = base_pasit_camera.BasePasitCamera.CameraDevice
 
 
 class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
@@ -55,6 +56,13 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
       Mode.PHOTO: 'android.media.action.STILL_IMAGE_CAMERA',
   }
 
+  # Assumes internal targets the front-facing camera ('true') and external
+  # targets the other camera ('false').
+  _camera_device_intent_extra = {
+      CameraDevice.INTERNAL: 'true',
+      CameraDevice.EXTERNAL: 'false',
+  }
+
   def __init__(self, controller: android_device.AndroidDevice):
     super().__init__(controller)
     self.ui_tools = android_ui_tools.AndroidUITools(self.controller)
@@ -65,14 +73,22 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
   def launch_camera_app(
       self,
       mode: Mode = Mode.PHOTO,
+      camera_device: CameraDevice = CameraDevice.INTERNAL,
   ) -> bool:
     self.controller.adb.shell([
         'am',
         'start',
         '-a',
         self._camera_app_action[mode],
+        '--ez',
+        'com.google.assistant.extra.USE_FRONT_CAMERA',
+        self._camera_device_intent_extra[camera_device],
+        '--ez',
+        'android.intent.extra.USE_FRONT_CAMERA',
+        self._camera_device_intent_extra[camera_device],
         self.package_name,
-        '--display 0',  # always launch camera app on internal display
+        '--display',
+        '0',  # always launch camera app on internal display
     ])
     try:
       return self.ui_tools.wait_app_open(

@@ -129,11 +129,19 @@ class CameraBaseTest(pasit_test.PasitTestClass):
         [self.camera.is_camera_app_using_camera(device) for device in devices]
     )
 
-  def _wait_for_external_camera_devices(
+  def get_cameras_in_use(self) -> list[str]:
+    """Returns the list of devices that the camera app is using."""
+    return [
+        device
+        for device in self.camera.get_connected_cameras()
+        if self.camera.is_camera_app_using_camera(device)
+    ]
+
+  def wait_for_external_camera_devices(
       self, devices: Iterable[str]
   ) -> MutableSequence[str]:
     """Waits for the external camera devices to be detected."""
-    return retry.wait_for_stable_value(
+    result = retry.wait_for_stable_value(
         lambda: self._get_external_camera_devices(devices),
         timeout_seconds=test_policy.CameraTestPolicy.STABLE_TIMEOUT_SECONDS,
         delay_seconds=test_policy.CameraTestPolicy.STABLE_POLLING_INTERVAL_SECONDS,
@@ -141,6 +149,12 @@ class CameraBaseTest(pasit_test.PasitTestClass):
         criteria=lambda result: result,
         value_name='external camera devices',
     )
+    logging.info(
+        'Internal camera devices: %s, External camera devices: %s',
+        devices,
+        result,
+    )
+    return result
 
   def connect_external_camera(
       self,
@@ -152,7 +166,7 @@ class CameraBaseTest(pasit_test.PasitTestClass):
     """
     internal_camera_devices = self.camera.get_connected_cameras()
     self.plug_in_external_camera()
-    external_camera_devices = self._wait_for_external_camera_devices(
+    external_camera_devices = self.wait_for_external_camera_devices(
         internal_camera_devices
     )
     return internal_camera_devices, external_camera_devices
@@ -167,17 +181,24 @@ class CameraBaseTest(pasit_test.PasitTestClass):
     Asserts that the camera app is using any of the given devices.
 
     Args:
-      devices: The list of camera devices to check.
-      device_name: The name of the device to use in the error message.
+      devices: The list of internal or external camera devices to check.
+      device_name: The name of the camera type (e.g. 'internal camera' or
+        'external camera') to use in logging and error messages.
     """
-    asserts.assert_true(
-        retry.retry(
-            lambda: self._is_camera_app_using_any_device(devices),
-            until=lambda result: result,
-            policy=test_policy.CameraTestPolicy.CAMERA_APP_IS_USING_DEVICE_RETRY_POLICY,
-        ),
-        f'Camera app is not using any of {device_name}.',
+    is_camera_app_using_any_device = retry.retry(
+        lambda: self._is_camera_app_using_any_device(devices),
+        until=lambda result: result,
+        policy=test_policy.CameraTestPolicy.CAMERA_APP_IS_USING_DEVICE_RETRY_POLICY,
     )
+    if not is_camera_app_using_any_device:
+      logging.error(
+          'Camera app is not using any of %s. Devices camera app is using: %s',
+          device_name,
+          self.get_cameras_in_use(),
+      )
+      asserts.fail(f'Camera app is not using any of {device_name}')
+    else:
+      logging.info('Camera app is using %s', device_name)
 
   def show_color_for_external_camera_preview(
       self, color: image.NamedColor
