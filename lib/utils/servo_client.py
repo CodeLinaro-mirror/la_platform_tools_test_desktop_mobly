@@ -43,6 +43,7 @@ PD_ROLE_SOURCE = 'src'
 
 LID_OPEN = 'lid_open'
 EC_UART_CMD = 'ec_uart_cmd'
+INIT_USB_KEYBOARD = 'init_usb_keyboard'
 
 SERVO_UART_CMD = 'servo_v4p1_uart_cmd'
 CC_OFF_CMD = "'cc off'"
@@ -118,6 +119,15 @@ class ServoBase(abc.ABC):
       lid_open: True if the lid is open, False if the lid is closed.
     """
     self._set_servod_value(LID_OPEN, YES_VALUE if lid_open else NO_VALUE)
+
+  def set_init_usb_keyboard(self, enabled: bool):
+    """Sets the init_usb_keyboard state of the Servo.
+
+    Args:
+      enabled: True to enable init_usb_keyboard, False to disable it.
+    """
+    state = ON_STATE if enabled else OFF_STATE
+    self._set_servod_value(INIT_USB_KEYBOARD, state)
 
   def set_tablet_mode(self, enabled: bool):
     """Sets the Tablet Mode (On or Off) of the DUT via Servod.
