@@ -579,9 +579,19 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
       matched_devices: list[pasit_fwupd.FwupdDevice] = []
       for dev in devices:
         name_lower = dev.name.lower()
+        is_match = False
         if exact_match and name_lower == expected_lower:
-          matched_devices.append(dev)
+          is_match = True
         elif not exact_match and expected_lower in name_lower:
+          is_match = True
+
+        if is_match:
+          if expected_lower == 'g4' and not dev.serial_number:
+            logging.info(
+                'Ignoring G4 entry without serial number (likely TBT): %s',
+                dev.device_id,
+            )
+            continue
           matched_devices.append(dev)
 
       if not matched_devices:

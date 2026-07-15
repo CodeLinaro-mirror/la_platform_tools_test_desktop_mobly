@@ -60,6 +60,7 @@ class AndroidPasitFwupd(base_pasit_fwupd.BasePasitFwupd):
                 vendor_ids=dev.get('VendorIds', []),
                 version=dev.get('Version', ''),
                 version_format=dev.get('VersionFormat', ''),
+                serial_number=dev.get('Serial', ''),
             )
         )
       logging.debug('Parsed fwupd devices: %s', devices)
