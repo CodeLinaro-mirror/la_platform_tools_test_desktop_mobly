@@ -263,7 +263,9 @@ class DumpsysDisplayParserTest(unittest.TestCase):
 
   def _get_parser(self, display_lines):
     controller = mock.MagicMock()
-    controller.adb.shell.return_value = '\n'.join(display_lines).encode('utf-8')
+    controller.silent_shell.return_value = '\n'.join(display_lines).encode(
+        'utf-8'
+    )
     return dumpsys_display_parser.DumpsysDisplayParser(controller)
 
   def _get_test_data(self, file_name):

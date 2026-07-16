@@ -34,9 +34,8 @@ class DumpsysDisplayParser:
 
   def __init__(self, controller: android_device.AndroidDevice):
     self.controller = controller
-    self.dumpsys_display_lines = (
-        self.controller.adb.shell(['dumpsys', 'display']).decode().splitlines()
-    )
+    stdout = self.controller.silent_shell(['dumpsys', 'display'])
+    self.dumpsys_display_lines = stdout.decode().splitlines()
 
   def get_display_ids(self) -> list[DisplayId]:
     """Returns the display IDs."""
