@@ -153,8 +153,6 @@ def tag(
   """
 
   def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
-    if isinstance(func, type) and test_regex is not None:
-      raise ValueError('test_regex cannot be used on class-level tags.')
     if not hasattr(func, 'tags'):
       func.tags = []
     func.tags.append(

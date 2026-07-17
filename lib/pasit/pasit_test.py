@@ -104,8 +104,17 @@ class PasitTestClass(base_test.BaseTestClass):
 
     filtered_methods = []
     for test_name, method in test_methods:
-      tags = getattr(method, 'tags', [])
-      all_tags = list(tags) + list(class_tags)
+      tags = list(getattr(method, 'tags', []))
+      matching_class_tags = []
+      for ct in class_tags:
+        regex = ct.get('test_regex')
+        if not regex or re.search(regex, test_name):
+          matching_class_tags.append({
+              'tag_name': ct['tag_name'],
+              'bug': ct.get('bug'),
+              'test_regex': None,
+          })
+      all_tags = tags + matching_class_tags
 
       # Check for invalid test_regex on single test methods
       for t in tags:
