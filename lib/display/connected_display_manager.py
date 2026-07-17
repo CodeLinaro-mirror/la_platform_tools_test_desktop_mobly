@@ -65,7 +65,6 @@ class VideoTesterDisplayManager(DisplayManager):
 
   def Reset(self) -> None:
     self._ucd_mgr.reset_ucd_displays_state_to_default()
-    self._ucd_mgr.unplug_all_displays(wait_for_active=True)
 
   def GetMaxDisplays(self) -> int:
     """Returns the maximum number of supported displays.
