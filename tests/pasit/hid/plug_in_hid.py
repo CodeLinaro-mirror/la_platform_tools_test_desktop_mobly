@@ -19,6 +19,7 @@ from lib.pasit import dut_state_manager
 from lib.pasit import pasit_hid
 from lib.pasit.base import base_pasit_device
 from lib.utils import functools
+from lib.utils import skip_helpers
 from mobly import asserts
 from mobly import test_runner
 from pasit.hid import hid_base_test
@@ -45,6 +46,7 @@ FORM_FACTORS_SUPPORTING_TABLET_MODE = [
         'b/355664957',  # Mouse: click, right click, double click, drag
     ],
 )
+@skip_helpers.usb_check_after_power()
 @functools.generate_tests
 class PlugInHIDTest(hid_base_test.HIDBaseTest):
   """Verifies top row and character keys persist through power cycles."""

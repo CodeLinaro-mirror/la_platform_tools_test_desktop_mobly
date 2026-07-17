@@ -22,6 +22,7 @@ from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
 from lib.utils import functools
 from lib.utils import retry
+from lib.utils import skip_helpers
 from mobly import asserts
 from mobly import test_runner
 from pasit.storage import storage_base_test
@@ -32,6 +33,7 @@ from pasit.storage import storage_base_test
         'b/471033663',  # Verify new storage is blocked when the DUT is locked.
     ],
 )
+@skip_helpers.usb_dock_check_after_power()
 @functools.generate_tests
 class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
   """Verifies USB host authorization enforcement for storage devices."""

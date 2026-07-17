@@ -21,6 +21,7 @@ from lib.pasit import test_policy
 from lib.utils import functools
 from lib.utils import image
 from lib.utils import retry
+from lib.utils import skip_helpers
 from mobly import asserts
 from mobly import test_runner
 from pasit.camera import camera_base_test
@@ -40,6 +41,7 @@ from pasit.camera import camera_base_test
         'b/352597365',  # Switch between internal and external cameras
     ],
 )
+@skip_helpers.usb_check_after_power()
 @functools.generate_tests
 class PlugInExternalCameraTest(camera_base_test.CameraBaseTest):
   """Tests plugging in an external camera while the device is in different power states (ON, OFF, SUSPEND)."""

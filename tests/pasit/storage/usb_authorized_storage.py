@@ -21,6 +21,7 @@ from lib.pasit import dut_state_manager
 from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
+from lib.utils import skip_helpers
 from mobly import asserts
 from mobly import test_runner
 from pasit.storage import write_to_storage_base_test
@@ -31,6 +32,7 @@ from pasit.storage import write_to_storage_base_test
         'b/471033663',  # Verify authorized storage across states.
     ],
 )
+@skip_helpers.usb_dock_check_after_power()
 @functools.generate_tests
 class USBAuthorizedStorageTests(
     write_to_storage_base_test.WriteToStorageBaseTest

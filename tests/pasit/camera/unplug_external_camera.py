@@ -17,6 +17,7 @@
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.utils import functools
+from lib.utils import skip_helpers
 from mobly import test_runner
 from pasit.camera import camera_base_test
 
@@ -33,6 +34,7 @@ from pasit.camera import camera_base_test
         'b/471032860',  # Dock and peripherals work after reboot/suspend
     ],
 )
+@skip_helpers.usb_check_after_power()
 @functools.generate_tests
 class UnplugExternalCameraTest(camera_base_test.CameraBaseTest):
   """Test unplugging an external camera."""
