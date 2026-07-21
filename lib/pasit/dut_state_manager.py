@@ -35,6 +35,11 @@ class PowerAction(enum.StrEnum):
   SHUTDOWN = 'shutdown'
   REBOOT = 'reboot'
 
+  @property
+  def after_event(self) -> str:
+    """Returns the event name for this power action."""
+    return f'after {self.value}'
+
 
 def requires_servo(
     state_action: PowerState | PowerAction,

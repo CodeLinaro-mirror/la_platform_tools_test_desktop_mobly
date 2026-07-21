@@ -62,7 +62,10 @@ class NightLightTest(display_base_test.DisplayBaseTest):
     """
     internal_id = self.helper.get_internal_display_id()
     self.plug_in_external_displays(external_display_count, connection_type)
-    self.verify_display_count(external_display_count + 1, 'after plug-in')
+    self.verify_display_count(
+        external_display_count + 1,
+        self.PasitEvents.AFTER_PLUG_IN,
+    )
 
     display_map = self.map_displays_to_cameras_with_retries()
     external_ids = self.helper.get_external_display_ids(external_display_count)

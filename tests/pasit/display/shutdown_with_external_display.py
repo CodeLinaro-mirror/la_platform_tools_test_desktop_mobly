@@ -40,7 +40,7 @@ class ShutdownWithExternalDisplayTest(display_base_test.DisplayBaseTest):
     )
 
     self.plug_in_external_display()
-    self.verify_display_count(2, 'after external display plug in')
+    self.verify_display_count(2, self.PasitEvents.AFTER_PLUG_IN)
 
     with dut_state_manager.EnterStateAndReturnToPowerOn(
         self.dut, dut_state_manager.PowerState.OFF
@@ -55,7 +55,7 @@ class ShutdownWithExternalDisplayTest(display_base_test.DisplayBaseTest):
         )
       self.unplug_external_display()
 
-    self.verify_display_count(1, 'after external display unplug')
+    self.verify_display_count(1, self.PasitEvents.AFTER_UNPLUG)
 
 
 if __name__ == '__main__':

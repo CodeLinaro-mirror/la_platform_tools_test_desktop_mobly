@@ -14,6 +14,7 @@
 
 """Base test class for PASIT Mobly tests."""
 
+import enum
 import logging
 import re
 import time
@@ -42,6 +43,13 @@ def get_device_type_name(
 
 class PasitTestClass(base_test.BaseTestClass):
   """Base test class for PASIT Mobly tests."""
+
+  class PasitEvents(enum.StrEnum):
+    """Enum for PASIT events."""
+
+    AFTER_PLUG_IN = 'after plug in'
+    AFTER_UNPLUG = 'after unplug'
+    AFTER_REPLUG = 'after replug'
 
   DEVICE_TYPE_STORAGE = pasit_host_pb2.PasitHost.Device.Type.STORAGE
   DEVICE_TYPE_CAMERA = pasit_host_pb2.PasitHost.Device.Type.CAMERA

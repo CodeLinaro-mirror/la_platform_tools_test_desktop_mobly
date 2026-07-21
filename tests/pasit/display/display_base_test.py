@@ -220,7 +220,7 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     )
     asserts.assert_true(
         is_display_setup_correct,
-        f'The display setup is not correct {event_to_log}: {error_message}',
+        f'{error_message} {event_to_log}',
     )
     logging.info(
         'The display count is %s and %s displays are OFF as expected.',
