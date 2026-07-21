@@ -16,6 +16,8 @@
 
 import functools
 import logging
+import math
+import re
 
 from chromiumos.test.lab.api import pasit_host_pb2
 from google.protobuf import json_format
@@ -47,6 +49,13 @@ def test_entry(func):
   def wrapper(*args, **_):
     instance = args[0]
     params = args[1]
+    if instance.iterations_multiplier != 1:
+      logging.info(
+          'Applying iterations multiplier: %d', instance.iterations_multiplier
+      )
+      params.iterations = math.ceil(
+          params.iterations * instance.iterations_multiplier
+      )
     logging.info('Running %d iterations', params.iterations)
     params.apply(instance.utc)
     return func(instance, params)
@@ -67,6 +76,7 @@ class UtcBaseTest(base_test.BaseTestClass):
   dut: android_device.AndroidDevice
   enabled_ports: list[int]
   keep_servo_power: bool = False
+  iterations_multiplier: int = 1
 
   def setup_class(self):
     super().setup_class()
@@ -121,19 +131,26 @@ class UtcBaseTest(base_test.BaseTestClass):
 
     self._capture_bugreport(record, test_failed=True)
 
-    # Loops 0 through 5, reasurance that this will not loop forever.
+    # Check typecstatus for all ports.
     for port in range(6):
       try:
         output = self.dut.adb.shell(['ectool', 'typecstatus', str(port)])
         if isinstance(output, bytes):
           output = output.decode('utf-8', errors='replace')
+        # Sometimes output contains escape sequences, decode them.
+        output = re.sub(
+            r'\\x?[0-9a-fA-F]{2}', lambda m: chr(int(m.group(1), 16)), output
+        )
+        # Remove null characters.
+        output = output.replace('\00', '')
         logging.info('ectool typecstatus %s:\n%s', port, output)
       except Exception as e:
         # Assuming failure means no more ports exist, so we break
-        logging.info('Stopped checking typecstatus at port %s: %s', port, e)
+        logging.info('Stopped checking typecstatus at port %s', port)
+        logging.debug('Failed to run ectool typecstatus %s: %s', port, e)
         break
 
-    # Check mux info independently
+    # Check mux info.
     try:
       output = self.dut.adb.shell(['ectool', 'usbpdmuxinfo'])
       if isinstance(output, bytes):
@@ -141,6 +158,18 @@ class UtcBaseTest(base_test.BaseTestClass):
       logging.info('ectool usbpdmuxinfo:\n%s', output)
     except Exception as e:
       logging.warning('Failed to run ectool usbpdmuxinfo: %s', e)
+
+    # Check pdchipinfo for all ports.
+    for port in range(6):
+      try:
+        output = self.dut.adb.shell(['ectool', 'pdchipinfo', str(port)])
+        if isinstance(output, bytes):
+          output = output.decode('utf-8', errors='replace')
+        logging.info('ectool pdchipinfo %s:\n%s', port, output)
+      except Exception as e:
+        logging.info('Stopped checking pdchipinfo at port %s', port)
+        logging.debug('Failed to run ectool pdchipinfo %s: %s', port, e)
+        break
 
   def setup_test(self):
     super().setup_test()

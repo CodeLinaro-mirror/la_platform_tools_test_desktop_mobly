@@ -1,0 +1,24 @@
+TestBeds:
+- Name: unigraf-continuous-testbed
+  Controllers:
+    PassportHost:
+    - service_host: localhost
+      service_port: 8300
+      host_topology:
+        hostname: satlab-unigraf-testbed-host
+        devices:
+        - id: '2409C101'
+          model: UTC274
+          type: USB_TESTER
+        - id: '2409C102'
+          model: UTC274
+          type: USB_TESTER
+        connections:
+        - parentId: '2409C101'
+          parentPort: '1'
+          childId: '2409C102'
+          type: USBC
+        - parentId: '2409C102'
+          parentPort: '2'
+          childId: '2409C101'
+          type: USBC

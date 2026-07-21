@@ -34,9 +34,8 @@ class DumpsysDisplayParser:
 
   def __init__(self, controller: android_device.AndroidDevice):
     self.controller = controller
-    self.dumpsys_display_lines = (
-        self.controller.adb.shell(['dumpsys', 'display']).decode().splitlines()
-    )
+    stdout = self.controller.silent_shell(['dumpsys', 'display'])
+    self.dumpsys_display_lines = stdout.decode().splitlines()
 
   def get_display_ids(self) -> list[DisplayId]:
     """Returns the display IDs."""
@@ -53,17 +52,15 @@ class DumpsysDisplayParser:
   ) -> DisplayResolution:
     # ..., real 1920 x 1200, largest app 1920 x 1200, smallest app 1920 x 1200
     display_info_line = self._get_display_info_line(display_id)
-    resolution_match = re.search(
-        r'real (\d+) x (\d+),.*?, renderFrameRate ([\d.]+)', display_info_line
+    match = re.search(
+        r'real (\d+) x (\d+),.*?renderFrameRate (\d+(?:\.\d+)?)',
+        display_info_line,
     )
-    if not resolution_match:
+    if not match:
       raise InfoNotFoundError(
           f'Failed to get display resolution for display id "{display_id}".'
       )
-    width = int(resolution_match.group(1))
-    height = int(resolution_match.group(2))
-    refresh_rate = round(float(resolution_match.group(3)), 2)
-    return DisplayResolution(width, height, refresh_rate)
+    return DisplayResolution(match[1], match[2], match[3])
 
   def get_supported_display_resolutions(
       self, display_id: DisplayId | None = None
@@ -81,13 +78,11 @@ class DumpsysDisplayParser:
       )
     supported_modes = supported_modes_match.group(1)
     matches = re.findall(
-        r'id=(\d+),.*?width=(\d+),.*?height=(\d+),.*?fps=([\d.]+)',
+        r'id=(\d+),.*?width=(\d+),.*?height=(\d+),.*?fps=(\d+(?:\.\d+)?)',
         supported_modes,
     )
     return {
-        match[0]: DisplayResolution(
-            int(match[1]), int(match[2]), round(float(match[3]), 2)
-        )
+        match[0]: DisplayResolution(match[1], match[2], match[3])
         for match in matches
     }
 
@@ -193,6 +188,4 @@ class DumpsysDisplayParser:
   def _get_external_display_info_lines(self) -> list[str]:
     """Returns the display info lines for all external displays."""
     display_info_lines = self._get_base_display_info()
-    return [
-        line for line in display_info_lines if 'type INTERNAL' not in line
-    ]
+    return [line for line in display_info_lines if 'type INTERNAL' not in line]

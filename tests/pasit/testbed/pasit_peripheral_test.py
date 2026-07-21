@@ -33,14 +33,17 @@ from lib.pasit import display_painter
 from lib.pasit import network_helper
 from lib.pasit import pasit_camera
 from lib.pasit import pasit_display
+from lib.pasit import pasit_fwupd
 from lib.pasit import pasit_hid
 from lib.pasit import pasit_network
 from lib.pasit import pasit_storage
+from lib.pasit import pasit_tags
 from lib.pasit import pasit_test
 from lib.pasit import pasit_test_config
 from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
 from lib.pasit.passport import utils
+from lib.utils import image
 from lib.utils import retry
 from mobly import asserts
 from mobly import signals
@@ -55,7 +58,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
   bugreport_policy: pasit_test_config.BugReportPolicy = (
       pasit_test_config.BugReportPolicy.NONE
   )
-  screen_recording_policy = pasit_test_config.ScreenRecordingPolicy.DISABLED
+  screen_recording_policy = pasit_test_config.RecordingPolicy.DISABLED
   reboot_policy = pasit_test_config.RebootPolicy.ON_FAIL
 
   def teardown_test(self):
@@ -154,6 +157,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     """Tests that we can activate and detect a specific display device and verify count."""
     self._test_display(device_id, False, tag)
 
+  @pasit_tags.unstable(bug='b/525005737', test_regex=r'_daisy_chain_')
   def _display_mapping_test_logic(self, device_id: str, tag: str | None):
     """Tests that we can activate and detect a specific display device and verify mapping."""
     self._test_display(device_id, True, tag)
@@ -196,7 +200,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     logging.info('Display count is %d', expected_display_count)
     time.sleep(delay)
     if test_display_mapping:
-      self._check_display_mapping()
+      self._check_display_mapping(expected_display_count)
 
   def _hid_test_logic(self, device_id: str):
     """Tests that we can activate and detect a specific HID emulator."""
@@ -283,8 +287,73 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
         if device not in existing_camera_devices
     ]
 
-  def _check_display_mapping(self) -> None:
-    """Checks that the display mapping is correct."""
+  def _verify_captured_color(
+      self,
+      camera_mapper: display_camera_mapper.DisplayCameraMapper,
+      camera_id: str,
+      expected_color: image.NamedColor,
+      camera_capture_name: str,
+      failure_message: str,
+  ) -> None:
+    """Verifies that the camera captured the expected color."""
+    match_status = retry.retry(
+        lambda: camera_mapper.try_match_color(
+            camera_id,
+            expected_color,
+            f'{camera_capture_name}',
+        ),
+        until=lambda status: status,
+        policy=test_policy.DisplayTestPolicy.MATCH_COLOR_RETRY_POLICY,
+    )
+    asserts.assert_true(
+        match_status,
+        failure_message,
+    )
+    logging.info(
+        'Camera %s detected color %s as expected',
+        camera_id,
+        expected_color.name,
+    )
+
+  def _verify_external_display_colors(
+      self,
+      camera_mapper: display_camera_mapper.DisplayCameraMapper,
+      painter: display_painter.DisplayPainter,
+      display_id_to_camera_id: dict[pasit_display.PasitDisplay.DisplayId, str],
+      external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+  ) -> None:
+    """Verifies that external displays show the correct colors."""
+    logging.info('Verifying background color on external display')
+    colors = [
+        image.NamedColor.RED,
+        image.NamedColor.GREEN,
+        image.NamedColor.BLUE,
+    ]
+
+    display_id_to_color = dict(zip(external_display_ids, colors))
+    for display_id, color in display_id_to_color.items():
+      painter.show_color_on_display(color.value, display_id)
+      self.capture_screenshots(
+          f'external_display_{display_id}_shows_{color.name}_verification'
+      )
+
+    for display_id, color in display_id_to_color.items():
+      camera_id = display_id_to_camera_id.get(display_id)
+      if not camera_id:
+        raise signals.TestError(
+            f'No camera mapped to external display {display_id!r}'
+        )
+      self._verify_captured_color(
+          camera_mapper,
+          camera_id,
+          color,
+          f'{color.name}_on_external_{display_id}',
+          f'The color {color.name} is not detected by display {display_id!r}.',
+      )
+    painter.safe_clean_color_on_display()
+
+  def _check_display_mapping(self, expected_display_count: int) -> None:
+    """Checks that the display mapping is correct and verifies rendering."""
     painter = self.create(display_painter)
     camera_mapper = display_camera_mapper.DisplayCameraMapper(
         self.passport_host,
@@ -300,7 +369,18 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     )
     logging.info('Mapped displays to cameras: %s', mapping)
     asserts.assert_equal(
-        len(mapping), 2, 'Unexpected number of displays to camera mappings.'
+        len(mapping),
+        expected_display_count,
+        'Unexpected number of displays to camera mappings.',
+    )
+
+    helper = display_helper.DisplayHelper(self.display)
+    expected_external_display_count = expected_display_count - 1
+    external_display_ids = helper.get_external_display_ids(
+        expected_external_display_count
+    )
+    self._verify_external_display_colors(
+        camera_mapper, painter, mapping, external_display_ids
     )
 
   def _get_topology(self) -> pasit_host_pb2.PasitHost:
@@ -324,7 +404,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
       self,
       topology: pasit_host_pb2.PasitHost,
       device_type: pasit_host_pb2.PasitHost.Device.Type,
-  ) -> list[tuple[str]]:
+  ) -> list[tuple[str]]:  # pylint: disable=g-one-element-tuple
     """Gets a list of device ids from the topology for a given device type."""
     return [
         (device.id,)
@@ -371,7 +451,8 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     # - display mapping test generate for dock and dockless only, single
     #   display at a time, don't test on EDID devices
     for device in display_devices:
-      # leaf node tags are used to determine what paths can be used to enable a display
+      # leaf node tags are used to determine what paths can be used to
+      # enable a display
       tags = utils.get_child_tags(
           topology,
           device.id,
@@ -389,14 +470,9 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
           # intermediate displays and only test the leaf node.
           continue
         display_count_test_devices.append((device.id, tag))
-        if tag != peripheral_connector.ConnectionTag.DAISY_CHAIN:
-          # Generate display mapping tests for dock and dockless only, ignoring
-          # daisy chain.  We want to minimize the tests in this suite to only
-          # cover the basic cases and rely on the real PASIT tests to cover the
-          # rest.  Dock/dockless single display tests should be able to cover
-          # the camera alignment and mapping we don't need to test the daisy
-          # chain functionality in this suite.
-          display_mapping_devices.append((device.id, tag))
+        # Generate display mapping tests for all paths (dock, dockless, and
+        # daisy chain).
+        display_mapping_devices.append((device.id, tag))
 
     if display_count_test_devices:
       self.generate_tests(
@@ -441,6 +517,118 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
           arg_sets=network_devices,
       )
 
+  def _generate_dock_tests(self, topology: pasit_host_pb2.PasitHost) -> None:
+    """Generates tests for dock devices."""
+    dock_devices = self._get_devices_from_topology(
+        topology, self.DEVICE_TYPE_DOCK
+    )
+    if dock_devices:
+      self.generate_tests(
+          test_logic=self._dock_firmware_test_logic,
+          name_func=lambda id: self._get_test_name('dock_fw', id),
+          arg_sets=dock_devices,
+      )
+
+  def _dock_firmware_test_logic(self, device_id: str) -> None:
+    """Tests that the dock firmware version matches the expected version."""
+    topology = self._get_topology()
+    dock_device = None
+    for device in topology.devices:
+      if device.id == device_id:
+        dock_device = device
+        break
+
+    asserts.assert_is_not_none(
+        dock_device, f'Device {device_id} not found in topology'
+    )
+
+    model = dock_device.model
+    logging.info('Dock model from topology: %s', model)
+
+    # Use golden docks definition from test policy
+    golden_docks = test_policy.DockTestPolicy.GOLDEN_DOCKS
+
+    model_lower = model.lower()
+    matched_dock_key = None
+    for key in golden_docks:
+      if key in model_lower:
+        matched_dock_key = key
+        break
+
+    if not matched_dock_key:
+      asserts.skip(f'Dock model {model} is not a recognized golden dock.')
+
+    expected_name_sub, expected_version, exact_match = golden_docks[
+        matched_dock_key
+    ]
+
+    # Activate the dock
+    logging.info('Activating dock: %s', device_id)
+    self.passport_host.activate_device_by_id(device_id)
+
+    fwupd = self.create(pasit_fwupd)
+
+    def find_dock_in_fwupdmgr() -> pasit_fwupd.FwupdDevice | None:
+      try:
+        devices: list[pasit_fwupd.FwupdDevice] = fwupd.get_devices()
+      except RuntimeError as e:
+        logging.warning('Failed to get fwupd devices: %s', e)
+        return None
+
+      expected_lower = expected_name_sub.lower()
+      matched_devices: list[pasit_fwupd.FwupdDevice] = []
+      for dev in devices:
+        name_lower = dev.name.lower()
+        is_match = False
+        if exact_match and name_lower == expected_lower:
+          is_match = True
+        elif not exact_match and expected_lower in name_lower:
+          is_match = True
+
+        if is_match:
+          if expected_lower == 'g4' and not dev.serial_number:
+            logging.info(
+                'Ignoring G4 entry without serial number (likely TBT): %s',
+                dev.device_id,
+            )
+            continue
+          matched_devices.append(dev)
+
+      if not matched_devices:
+        return None
+
+      # Prefer root device (parent_device_id is None or empty)
+      for dev in matched_devices:
+        if not dev.parent_device_id:
+          return dev
+
+      return matched_devices[0]
+
+    logging.info('Waiting for dock to be detected by fwupdmgr...')
+    dock_fw_info = retry.retry(
+        find_dock_in_fwupdmgr,
+        until=lambda info: info is not None,
+        policy=test_policy.DockTestPolicy.DETECT_DOCK_FW_RETRY_POLICY,
+    )
+
+    asserts.assert_is_not_none(
+        dock_fw_info,
+        f'Dock {model} (expected name sub: {expected_name_sub}) not detected'
+        ' by fwupdmgr after activation.',
+    )
+
+    actual_version = dock_fw_info.version
+    logging.info(
+        'Found dock: %s, Version: %s', dock_fw_info.name, actual_version
+    )
+
+    asserts.assert_equal(
+        expected_version,
+        actual_version,
+        f'Dock {model} firmware version mismatch. Expected: {expected_version},'
+        f' Actual: {actual_version}',
+    )
+
   def pre_run(self):
     """Generate tests for each test case based on the topology."""
     topology = self._get_topology()
@@ -449,6 +637,7 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
     self._generate_display_tests(topology)
     self._generate_hid_tests(topology)
     self._generate_ethernet_tests(topology)
+    self._generate_dock_tests(topology)
 
 
 def _try_get_external_mount_point(

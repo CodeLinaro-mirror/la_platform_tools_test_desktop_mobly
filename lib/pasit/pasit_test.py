@@ -15,6 +15,7 @@
 """Base test class for PASIT Mobly tests."""
 
 import logging
+import re
 import time
 import types
 from typing import Any
@@ -62,8 +63,11 @@ class PasitTestClass(base_test.BaseTestClass):
   failure_policy: pasit_test_config.FailurePolicy = (
       pasit_test_config.FailurePolicy.CONTINUE
   )
-  screen_recording_policy: pasit_test_config.ScreenRecordingPolicy = (
-      pasit_test_config.ScreenRecordingPolicy.ENABLED
+  screen_recording_policy: pasit_test_config.RecordingPolicy = (
+      pasit_test_config.RecordingPolicy.ENABLED
+  )
+  input_recording_policy: pasit_test_config.RecordingPolicy = (
+      pasit_test_config.RecordingPolicy.DISABLED
   )
   camera_recording_policy: pasit_test_config.CameraRecordingPolicy = (
       pasit_test_config.CameraRecordingPolicy.ON_FAIL
@@ -132,11 +136,22 @@ class PasitTestClass(base_test.BaseTestClass):
     tags = getattr(test_logic, 'tags', [])
     if not tags:
       return
+
     for args in arg_sets:
       test_name = name_func(*args)
-      method = getattr(self, test_name, None)
+      method = self._generated_test_table.get(test_name)
       if method:
-        setattr(method, 'tags', tags)
+        matched_tags = []
+        for t in tags:
+          regex = t.get('test_regex')
+          if not regex or re.search(regex, test_name):
+            matched_tags.append({
+                'tag_name': t['tag_name'],
+                'bug': t.get('bug'),
+                'test_regex': None,
+            })
+        if matched_tags:
+          setattr(method, 'tags', matched_tags)
 
   def _setup_class(self):
     if hasattr(self, '_cached_test_methods') and not self._cached_test_methods:
@@ -232,6 +247,8 @@ class PasitTestClass(base_test.BaseTestClass):
     """Setup steps before each test is executed."""
     super().setup_test()
     self._test_failed = False
+    if self.input_recording_policy.should_record():
+      self.dut.start_input_recording()
     self.dut.start_dmesg_recording()
     if self.screen_recording_policy.should_record():
       self.dut.start_screen_recording()
@@ -352,8 +369,19 @@ class PasitTestClass(base_test.BaseTestClass):
   def _stop_recordings(self, output_path: str | None = None) -> None:
     """Stops the screen recording and copies the files to the output path."""
     if self.screen_recording_policy.should_record():
-      self.dut.stop_screen_recording(output_path)
-    self.dut.stop_dmesg_recording(output_path)
+      try:
+        self.dut.stop_screen_recording(output_path)
+      except Exception as e:  # pylint: disable=broad-except
+        logging.warning('Failed to stop screen recording: %s', e)
+    try:
+      self.dut.stop_dmesg_recording(output_path)
+    except Exception as e:  # pylint: disable=broad-except
+      logging.warning('Failed to stop dmesg recording: %s', e)
+    if self.input_recording_policy.should_record():
+      try:
+        self.dut.stop_input_recording(output_path)
+      except Exception as e:  # pylint: disable=broad-except
+        logging.warning('Failed to stop input recording: %s', e)
 
   def create(self, module: types.ModuleType) -> Any:
     """Create a component utility instance for the test Mobly controller.
@@ -459,11 +487,11 @@ class PasitTestClass(base_test.BaseTestClass):
     except Exception as e:  # pylint: disable=broad-except
       logging.warning('Failed to capture screenshots: %s', e)
 
-  def _try_capture_images_from_all_cameras(self) -> None:
+  def try_capture_images_from_all_cameras(self, context: str) -> None:
     """Captures images from all cameras."""
     try:
       self.passport_host.capture_images_from_all_cameras(
-          self.current_test_info.output_path, 'on_test_failure'
+          self.current_test_info.output_path, context
       )
     except Exception as e:  # pylint: disable=broad-except
       logging.warning('Failed to capture images from all cameras: %s', e)
@@ -554,7 +582,6 @@ class PasitTestClass(base_test.BaseTestClass):
         self._try_capture_camera_recordings()
         self._capture_bugreport(True)
         self._try_capture_screenshots()
-        self._try_capture_images_from_all_cameras()
         self._try_create_excerpts()
         self._debug_on_test_failure(e)
         raise e

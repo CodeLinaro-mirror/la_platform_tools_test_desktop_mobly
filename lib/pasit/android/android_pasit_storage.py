@@ -24,11 +24,13 @@ class SmVolumeInfo:
   """Represents information about a storage manager volume."""
 
   def __init__(self, volume_info: str):
-    [
-        self._volume_id,
-        self._state,
-        self._fsid,
-    ] = volume_info.split()
+    parts = volume_info.split()
+    if len(parts) < 2:
+      raise ValueError(f'Invalid volume info: {volume_info}')
+    self._volume_id = parts[0]
+    self._state = parts[1]
+    fsid = parts[2] if len(parts) > 2 else None
+    self._fsid = None if fsid == 'null' else fsid
 
   @property
   def volume_id(self) -> str:
@@ -40,12 +42,12 @@ class SmVolumeInfo:
 
   @property
   def mount_point(self) -> str:
-    if self._fsid != 'null':
+    if self._fsid:
       return os.path.join('/mnt', 'media_rw', self._fsid)
     return ''
 
   @property
-  def fsid(self) -> str:
+  def fsid(self) -> str | None:
     return self._fsid
 
 
@@ -64,9 +66,9 @@ class AndroidPasitStorage(base_pasit_storage.BasePasitStorage):
     if not output:
       return []
     decoded_output = output.decode('utf-8', errors='ignore').strip()
-    return list({
-        line.strip() for line in decoded_output.splitlines() if line.strip()
-    })
+    return list(
+        {line.strip() for line in decoded_output.splitlines() if line.strip()}
+    )
 
   def get_external_mount_point(self) -> str:
     volumes = self._get_volume_info()
@@ -92,8 +94,7 @@ class AndroidPasitStorage(base_pasit_storage.BasePasitStorage):
       )
       return False
     disk = disks[0]
-    self.controller.log.info(
-        'Formatting external storage: %s.', disk
-    )
-    self.controller.adb.shell(['sm', 'partition', disk, 'public', '100'])
+    self.controller.log.info('Formatting external storage: %s.', disk)
+    disk_id = os.path.basename(disk)
+    self.controller.adb.shell(['sm', 'partition', disk_id, 'public'])
     return True

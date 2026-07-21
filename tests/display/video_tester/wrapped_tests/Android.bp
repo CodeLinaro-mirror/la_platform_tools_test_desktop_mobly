@@ -61,6 +61,9 @@ python_test_host {
         ":IgtKmsConcurrentTestCases",
         ":kms_concurrent",
     ],
+    device_common_data: [
+        ":PasitMergedSnippet",
+    ],
     test_options: {
         unit_test: false,
         runner: "mobly",
@@ -89,6 +92,9 @@ python_test_host {
         ":IgtKmsContentProtectionTestCases",
         ":kms_content_protection",
     ],
+    device_common_data: [
+        ":PasitMergedSnippet",
+    ],
     test_options: {
         unit_test: false,
         runner: "mobly",
@@ -110,8 +116,11 @@ python_test_host {
         ":kms_properties",
         ":IgtKmsInvalidModeTestCases",
         ":kms_invalid_mode",
-        ":IgtKmsSysfsEdidTimingTestCases",
-        ":kms_sysfs_edid_timing",
+        ":IgtKmsExplicitFenceTestCases",
+        ":kms_explicit_fence",
+    ],
+    device_common_data: [
+        ":PasitMergedSnippet",
     ],
     test_options: {
         unit_test: false,
@@ -141,6 +150,9 @@ python_test_host {
         ":IgtKmsScalingModesTestCases",
         ":kms_scaling_modes",
     ],
+    device_common_data: [
+        ":PasitMergedSnippet",
+    ],
     test_options: {
         unit_test: false,
         runner: "mobly",
@@ -168,6 +180,9 @@ python_test_host {
         ":kms_colorop",
         ":IgtKmsHdrTestCases",
         ":kms_hdr",
+    ],
+    device_common_data: [
+        ":PasitMergedSnippet",
     ],
     test_options: {
         unit_test: false,

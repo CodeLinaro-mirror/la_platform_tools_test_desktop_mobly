@@ -39,6 +39,7 @@ python_test_host {
         "py-pasit-display",
         "py-pasit-hid",
         "py-pasit-network",
+        "py-pasit-fwupd",
         "py-display-helper",
         "py-display-painter",
         "py-display-camera-mapper",

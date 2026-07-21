@@ -15,6 +15,7 @@
 """Tests that verify dock plug and unplug scenarios in different DUT states."""
 
 import logging
+import time
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import display_helper
@@ -40,6 +41,8 @@ from pasit.dock import dock_base_test
         'b/498337108',  # Displays work after startup, resume and reboot
         'b/498338005',  # Connect external displays via dock
         'b/498337466',  # Connect to an external display
+        # Acer USB Type-C Dock D501 in PASIT GoldenSet Testbed1 covers this CUJ.
+        'b/352601207',  # All the peripherals connected to my basic USB hub
     ],
 )
 @functools.generate_tests
@@ -80,6 +83,7 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
   ):
     """Scenario: Plug dock while ON, then cycle to target power state."""
     self._plug_in_dock_peripherals()
+    self._verify_dock_peripherals()
     dut_state_manager.execute_power_action(self.dut, action_after_plug_in_dock)
     self._verify_dock_peripherals()
 
@@ -105,13 +109,16 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
   def test_unplug_dock_when_dut(self, state: dut_state_manager.PowerState):
     """Unplug/replug test across different power states."""
     self._plug_in_dock_peripherals(plug_into_dut=False)
+    # Wait for the peripherals to be connected to the dock.
+    time.sleep(2)
     self.plug_in_dock()
+    self._verify_dock_peripherals()
     with dut_state_manager.EnterStateAndReturnToPowerOn(self.dut, state):
       self.unplug_dock()
     self.plug_in_dock()
     self._verify_dock_peripherals()
 
-  def _plug_in_dock_peripherals(self, plug_into_dut: bool = True)-> None:
+  def _plug_in_dock_peripherals(self, plug_into_dut: bool = True) -> None:
     """Plugs in peripherals to the docking station.
 
     Args:
@@ -154,7 +161,7 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
 
     asserts.assert_false(
         failed_peripherals,
-        f'Peripheral verification failed for: {", ".join(failed_peripherals)}'
+        f'Peripheral verification failed for: {", ".join(failed_peripherals)}',
     )
 
   def _is_dock_ethernet_interface_active(self) -> bool:
@@ -166,8 +173,8 @@ class PlugUnplugDockTest(dock_base_test.DockBaseTest):
         if n.name.lower().startswith('eth')
         and n.state == pasit_network.NetworkState.UP
     )
-    return active_eth_count == 1
     logging.info('Found %d active ethernet interfaces.', active_eth_count)
+    return active_eth_count == 1
 
   def _is_external_storage_mounted(self) -> bool:
     """Returns True if external storage is mounted, False otherwise."""

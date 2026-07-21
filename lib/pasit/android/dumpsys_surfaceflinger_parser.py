@@ -24,6 +24,10 @@ DisplayResolution = base_pasit_display.BasePasitDisplay.DisplayResolution
 InfoNotFoundError = base_pasit_display.BasePasitDisplay.InfoNotFoundError
 
 
+class DeviceDeadlockError(Exception):
+  """Raised when dumpsys surfaceflinger times out."""
+
+
 class DumpsysSurfaceFlingerParser:
   """Parser for dumpsys surfaceflinger output.
 
@@ -32,13 +36,24 @@ class DumpsysSurfaceFlingerParser:
   output about a specific display.
   """
 
+  TIMEOUT_PATTERN = 'DUMP TIMEOUT'
+  RESOLUTION_PATTERN = (
+      r'id=(\d+).*?resolution=(\d+)x(\d+).*?vsyncRate=(\d+(?:\.\d+)?)'
+  )
+
   def __init__(self, controller: android_device.AndroidDevice):
     self.controller = controller
-    self.dumpsys_surfaceflinger_lines = (
-        self.controller.adb.shell(['dumpsys', 'SurfaceFlinger'])
-        .decode()
-        .splitlines()
-    )
+    stdout_str = self.controller.silent_shell(
+        ['dumpsys', 'SurfaceFlinger']
+    ).decode()
+
+    if self.TIMEOUT_PATTERN in stdout_str:
+      # likely a deadlock in SurfaceFlinger
+      # expect the DUT to be rebooted on fail in Display tests
+      raise DeviceDeadlockError(
+          'dumpsys SurfaceFlinger timed out. The system is likely deadlocked.'
+      )
+    self.dumpsys_surfaceflinger_lines = stdout_str.splitlines()
 
   def get_display_resolution(
       self, display_id: DisplayId
@@ -50,13 +65,9 @@ class DumpsysSurfaceFlingerParser:
       # activeMode={id=0, hwcId=57, resolution=1920x1080, vsyncRate=60.00 Hz,
       # dpi=101.60x101.60, group=1, vrrConfig=N/A, supportedHdrTypes=SYSTEM}
       if 'activeMode=' in line:
-        match = re.search(
-            r'id=(\d+).*resolution=(\d+)x(\d+).*vsyncRate=([\d.]+)', line
-        )
-        if match:
-          return match.group(1), DisplayResolution(
-              int(match.group(2)), int(match.group(3)), float(match.group(4))
-          )
+        resolution_tuple = self._get_display_resolution_from_line(line)
+        if resolution_tuple:
+          return resolution_tuple
     raise InfoNotFoundError(
         f'Failed to get display resolution for display id "{display_id}".'
     )
@@ -74,18 +85,33 @@ class DumpsysSurfaceFlingerParser:
         display_modes_block_started = True
       elif display_modes_block_started:
         # {id=0, hwcId=44, resolution=1920x1080, vsyncRate=60.00 Hz, dpi=101.60x101.60, group=1, vrrConfig=N/A, supportedHdrTypes=SYSTEM}
-        match = re.search(
-            r'id=(\d+).*resolution=(\d+)x(\d+).*vsyncRate=([\d.]+)',
-            line,
-        )
-        if match:
-          result[match.group(1)] = DisplayResolution(
-              int(match.group(2)), int(match.group(3)), float(match.group(4))
-          )
+        resolution_tuple = self._get_display_resolution_from_line(line)
+        if resolution_tuple:
+          result[resolution_tuple[0]] = resolution_tuple[1]
         else:
           # end of the display modes block, ignore the rest of the lines
           break
     return result
+
+  def _get_display_resolution_from_line(
+      self, line: str
+  ) -> tuple[str, DisplayResolution] | None:
+    """Extracts display resolution from a line of text.
+
+    Args:
+      line: The line of text to parse.
+
+    Returns:
+      A tuple containing the display resolution mode ID and a DisplayResolution
+      object, or None if the line does not contain a display resolution.
+    """
+    match = re.search(self.RESOLUTION_PATTERN, line)
+    if match:
+      return match.group(1), DisplayResolution(
+          match.group(2), match.group(3), match.group(4)
+      )
+    else:
+      return None
 
   def _get_display_info_lines(self, display_unique_id: str) -> list[str]:
     result = []

@@ -19,7 +19,6 @@ import logging
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_hid
-from lib.pasit import pasit_tags
 from lib.pasit import test_policy
 from lib.utils import retry
 from mobly import asserts
@@ -33,7 +32,6 @@ from pasit.hid import hid_base_test
         'b/471031829',  # External keyboard/mouse functional after lock/unlock
     ],
 )
-@pasit_tags.unstable(bug='b/504890374')
 class USBUnauthorizedHIDTests(hid_base_test.HIDBaseTest):
   """Verifies HID functionality with USB authorization."""
 
@@ -65,10 +63,13 @@ class USBUnauthorizedHIDTests(hid_base_test.HIDBaseTest):
     """Verifies HID is blocked without authorization at login screen."""
 
     self.skip_if_servo_needed_and_not_configured(
-        dut_state_manager.PowerAction.SHUTDOWN)
+        dut_state_manager.PowerAction.SHUTDOWN
+    )
     dut_state_manager.execute_power_action(
-        self.dut, dut_state_manager.PowerAction.SHUTDOWN,
-        login_on_power_on=False)
+        self.dut,
+        dut_state_manager.PowerAction.SHUTDOWN,
+        login_on_power_on=False,
+    )
 
     self._suspend_watcher_and_verify_hid_blocked('on login screen')
     self._resume_watcher_and_verify_hid('on login screen')
@@ -87,8 +88,7 @@ class USBUnauthorizedHIDTests(hid_base_test.HIDBaseTest):
     self._suspend_watcher_and_verify_hid_blocked('at lock screen')
     clicked = self.dut.resume_usb_device_authorization_watcher()
     asserts.assert_false(
-        clicked,
-        'Authorization prompt appeared on the lock screen '
+        clicked, 'Authorization prompt appeared on the lock screen '
     )
     logging.info('No auth prompt appeared on the lock screen.')
 
@@ -96,8 +96,7 @@ class USBUnauthorizedHIDTests(hid_base_test.HIDBaseTest):
     """Suspends watcher, plugs in HID and asserts that no HID is detected."""
     triggered = self.dut.suspend_usb_device_authorization_watcher()
     asserts.assert_false(
-        triggered,
-        f'Prompt was triggered before HID was even plugged in {msg}.'
+        triggered, f'Prompt was triggered before HID was even plugged in {msg}.'
     )
     self.plug_in_hid_emulator()
     self.helper.initialize_hid_emulator()
@@ -118,10 +117,10 @@ class USBUnauthorizedHIDTests(hid_base_test.HIDBaseTest):
     logging.info('Resuming watcher to approve HID %s.', msg)
     clicked = self.dut.resume_usb_device_authorization_watcher()
     asserts.assert_true(
-        clicked,
-        f'Expected Authorization prompt did not appear {msg}.'
+        clicked, f'Expected Authorization prompt did not appear {msg}.'
     )
     self.helper.wait_for_hid_connected(self.hid)
+
 
 if __name__ == '__main__':
   test_runner.main()

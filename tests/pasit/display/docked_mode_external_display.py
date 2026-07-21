@@ -41,7 +41,7 @@ from pasit.display import display_base_test
 class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that external displays remain active with lid closed when DUT is in different states."""
 
-  screen_recording_policy = pasit_test_config.ScreenRecordingPolicy.DISABLED
+  screen_recording_policy = pasit_test_config.RecordingPolicy.DISABLED
 
   def teardown_test(self):
     """Handle the teardown for the test."""
@@ -116,8 +116,10 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
     display_id_to_camera_id_after_power_action = (
         self.map_displays_to_cameras_with_retries(external_display_ids)
     )
-    self.verify_external_display_colors(
-        display_id_to_camera_id_after_power_action, external_display_ids
+    self.verify_display_colors(
+        display_id_to_camera_id_after_power_action,
+        external_display_ids,
+        f'after {power_action.name}',
     )
 
   @functools.with_variants(

@@ -118,6 +118,21 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     raise NotImplementedError
 
   @abc.abstractmethod
+  def silent_shell(self, params: Iterable[str]) -> bytes:
+    """Sends the given parameters to the console silently (without logging).
+
+    Args:
+      params: The command to execute, e.g. ['ls', '-la'].
+
+    Returns:
+      The output of the command as bytes.
+
+    Raises:
+      ShellError: If the command fails.
+    """
+    raise NotImplementedError
+
+  @abc.abstractmethod
   def reboot(self):
     """Reboots the device."""
     raise NotImplementedError

@@ -1,8 +1,9 @@
 ---
 name: pasit-runner
-description: Run PASIT Mobly tests using atest and lease DUTs for PASIT tests.
-Use when the user needs to execute peripheral tests (camera, display, storage)
-on a Desktop Android DUT.
+description: >
+  Run PASIT Mobly tests using atest and lease DUTs for PASIT tests.
+  Use when the user needs to execute peripheral tests (camera, display, storage)
+  on a Desktop Android DUT.
 ---
 
 # PASIT Test Runner

@@ -1,0 +1,67 @@
+{
+  "Devices": [
+    {
+      "Name": "Acer D501 Dock HDMI Converter",
+      "DeviceId": "b155ea855cf79a654025abc629aba9280ead1ff5",
+      "ParentDeviceId": "ff75e69eba7f7bc73bf2e2524de4c41d32d61506",
+      "CompositeId": "ff75e69eba7f7bc73bf2e2524de4c41d32d61506",
+      "InstanceIds": [
+        "USB\\VID_2BEF&PID_1009&I2C_01"
+      ],
+      "Guid": [
+        "ec9f6cf0-5a31-56b4-8a58-07099e5af801"
+      ],
+      "Plugin": "rts54hub",
+      "Protocols": [
+        "com.realtek.rts54.i2c"
+      ],
+      "Flags": [
+        "updatable",
+        "dual-image",
+        "usable-during-update",
+        "signed-payload"
+      ],
+      "Vendor": "Realtek",
+      "VendorIds": [
+        "USB:0x2BEF"
+      ],
+      "Version": "5.0",
+      "VersionFormat": "pair",
+      "Icons": [
+        "video-display"
+      ],
+      "InstallDuration": 100,
+      "Created": 1780337694
+    },
+    {
+      "Name": "Acer D501 Dock USB Hub",
+      "DeviceId": "ff75e69eba7f7bc73bf2e2524de4c41d32d61506",
+      "Guid": [
+        "some-guid-for-usb-hub"
+      ],
+      "Plugin": "rts54hub",
+      "Flags": [
+        "updatable",
+        "registered"
+      ],
+      "Vendor": "Realtek",
+      "Version": "0.9",
+      "VersionFormat": "pair"
+    },
+    {
+      "Name": "D501",
+      "DeviceId": "some-other-device-id",
+      "Guid": [
+        "guid-for-d501"
+      ],
+      "Plugin": "rts54hub",
+      "Flags": [
+        "updatable",
+        "registered"
+      ],
+      "Vendor": "Realtek",
+      "Version": "2.0.10832",
+      "VersionFormat": "pair"
+    }
+  ]
+}

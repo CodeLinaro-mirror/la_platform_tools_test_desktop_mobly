@@ -64,3 +64,24 @@ python_test_host {
     ],
     libs: ["py-typec-base"],
 }
+
+python_test_host {
+    name: "TestTbtTestSuite",
+    main: "suite_thunderbolt.py",
+    srcs: [
+        "suite_thunderbolt.py",
+        "tbt_enumeration.py",
+        "tbt_lock_unlock.py",
+        "tbt_login_logout.py",
+    ],
+    defaults: ["PASIT-defaults"],
+    test_options: {
+        unit_test: false,
+        runner: "mobly",
+        tags: ["mobly"],
+    },
+    device_common_data: [
+        ":PasitMergedSnippet",
+    ],
+    libs: ["py-typec-base"],
+}

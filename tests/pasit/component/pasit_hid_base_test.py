@@ -18,6 +18,7 @@ from lib.pasit import hid_emulator
 from lib.pasit import hid_helper
 from lib.pasit import pasit_hid
 from lib.pasit import pasit_test
+from lib.pasit import pasit_test_config
 
 
 class PasitHIDBaseTest(pasit_test.PasitTestClass):
@@ -28,6 +29,7 @@ class PasitHIDBaseTest(pasit_test.PasitTestClass):
   helper: hid_helper.HIDHelper
 
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_HID
+  input_recording_policy = pasit_test_config.RecordingPolicy.ENABLED
 
   def setup_class(self):
     super().setup_class()

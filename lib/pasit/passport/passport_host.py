@@ -110,6 +110,7 @@ class PassportHost:
   _devices: dict[str, pasit_host_pb2.PasitHost.Device]
   _connections: dict[str, MutableSequence[pasit_host_pb2.PasitHost.Connection]]
   _ip_power_clients: dict[str, ip_power.PassportRPM]
+  _ip_power_states: dict[str, bool]
 
   topology: pasit_host_pb2.PasitHost
   log: logging.LoggerAdapter
@@ -141,6 +142,7 @@ class PassportHost:
     self._devices = {}
     self._connections = {}
     self._ip_power_clients = {}
+    self._ip_power_states = {}
 
     self._config = config
     self.log = mobly_logger.PrefixLoggerAdapter(
@@ -268,11 +270,12 @@ class PassportHost:
           )
 
   def _activate_usb_testers(self):
-    """Acivate the topology usb tester.
+    """Activates the topology usb tester if exactly one is present.
+
+    If more than 1 usb tester is found in the topology, skips automatic default
+    opening.
 
     Raises:
-      PassportConfigError: if there are more than 1 usb tester in the topology
-        or if the tester was in the open state.
       PassportConfigError: if there is a tester specified in the topology but it
         is not controlled by the current instance of passport host.
     """
@@ -282,9 +285,12 @@ class PassportHost:
         if device.type == pasit_host_pb2.PasitHost.Device.Type.USB_TESTER
     ]
     if len(topology_ids) > 1:
-      raise errors.PassportConfigError(
-          f'More than 1 usb tester found, found {len(topology_ids)} testers.'
+      logging.info(
+          'More than 1 USB tester found in topology (%d testers). Skipping'
+          ' automatic default opening.',
+          len(topology_ids),
       )
+      return
     if not topology_ids:
       logging.info('No USB testers are used in the topology.')
       return
@@ -617,12 +623,21 @@ class PassportHost:
           f' {self._ip_power_clients}'
       )
 
+    if self._ip_power_states.get(device_id) == enable:
+      self.log.debug(
+          'IP power state for device %s is already %s, skipping.',
+          device_id,
+          'on' if enable else 'off',
+      )
+      return
+
     state = ip_power.PowerState.from_bool(enable)
     retry.retry(
         lambda: self._ip_power_clients[device_id].set_ip_power_state(state),
         policy=retry.RetryPolicy(),
         exceptions=(ip_power.PassportRPMError,),
     )
+    self._ip_power_states[device_id] = enable
 
   def _set_device_enabled_state_by_path(
       self,
@@ -866,6 +881,18 @@ class PassportHost:
     """
     resp = self.camera_client.get_cameras()
     return [camera.id for camera in resp.cameras]
+
+  def get_observing_cameras(self) -> dict[str, str]:
+    """Returns a map of device ID to observing camera ID from the topology.
+
+    Returns:
+      A dictionary mapping device ID to observing camera ID.
+    """
+    observing_cameras = {}
+    for device in self.topology.devices:
+      if device.observing_camera:
+        observing_cameras[device.id] = device.observing_camera
+    return observing_cameras
 
   def get_device_by_id(self, device_id: str) -> pasit_host_pb2.PasitHost.Device:
     """Returns the device with the given device ID.

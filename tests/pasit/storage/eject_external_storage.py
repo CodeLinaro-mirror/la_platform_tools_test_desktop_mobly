@@ -61,9 +61,7 @@ class EjectExternalStorageTest(storage_base_test.StorageBaseTest):
       connection_type: The connection type of the external storage.
     """
     self.plug_in_external_storage(connection_type=connection_type)
-    self.verify_external_storage_mounted(
-        'External storage not mounted after plugging in.'
-    )
+    self.verify_external_storage_mounted('after initial plug in')
 
     if reboot_dut:
       # Reboot the DUT to simulate inserting external storage while the DUT is
@@ -71,9 +69,7 @@ class EjectExternalStorageTest(storage_base_test.StorageBaseTest):
       logging.info('Rebooting DUT')
       self.dut.reboot()
       logging.info('DUT rebooted')
-      self.verify_external_storage_mounted(
-          'External storage not mounted after reboot.',
-      )
+      self.verify_external_storage_mounted('after reboot')
 
     asserts.assert_true(
         self.eject_external_storage(),
@@ -84,9 +80,7 @@ class EjectExternalStorageTest(storage_base_test.StorageBaseTest):
     )
     self.unplug_external_storage(connection_type=connection_type)
     self.plug_in_external_storage(connection_type=connection_type)
-    self.verify_external_storage_mounted(
-        'External storage not mounted after re-plugging.',
-    )
+    self.verify_external_storage_mounted('after re-plugging')
 
 
 if __name__ == '__main__':

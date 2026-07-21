@@ -14,11 +14,14 @@
 
 """IGT Atomic Test Suite."""
 
-from mobly import test_runner
+from lib.pasit.passport import passport_host
+from mobly import base_suite
+from mobly import config_parser
+from mobly import suite_runner
 from pasit.display.videotester.wrapped_tests import igt_base
 
 
-class TestIgtAtomicUcd(igt_base.IgtTestBase):
+class IgtAtomicTest(igt_base.IgtTestBase):
   igt_modules_map = {
       'IgtKmsAtomicTestCases': 'kms_atomic',
       'IgtKmsAtomicInterruptibleTestCases': 'kms_atomic_interruptible',
@@ -27,5 +30,18 @@ class TestIgtAtomicUcd(igt_base.IgtTestBase):
   }
 
 
+class IgtAtomicTestSuite(base_suite.BaseSuite):
+  """Test suite for IGT Atomic tests."""
+
+  def setup_suite(self, config: config_parser.TestRunConfig):
+    passport_host.update_passport_host_config(config)
+
+    self.add_test_class(IgtAtomicTest, config)
+
+
+def main() -> None:
+  suite_runner.run_suite_class()
+
+
 if __name__ == '__main__':
-  test_runner.main()
+  main()

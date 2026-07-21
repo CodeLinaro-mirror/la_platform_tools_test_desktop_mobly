@@ -26,6 +26,7 @@ from mobly.snippet import errors
 
 CameraError: TypeAlias = base_pasit_camera.BasePasitCamera.Error
 Mode: TypeAlias = base_pasit_camera.BasePasitCamera.Mode
+CameraDevice: TypeAlias = base_pasit_camera.BasePasitCamera.CameraDevice
 
 
 class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
@@ -55,6 +56,13 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
       Mode.PHOTO: 'android.media.action.STILL_IMAGE_CAMERA',
   }
 
+  # Assumes internal targets the front-facing camera ('true') and external
+  # targets the other camera ('false').
+  _camera_device_intent_extra = {
+      CameraDevice.INTERNAL: 'true',
+      CameraDevice.EXTERNAL: 'false',
+  }
+
   def __init__(self, controller: android_device.AndroidDevice):
     super().__init__(controller)
     self.ui_tools = android_ui_tools.AndroidUITools(self.controller)
@@ -65,14 +73,22 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
   def launch_camera_app(
       self,
       mode: Mode = Mode.PHOTO,
+      camera_device: CameraDevice = CameraDevice.INTERNAL,
   ) -> bool:
     self.controller.adb.shell([
         'am',
         'start',
         '-a',
         self._camera_app_action[mode],
+        '--ez',
+        'com.google.assistant.extra.USE_FRONT_CAMERA',
+        self._camera_device_intent_extra[camera_device],
+        '--ez',
+        'android.intent.extra.USE_FRONT_CAMERA',
+        self._camera_device_intent_extra[camera_device],
         self.package_name,
-        '--display 0',  # always launch camera app on internal display
+        '--display',
+        '0',  # always launch camera app on internal display
     ])
     try:
       return self.ui_tools.wait_app_open(
@@ -88,15 +104,13 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
     self.ui_tools.stop_app(android_ui_tools.BaseUIApplication.CAMERA)
 
   def get_connected_cameras(self) -> MutableSequence[str]:
-    return [
-        item
-        for item in (
-            self.controller.adb.shell(['ls', '/dev/video*'])
-            .decode('utf-8')
-            .split('\n')
-        )
-        if item
-    ]
+    try:
+      output = self.controller.adb.shell(['ls', '/dev/video*']).decode('utf-8')
+    except android_device.adb.AdbError:
+      # The command may fail if cameras are being connected or disconnected at
+      # the time of execution.
+      return []
+    return [item for item in output.split('\n') if item]
 
   def is_camera_app_using_camera(self, camera_device: str) -> bool:
     try:
@@ -117,7 +131,7 @@ class AndroidPasitCamera(base_pasit_camera.BasePasitCamera):
     try:
       clicked = retry.retry(
           lambda: self.controller.ui(
-              pkg=self.package_name, desc='Switch camera'
+              pkg=self.package_name, descStartsWith='Switch camera'
           ).click(),
           policy=retry.RetryPolicy(max_tries=3, delay_seconds=1),
           # Catch ApiError which is thrown by the snippet client when

@@ -75,7 +75,8 @@ class TestAdbCommandMonitor(unittest.TestCase):
 
     self.mock_super_stop.assert_called_once()
     self.mock_is_ready.assert_called_once()
-    self.assertEqual(self.mock_adb.shell.call_count, 3)
+    # 1 for the test command, 1 for the ls command, and 2 for the rm commands.
+    self.assertEqual(self.mock_adb.shell.call_count, 4)
     self.mock_adb.shell.assert_has_calls(
         [
             mock.call(['ls', self.device_output_path]),
@@ -104,7 +105,11 @@ class TestAdbCommandMonitor(unittest.TestCase):
 
     self.mock_super_stop.assert_called_once()
     self.mock_is_ready.assert_called_once()
-    self.mock_adb.shell.assert_called_once_with(['ls', self.device_output_path])
+    # 1 for the test command, and 1 for the ls command.
+    self.assertEqual(self.mock_adb.shell.call_count, 2)
+    self.mock_adb.shell.assert_has_calls(
+        [mock.call(['ls', self.device_output_path])]
+    )
     self.mock_adb.pull.assert_not_called()
 
   def test_stop_device_not_ready(self):

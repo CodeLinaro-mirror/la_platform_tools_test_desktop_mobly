@@ -43,6 +43,11 @@ PD_ROLE_SOURCE = 'src'
 
 LID_OPEN = 'lid_open'
 EC_UART_CMD = 'ec_uart_cmd'
+INIT_USB_KEYBOARD = 'init_usb_keyboard'
+
+SERVO_UART_CMD = 'servo_v4p1_uart_cmd'
+CC_OFF_CMD = "'cc off'"
+CC_ON_CMD = "'cc on'"
 
 YES_VALUE = 'yes'
 NO_VALUE = 'no'
@@ -87,6 +92,20 @@ class ServoBase(abc.ABC):
     # come back online doesn't return before the DUT goes offline.
     time.sleep(2)
 
+  def disable_servo_cc(self):
+    """Disables the Servo connection to DUT."""
+    # Wait for the servo to disable power:
+    # This will cause the DUT to go offline if it is connected via servo.
+    self._set_servod_value(SERVO_UART_CMD, CC_OFF_CMD)
+
+  def enable_servo_cc(self):
+    """Enables the Servo connection to DUT."""
+    self._set_servod_value(SERVO_UART_CMD, CC_ON_CMD)
+    # Wait for the servo to enable power:
+    # This will cause the DUT to go online if it is connected via servo.
+    # The reconnection takes a few seconds.
+    time.sleep(4)
+
   def set_servo_usbkey_power(self, usbkey_power: bool):
     """Sets the power state of the USB-key via Servod."""
     state = ON_STATE if usbkey_power else OFF_STATE
@@ -100,6 +119,15 @@ class ServoBase(abc.ABC):
       lid_open: True if the lid is open, False if the lid is closed.
     """
     self._set_servod_value(LID_OPEN, YES_VALUE if lid_open else NO_VALUE)
+
+  def set_init_usb_keyboard(self, enabled: bool):
+    """Sets the init_usb_keyboard state of the Servo.
+
+    Args:
+      enabled: True to enable init_usb_keyboard, False to disable it.
+    """
+    state = ON_STATE if enabled else OFF_STATE
+    self._set_servod_value(INIT_USB_KEYBOARD, state)
 
   def set_tablet_mode(self, enabled: bool):
     """Sets the Tablet Mode (On or Off) of the DUT via Servod.
