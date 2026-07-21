@@ -19,7 +19,6 @@ import logging
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_hid
-from lib.pasit import pasit_tags
 from mobly import asserts
 from mobly import test_runner
 from pasit.hid import hid_base_test
@@ -30,7 +29,6 @@ from pasit.hid import hid_base_test
         'b/471033663',  # Verify HID functionality across states.
     ],
 )
-@pasit_tags.unstable(bug='b/504891442')
 class USBAuthorizedHIDTests(hid_base_test.HIDBaseTest):
   """Test previously authorized HID is available without prompt."""
 
