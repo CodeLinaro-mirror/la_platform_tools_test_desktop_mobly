@@ -45,11 +45,13 @@ from lib.pasit import test_policy
 from lib.pasit.passport import utils
 from lib.utils import image
 from lib.utils import retry
+from lib.utils import skip_helpers
 from mobly import asserts
 from mobly import signals
 from mobly import test_runner
 
 
+@skip_helpers.two_displays()
 class PasitPeripheralTest(pasit_test.PasitTestClass):
 
   display: pasit_display.PasitDisplay

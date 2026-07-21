@@ -26,6 +26,7 @@ from lib.pasit import test_policy
 from lib.utils import functools
 from lib.utils import image
 from lib.utils import retry
+from lib.utils import skip_helpers
 from mobly import asserts
 from mobly import test_runner
 from pasit.display import display_base_test
@@ -37,6 +38,7 @@ from pasit.display import display_base_test
     ],
 )
 @pasit_tags.disabled(bug='b/491721954')
+@skip_helpers.two_displays()
 @functools.generate_tests
 class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that external displays remain active with lid closed when DUT is in different states."""

@@ -53,3 +53,13 @@ def usb_dock_check_after_power(
   return functools.tag(
       'usb_dock_check_after_power', bug='b/529465629', test_regex=test_regex
   )
+
+
+def two_displays(
+    test_regex: str | None = r'(two_displays|daisy_chain)',
+) -> Callable[
+    [Callable[..., Any] | type[Any]],
+    Callable[..., Any] | type[Any],
+]:
+  """Tags test methods evaluating two external display configurations."""
+  return functools.tag('two_displays', bug='b/529465629', test_regex=test_regex)

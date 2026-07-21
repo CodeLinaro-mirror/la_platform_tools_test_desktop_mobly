@@ -25,6 +25,7 @@ from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
 from lib.utils import functools
 from lib.utils import retry
+from lib.utils import skip_helpers
 from mobly import asserts
 from mobly import test_runner
 from pasit.display import display_base_test
@@ -60,6 +61,7 @@ class ResolutionVerificationContext(enum.StrEnum):
         'b/498336015',  # Settings persist after reconnect or state change
     ],
 )
+@skip_helpers.two_displays()
 @functools.generate_tests
 class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
   """Test changing external display resolution and refresh rate with dock and dockless mode."""

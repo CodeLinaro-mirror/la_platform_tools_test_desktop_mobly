@@ -23,6 +23,7 @@ from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
 from lib.utils import image
+from lib.utils import skip_helpers
 from mobly import test_runner
 from pasit.display import display_base_test
 
@@ -43,6 +44,7 @@ _EXTERNAL_DISPLAY_COLOR = image.NamedColor.GREEN
         'al_persistence_of_settings.resume_suspended_al_device_with_display_connected',
     ],
 )
+@skip_helpers.two_displays()
 @functools.generate_tests
 class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that unplugs an external display when DUT is in different states."""

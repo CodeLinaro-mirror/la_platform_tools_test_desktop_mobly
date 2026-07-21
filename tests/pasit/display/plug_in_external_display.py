@@ -23,6 +23,7 @@ from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
 from lib.utils import image
+from lib.utils import skip_helpers
 from mobly import asserts
 from mobly import signals
 from mobly import test_runner
@@ -47,6 +48,7 @@ from pasit.display import display_base_test
         'al_dock_and_display.usb_typec_docking_station_testing',
     ],
 )
+@skip_helpers.two_displays()
 @functools.generate_tests
 class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that plugs in external displays when DUT is in different states."""

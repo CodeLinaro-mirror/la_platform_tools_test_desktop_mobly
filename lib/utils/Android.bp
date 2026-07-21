@@ -90,3 +90,18 @@ python_test_host {
         "mobly",
     ],
 }
+
+python_test_host {
+    name: "skip_helpers_test",
+    team: "trendy_team_desktop_peripherals",
+    srcs: [
+        "skip_helpers_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "py-desktop-utils",
+        "py-pasit-test",
+    ],
+}
