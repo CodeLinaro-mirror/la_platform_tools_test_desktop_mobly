@@ -93,7 +93,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
 
     self.verify_display_count(
         external_display_count + 1,
-        f'after {external_display_count} external display(s) plug in',
+        self.PasitEvents.AFTER_PLUG_IN,
     )
 
     display_id_to_camera_id = self.map_displays_to_cameras_with_retries()
@@ -135,7 +135,10 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     self.skip_if_servo_needed_and_not_configured(target_action)
 
     self.plug_in_external_displays(external_display_count, connection_type)
-    self.verify_display_count(external_display_count + 1, 'after plug-in')
+    self.verify_display_count(
+        external_display_count + 1,
+        self.PasitEvents.AFTER_PLUG_IN,
+    )
     display_map = self.map_displays_to_cameras_with_retries()
     original_display_ids = self.display.get_display_ids()
     self.display.set_mirror_mode(enabled=mirror_mode_enabled)
@@ -146,7 +149,8 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     dut_state_manager.execute_power_action(self.dut, target_action)
 
     self.verify_display_count(
-        external_display_count + 1, f'after {target_action.name}'
+        external_display_count + 1,
+        target_action.after_event,
     )
     updated_display_map = self._verify_and_update_display_mappings(
         original_display_ids,
@@ -158,7 +162,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     )
     self.verify_mirror_mode(
         mirror_mode_enabled,
-        f'after {target_action.name}',
+        target_action.after_event,
     )
     if mirror_mode_enabled:
       self._verify_external_display_colors_in_mirror_mode(

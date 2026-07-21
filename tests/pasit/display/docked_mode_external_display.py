@@ -31,6 +31,9 @@ from mobly import asserts
 from mobly import test_runner
 from pasit.display import display_base_test
 
+AFTER_LID_CLOSE = 'after lid closed'
+AFTER_LID_OPEN = 'after lid open'
+
 
 @DesktopTest(
     cujs=[
@@ -88,7 +91,7 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
 
     self.verify_display_count(
         external_display_count + 1,
-        'after external displays plug in',
+        self.PasitEvents.AFTER_PLUG_IN,
     )
 
     display_id_to_camera_id = self.map_displays_to_cameras_with_retries()
@@ -96,7 +99,7 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
     self._close_lid()
     self.verify_display_count(
         external_display_count + 1,
-        'after lid closed and before power action',
+        AFTER_LID_CLOSE,
         # When lid is closed,  the internal display still detected, but it
         # should be turned off.
         expected_off=[internal_display_id],
@@ -108,7 +111,7 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
 
     self.verify_display_count(
         external_display_count + 1,
-        'after lid closed',
+        power_action.after_event,
         expected_off=[internal_display_id],
     )
 
@@ -152,7 +155,7 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
     self.plug_in_external_displays(external_display_count, connection_type)
     self.verify_display_count(
         external_display_count + 1,
-        'after external displays plug in',
+        self.PasitEvents.AFTER_PLUG_IN,
     )
 
     display_id_to_camera_id = self.map_displays_to_cameras_with_retries()
@@ -167,10 +170,10 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
     self.capture_screenshots('internal_display_red_before_lid_closed')
 
     self._close_lid()
-    self.capture_screenshots('after_lid_closed')
+    self.capture_screenshots(AFTER_LID_CLOSE)
     self.verify_display_count(
         external_display_count + 1,
-        'after lid closed',
+        AFTER_LID_CLOSE,
         expected_off=[internal_display_id],
     )
     self._verify_internal_display_is_blank(
@@ -182,7 +185,10 @@ class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
 
     self._open_lid()
 
-    self.verify_display_count(external_display_count + 1, 'after lid opened')
+    self.verify_display_count(
+        external_display_count + 1,
+        AFTER_LID_OPEN,
+    )
     self.verify_captured_color(
         display_id_to_camera_id[internal_display_id],
         image.NamedColor.RED,

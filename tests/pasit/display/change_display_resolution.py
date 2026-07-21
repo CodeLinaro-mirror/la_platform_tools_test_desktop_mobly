@@ -38,20 +38,7 @@ class ResolutionType(enum.Enum):
   HIGHEST_REFRESH_RATE = 'highest_refresh_rate'
 
 
-class ResolutionVerificationContext(enum.StrEnum):
-  """Context indicators for display resolution verification events."""
-
-  INITIAL = 'after initially set'
-
-  @staticmethod
-  def after_power_action(power_action: dut_state_manager.PowerAction) -> str:
-    """Returns the event name."""
-    return f'after {power_action.name}'
-
-  @staticmethod
-  def after_unplug_during(power_state: dut_state_manager.PowerState) -> str:
-    """Returns the event name."""
-    return f'after unplug during {power_state.name}'
+AFTER_RESOLUTION_SET = 'after initially set'
 
 
 @DesktopTest(
@@ -83,7 +70,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
     self.plug_in_external_displays(external_display_count, connection_type)
     self.verify_display_count(
         external_display_count + 1,
-        'after external displays plug in',
+        self.PasitEvents.AFTER_PLUG_IN,
     )
     external_display_ids = self.helper.get_external_display_ids(
         external_display_count
@@ -106,7 +93,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
             display_id,
             mode_id,
             target_resolution,
-            ResolutionVerificationContext.INITIAL,
+            AFTER_RESOLUTION_SET,
         )
       self.capture_screenshots(
           f'Resolution_{resolution_type.value}_all_displays'
@@ -138,7 +125,8 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
     self.skip_if_servo_needed_and_not_configured(target_action)
     self.plug_in_external_displays(external_display_count, connection_type)
     self.verify_display_count(
-        external_display_count + 1, 'after initial plug-in'
+        external_display_count + 1,
+        self.PasitEvents.AFTER_PLUG_IN,
     )
     original_display_ids = self.helper.get_external_display_ids(
         external_display_count
@@ -153,7 +141,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
           display_support_map[display_id], ResolutionType.MIDDLE
       )
       self._set_and_verify_resolution(
-          display_id, mode_id, target_res, ResolutionVerificationContext.INITIAL
+          display_id, mode_id, target_res, AFTER_RESOLUTION_SET
       )
       expected_modes[display_id] = (mode_id, target_res)
 
@@ -166,7 +154,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
         current_display_ids,
         original_display_ids,
         expected_modes,
-        ResolutionVerificationContext.after_power_action(target_action),
+        target_action.after_event,
     )
 
     self._restore_initial_resolutions(
@@ -197,7 +185,8 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
     """Tests if display resolutions persist after unplug events."""
     self.plug_in_external_displays(external_display_count, connection_type)
     self.verify_display_count(
-        external_display_count + 1, 'after initial plug-in'
+        external_display_count + 1,
+        self.PasitEvents.AFTER_PLUG_IN,
     )
     original_display_ids = self.helper.get_external_display_ids(
         external_display_count
@@ -212,7 +201,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
           display_support_maps[display_id], ResolutionType.MIDDLE
       )
       self._set_and_verify_resolution(
-          display_id, mode_id, target_res, ResolutionVerificationContext.INITIAL
+          display_id, mode_id, target_res, AFTER_RESOLUTION_SET
       )
       expected_modes[display_id] = (mode_id, target_res)
 
@@ -225,11 +214,12 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
       )
       self.unplug_external_displays(external_display_count, connection_type)
 
-    self.verify_display_count(1, 'while external displays are disconnected')
+    self.verify_display_count(1, self.PasitEvents.AFTER_UNPLUG)
     logging.info('Re-connecting external display configurations.')
     self.plug_in_external_displays(external_display_count, connection_type)
     self.verify_display_count(
-        external_display_count + 1, 'after restoration re-plug'
+        external_display_count + 1,
+        self.PasitEvents.AFTER_REPLUG,
     )
     current_display_ids = self.helper.get_external_display_ids(
         external_display_count
@@ -238,7 +228,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
         current_display_ids,
         original_display_ids,
         expected_modes,
-        ResolutionVerificationContext.after_unplug_during(unplug_during_state),
+        self.PasitEvents.AFTER_REPLUG,
     )
 
     self._restore_initial_resolutions(
@@ -340,10 +330,7 @@ class ChangeDisplayResolutionTest(display_base_test.DisplayBaseTest):
           current_mode_id,
           current_resolution_info,
       )
-      asserts.fail(
-          'Display resolution does not match the expected resolution:'
-          f' {context}.'
-      )
+      asserts.fail(f'Resolution does not match target resolution {context}')
     logging.info(
         'Display %r resolution is as expected %s.', display_id, context
     )
