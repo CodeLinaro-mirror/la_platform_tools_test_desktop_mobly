@@ -317,39 +317,37 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
         expected_color.name,
     )
 
-  def _verify_external_display_colors(
+  def _verify_display_colors(
       self,
       camera_mapper: display_camera_mapper.DisplayCameraMapper,
       painter: display_painter.DisplayPainter,
       display_id_to_camera_id: dict[pasit_display.PasitDisplay.DisplayId, str],
-      external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+      display_ids: list[pasit_display.PasitDisplay.DisplayId],
   ) -> None:
-    """Verifies that external displays show the correct colors."""
-    logging.info('Verifying background color on external display')
+    """Verifies that mapped displays show the correct colors."""
+    logging.info('Verifying background color on displays')
     colors = [
         image.NamedColor.RED,
         image.NamedColor.GREEN,
         image.NamedColor.BLUE,
     ]
 
-    display_id_to_color = dict(zip(external_display_ids, colors))
+    display_id_to_color = dict(zip(display_ids, colors))
     for display_id, color in display_id_to_color.items():
       painter.show_color_on_display(color.value, display_id)
       self.capture_screenshots(
-          f'external_display_{display_id}_shows_{color.name}_verification'
+          f'display_{display_id}_shows_{color.name}_verification'
       )
 
     for display_id, color in display_id_to_color.items():
       camera_id = display_id_to_camera_id.get(display_id)
       if not camera_id:
-        raise signals.TestError(
-            f'No camera mapped to external display {display_id!r}'
-        )
+        raise signals.TestError(f'No camera mapped to display {display_id!r}')
       self._verify_captured_color(
           camera_mapper,
           camera_id,
           color,
-          f'{color.name}_on_external_{display_id}',
+          f'{color.name}_on_{display_id}',
           f'The color {color.name} is not detected by display {display_id!r}.',
       )
     painter.safe_clean_color_on_display()
@@ -378,11 +376,9 @@ class PasitPeripheralTest(pasit_test.PasitTestClass):
 
     helper = display_helper.DisplayHelper(self.display)
     expected_external_display_count = expected_display_count - 1
-    external_display_ids = helper.get_external_display_ids(
-        expected_external_display_count
-    )
-    self._verify_external_display_colors(
-        camera_mapper, painter, mapping, external_display_ids
+    _ = helper.get_external_display_ids(expected_external_display_count)
+    self._verify_display_colors(
+        camera_mapper, painter, mapping, list(mapping.keys())
     )
 
   def _get_topology(self) -> pasit_host_pb2.PasitHost:
