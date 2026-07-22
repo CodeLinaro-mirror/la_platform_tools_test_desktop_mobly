@@ -99,7 +99,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
         self.helper.get_internal_display_id()
     ] + self.helper.get_external_display_ids(external_display_count)
     self.verify_display_colors(
-        display_id_to_camera_id, display_ids, 'after plug-in'
+        display_id_to_camera_id, display_ids, self.PasitEvents.AFTER_PLUG_IN
     )
 
   @pasit_tags.unstable(bug='b/494328067', test_regex='one_display')
@@ -153,7 +153,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     updated_display_map = self._verify_and_update_display_mappings(
         original_display_ids,
         display_map,
-        f'after {target_action.name}',
+        target_action.after_event,
     )
     external_display_ids = self.helper.get_external_display_ids(
         external_display_count
@@ -166,7 +166,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
       self._verify_external_display_colors_in_mirror_mode(
           updated_display_map,
           external_display_ids,
-          f'after {target_action.name}',
+          target_action.after_event,
       )
     else:
       display_ids = [
@@ -174,7 +174,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
       ] + external_display_ids
 
       self.verify_display_colors(
-          updated_display_map, display_ids, f'after {target_action.name}'
+          updated_display_map, display_ids, target_action.after_event
       )
 
   def _verify_external_display_colors_in_mirror_mode(

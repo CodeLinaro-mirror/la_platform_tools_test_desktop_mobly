@@ -154,18 +154,20 @@ class DisplayHelper:
       display_ids = self._get_stable_ids(
           self.display.get_display_ids, expected_display_count
       )
-    except retry.StabilizationTimeoutError as e:
-      return (
-          False,
-          (
-              'Failed to get stable display IDs or display count not equal to '
-              f'expected ({expected_display_count}): {e}'
-          ),
+    except retry.StabilizationTimeoutError:
+      logging.exception(
+          'Timed out waiting for display IDs to stabilize (expected %d'
+          ' displays)',
+          expected_display_count,
       )
+      return (False, 'External display(s) not detected')
     try:
       self._wait_for_displays_on(display_ids, expected_off)
-    except DisplayStateMismatchError as e:
-      return (False, f'Display state mismatch: {e}')
+    except DisplayStateMismatchError:
+      logging.exception(
+          'Timed out waiting for displays to reach expected on/off states'
+      )
+      return (False, 'Display(s) did not match expected power state')
     return (True, None)
 
   def _get_stable_ids(
@@ -175,7 +177,19 @@ class DisplayHelper:
       ],
       expected_display_count: int,
   ) -> list[pasit_display.PasitDisplay.DisplayId]:
-    """Returns display IDs if stable, otherwise raises an error."""
+    """Returns display IDs if stable, otherwise raises an error.
+
+    Args:
+      get_display_ids_func: The function to call to get the display IDs.
+      expected_display_count: The expected number of display IDs.
+
+    Returns:
+      A list of display IDs.
+
+    Raises:
+      StabilizationTimeoutError: If the display IDs are not stable or the
+      expected number of displays are not detected.
+    """
     # TODO: b/491864518 - Replace this with retry with
     # EXPECTED_DISPLAY_COUNT_RETRY_POLICY once the bug is fixed.
     return retry.wait_for_stable_value(
