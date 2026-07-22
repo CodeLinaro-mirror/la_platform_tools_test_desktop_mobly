@@ -31,8 +31,12 @@ class USBDisablePolicyTest(unittest.TestCase):
     mock_file_tools.list_files.return_value = ['/sys/bus/usb/devices/1-1']
     mock_file_tools.exists.side_effect = lambda path: True
     mock_device.controller.adb.shell.side_effect = [
-        b'18d1 5404\n',  # cat idVendor idProduct
-        b'',  # echo 1 > remove
+        # cat idVendor idProduct for first policy
+        b'18d1 5404\n',
+        # echo 1 > remove for first policy
+        b'',
+        # cat idVendor idProduct for second policy check (no match)
+        b'18d1 5404\n',
     ]
 
     device_specific_policy.USBDisablePolicy.disable_usb_devices(mock_device)
@@ -44,6 +48,11 @@ class USBDisablePolicyTest(unittest.TestCase):
             '/sys/bus/usb/devices/1-1/idProduct',
         ]),
         mock.call(['echo 1 > /sys/bus/usb/devices/1-1/remove']),
+        mock.call([
+            'cat',
+            '/sys/bus/usb/devices/1-1/idVendor',
+            '/sys/bus/usb/devices/1-1/idProduct',
+        ]),
     ])
 
   @mock.patch.object(android_pasit_file, 'AndroidPasitFile', autospec=True)

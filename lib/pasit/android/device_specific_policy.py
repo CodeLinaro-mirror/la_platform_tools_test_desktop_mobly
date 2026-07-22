@@ -32,6 +32,7 @@ class USBDisablePolicy:
 
   DISABLE_USB_POLICY = [
       {'model': 'sapphire', 'vid': '18d1', 'pid': '5404'},
+      {'model': 'sapphire', 'vid': '2808', 'pid': '0001'},
   ]
 
   @classmethod
