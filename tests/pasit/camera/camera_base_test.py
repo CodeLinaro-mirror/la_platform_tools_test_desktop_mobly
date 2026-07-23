@@ -21,6 +21,7 @@ from lib.pasit import display_camera_mapper
 from lib.pasit import display_helper
 from lib.pasit import display_painter
 from lib.pasit import pasit_camera
+from lib.pasit import pasit_device
 from lib.pasit import pasit_display
 from lib.pasit import pasit_test
 from lib.pasit import test_policy
@@ -75,8 +76,16 @@ class CameraBaseTest(pasit_test.PasitTestClass):
       self.painter.cleanup()
     super().teardown_class()
 
-  def launch_camera_app(self):
-    """Launches the camera app.
+  def launch_camera_app_and_verify(
+      self, expected_camera_devices: Iterable[str], device_name: str
+  ) -> None:
+    """Launches the camera app and verifies device usage.
+
+    Args:
+      expected_camera_devices: The list of internal or external camera devices
+        to check if the camera app is using any of them.
+      device_name: The name of the camera type (e.g. 'internal camera' or
+        'external camera') to use in logging and error messages.
 
     Raises:
       signals.TestError: If the camera app fails to launch.
@@ -84,31 +93,85 @@ class CameraBaseTest(pasit_test.PasitTestClass):
     logging.info('Launching camera app')
     if not self.camera.launch_camera_app():
       raise signals.TestError('Failed to launch camera app.')
+    self.capture_screenshots('camera_app_launched')
+    self.verify_camera_app_is_using_any_device(
+        expected_camera_devices, device_name
+    )
 
-  def switch_camera(self):
-    """Switches to the front or back camera."""
+  def verify_camera_app_is_open_after_suspend(
+      self, expected_camera_devices: Iterable[str], device_name: str
+  ) -> None:
+    """Verifies that the camera app is open and using the expected camera device.
+
+    Args:
+      expected_camera_devices: The list of internal or external camera devices
+        to check.
+      device_name: The name of the camera type (e.g. 'internal camera' or
+        'external camera') to use in logging and error messages.
+
+    Raises:
+      signals.TestError: If the camera app is not open after the DUT is woken up
+        from suspend.
+    """
+    asserts.assert_true(
+        self.dut.ui_tools.wait_app_open(pasit_device.UIApplication.CAMERA),
+        'Camera app is not open after DUT is woken up from suspend.',
+    )
+    self.capture_screenshots('after_dut_woken_up_from_suspend')
+    self.verify_camera_app_is_using_any_device(
+        expected_camera_devices, device_name
+    )
+
+  def switch_camera_and_verify(
+      self, expected_camera_devices: Iterable[str], device_name: str
+  ) -> None:
+    """Switches camera and verifies device usage.
+
+    Args:
+      expected_camera_devices: The list of internal or external camera devices
+        to check if the camera app is using any of them.
+      device_name: The name of the camera type (e.g. 'internal camera' or
+        'external camera') to use in logging and error messages.
+
+    Raises:
+      signals.TestError: If the camera app fails to switch camera or is not
+      using the expected camera device.
+    """
     logging.info('Switching camera')
-    self.camera.switch_camera()
+    retry.retry(
+        self.camera.switch_camera,
+        until=lambda _: self._wait_for_camera_app_to_use_any_device(
+            expected_camera_devices
+        ),
+        # Retry twice to avoid flakiness.
+        policy=retry.RetryPolicy(max_tries=2, delay_seconds=1),
+    )
+    self.capture_screenshots(f'after_switch_to_{device_name}')
+    self.verify_camera_app_is_using_any_device(
+        expected_camera_devices, device_name
+    )
 
-  def switch_mode(self, mode: pasit_camera.PasitCamera.Mode):
+  def switch_mode(self, mode: pasit_camera.PasitCamera.Mode) -> None:
     """Switches to the photo or video mode.
 
     Args:
       mode: The mode to switch to.
 
     Raises:
-      signals.TestError: If the mode switch fails.
+      signals.TestError: If the camera app fails to switch to the specified
+      mode.
     """
     logging.info('Switching to %s mode', mode.name)
     if not self.camera.switch_mode(mode):
       raise signals.TestError(f'Failed to switch to {mode.name} mode')
+    self.capture_screenshots(f'{mode.value}_mode')
 
-  def plug_in_external_camera(self):
+  def plug_in_external_camera(self) -> None:
     """Plugs in external camera."""
     logging.info('Plugging in external camera')
     self.passport_host.activate_device_by_type(self.DEVICE_TYPE_CAMERA)
 
-  def unplug_external_camera(self):
+  def unplug_external_camera(self) -> None:
     """Unplugs external camera."""
     logging.info('Unplugging external camera')
     self.passport_host.deactivate_device_by_type(self.DEVICE_TYPE_CAMERA)
@@ -158,39 +221,66 @@ class CameraBaseTest(pasit_test.PasitTestClass):
 
   def connect_external_camera(
       self,
+      internal_camera_devices: Iterable[str] | None = None,
   ) -> tuple[MutableSequence[str], MutableSequence[str]]:
     """Connects the external camera.
+
+    Args:
+      internal_camera_devices: The list of internal camera devices. If None, the
+        internal camera devices will be detected.
 
     Returns:
       A tuple of the internal camera devices and the external camera devices.
     """
-    internal_camera_devices = self.camera.get_connected_cameras()
+    if internal_camera_devices is None:
+      internal_camera_devices = self.camera.get_connected_cameras()
     self.plug_in_external_camera()
     external_camera_devices = self.wait_for_external_camera_devices(
         internal_camera_devices
     )
+    self.capture_screenshots('after_plug_in_external_camera')
     return internal_camera_devices, external_camera_devices
+
+  def _wait_for_camera_app_to_use_any_device(
+      self, devices: Iterable[str]
+  ) -> bool:
+    """Waits for the camera app to use any of the given devices.
+
+    This method retries the verification until the camera app is using any of
+    the
+    given devices or the retry policy is exhausted.
+
+    Args:
+      devices: The list of internal or external camera devices to check.
+
+    Returns:
+      True if the camera app is using any of the given devices, False otherwise.
+    """
+    return retry.retry(
+        lambda: self._is_camera_app_using_any_device(devices),
+        until=lambda result: result,
+        policy=test_policy.CameraTestPolicy.CAMERA_APP_IS_USING_DEVICE_RETRY_POLICY,
+    )
 
   def verify_camera_app_is_using_any_device(
       self, devices: Iterable[str], device_name: str
-  ):
+  ) -> None:
     """Verifies that the camera app is using any of the given devices.
 
-    This function will retry until the camera app is using any of the given
-    devices, using the default retry interval defined in the retry method.
-    Asserts that the camera app is using any of the given devices.
+    This method retries the verification until the camera app is using any of
+    the given devices or the retry policy is exhausted. If the verification
+    fails, it logs the error and raises a TestError with the device name.
 
     Args:
       devices: The list of internal or external camera devices to check.
       device_name: The name of the camera type (e.g. 'internal camera' or
         'external camera') to use in logging and error messages.
+
+    Raises:
+      signals.TestError: If the camera app is not using any of the given
+      devices.
     """
-    is_camera_app_using_any_device = retry.retry(
-        lambda: self._is_camera_app_using_any_device(devices),
-        until=lambda result: result,
-        policy=test_policy.CameraTestPolicy.CAMERA_APP_IS_USING_DEVICE_RETRY_POLICY,
-    )
-    if not is_camera_app_using_any_device:
+    if not self._wait_for_camera_app_to_use_any_device(devices):
       logging.error(
           'Camera app is not using any of %s. Devices camera app is using: %s',
           device_name,
