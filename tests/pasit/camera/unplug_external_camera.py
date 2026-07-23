@@ -53,32 +53,31 @@ class UnplugExternalCameraTest(camera_base_test.CameraBaseTest):
       state_when_unplug_camera: The power state of the DUT when external camera
         is unplugged.
     """
-    self.launch_camera_app()
-    self.capture_screenshots('after_launch_camera_app')
-    internal_camera_devices, external_camera_devices = (
-        self.connect_external_camera()
+    internal_camera_devices = self.camera.get_connected_cameras()
+    self.launch_camera_app_and_verify(
+        internal_camera_devices, 'internal camera'
     )
-    self.capture_screenshots('after_plug_in_external_camera')
+    _, external_camera_devices = self.connect_external_camera(
+        internal_camera_devices
+    )
     self.verify_camera_app_is_using_any_device(
         internal_camera_devices, 'internal camera'
     )
-
-    self.switch_camera()
-    self.capture_screenshots('after_switch_camera')
-    self.verify_camera_app_is_using_any_device(
-        external_camera_devices, 'external camera'
-    )
+    self.switch_camera_and_verify(external_camera_devices, 'external camera')
 
     with dut_state_manager.EnterStateAndReturnToPowerOn(
         self.dut, state_when_unplug_camera
     ):
       self.unplug_external_camera()
 
-    self.launch_camera_app()
-    self.capture_screenshots('after_launch_camera_app_after_unplug')
-    self.verify_camera_app_is_using_any_device(
-        internal_camera_devices, 'internal camera'
-    )
+    if state_when_unplug_camera == dut_state_manager.PowerState.SUSPEND:
+      self.verify_camera_app_is_open_after_suspend(
+          internal_camera_devices, 'internal camera'
+      )
+    else:
+      self.launch_camera_app_and_verify(
+          internal_camera_devices, 'internal camera'
+      )
 
 
 if __name__ == '__main__':

@@ -50,7 +50,7 @@ class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
 
   def setup_class(self):
     """Handle the setup for the test."""
-    super().setup_class()
+    super().setup_class()  # pylint: disable=attribute-error
     self.file = self.create(pasit_file)
     self._cleanup_files()
 
@@ -59,7 +59,7 @@ class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
     try:
       self._cleanup_files()
     finally:
-      super().teardown_test()
+      super().teardown_test()  # pylint: disable=attribute-error
 
   @functools.with_variants(
       photo=(pasit_camera.PasitCamera.Mode.PHOTO,),
@@ -69,16 +69,16 @@ class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
       self, camera_mode: pasit_camera.PasitCamera.Mode
   ):
     """Test recording from an external camera."""
-    _, external_camera_devices = self.connect_external_camera()
-    self.launch_camera_app()
-    self.switch_camera()
-    self.verify_camera_app_is_using_any_device(
-        external_camera_devices, 'external camera'
+    internal_camera_devices, external_camera_devices = (
+        self.connect_external_camera()
     )
+    self.launch_camera_app_and_verify(
+        internal_camera_devices, 'internal camera'
+    )
+    self.switch_camera_and_verify(external_camera_devices, 'external camera')
 
     external_display_id = self.connect_external_display()
     self.switch_mode(camera_mode)
-    self.capture_screenshots(f'{camera_mode.value}_mode')
 
     self._capture_from_external_camera(camera_mode, external_display_id)
     self._verify_captured_files_exist()

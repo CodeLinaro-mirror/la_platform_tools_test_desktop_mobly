@@ -16,7 +16,6 @@
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
-from lib.pasit import pasit_device
 from lib.pasit import test_policy
 from lib.utils import functools
 from lib.utils import image
@@ -64,20 +63,13 @@ class PlugInExternalCameraTest(camera_base_test.CameraBaseTest):
     ):
       self.plug_in_external_camera()
 
-    self.capture_screenshots('after_plug_in_external_camera')
     external_camera_devices = self.wait_for_external_camera_devices(
         internal_camera_devices
     )
-    self.launch_camera_app()
-    self.capture_screenshots('camera_app_launched')
-    self.verify_camera_app_is_using_any_device(
+    self.launch_camera_app_and_verify(
         internal_camera_devices, 'internal camera'
     )
-    self.switch_camera()
-    self.capture_screenshots('after_switch_to_external_camera')
-    self.verify_camera_app_is_using_any_device(
-        external_camera_devices, 'external camera'
-    )
+    self.switch_camera_and_verify(external_camera_devices, 'external camera')
 
   @functools.with_variants(
       shutdown=(dut_state_manager.PowerAction.SHUTDOWN,),
@@ -92,17 +84,10 @@ class PlugInExternalCameraTest(camera_base_test.CameraBaseTest):
     internal_camera_devices, external_camera_devices = (
         self.connect_external_camera()
     )
-    self.launch_camera_app()
-    self.capture_screenshots('camera_app_launched')
-    self.verify_camera_app_is_using_any_device(
+    self.launch_camera_app_and_verify(
         internal_camera_devices, 'internal camera'
     )
-
-    self.switch_camera()
-    self.capture_screenshots('after_switch_to_external_camera')
-    self.verify_camera_app_is_using_any_device(
-        external_camera_devices, 'external camera'
-    )
+    self.switch_camera_and_verify(external_camera_devices, 'external camera')
 
     self._verify_external_camera_captures_color(
         image.NamedColor.BLUE,
@@ -114,18 +99,11 @@ class PlugInExternalCameraTest(camera_base_test.CameraBaseTest):
     dut_state_manager.execute_power_action(self.dut, action_after_plug_camera)
 
     if action_after_plug_camera == dut_state_manager.PowerAction.SUSPEND:
-      asserts.assert_true(
-          self.dut.ui_tools.wait_app_open(pasit_device.UIApplication.CAMERA),
-          'Camera app should remain opened after DUT is woken up from suspend.',
-      )
-      self.capture_screenshots('after_dut_woken_up_from_suspend')
-      self.verify_camera_app_is_using_any_device(
+      self.verify_camera_app_is_open_after_suspend(
           external_camera_devices, 'external camera'
       )
     else:
-      self.launch_camera_app()
-      self.capture_screenshots('after_dut_powered_on_and_camera_app_launched')
-      self.verify_camera_app_is_using_any_device(
+      self.launch_camera_app_and_verify(
           internal_camera_devices, 'internal camera'
       )
 
