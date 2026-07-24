@@ -206,6 +206,27 @@ class PassportHost:
     self.log.info('Connecting to Passport API at address: %s' % self.address)
     self._initialize_clients(self.address)
 
+  def set_active_dut_id(self, dut_id: str) -> None:
+    """Sets the active DUT ID for path traversal.
+
+    Args:
+      dut_id: The ID of the active DUT to set (e.g. `hostname` or
+        `hostname:port`).
+
+    Raises:
+      PassportConfigError: If the specified dut_id does not exist in the
+        topology devices.
+    """
+    if dut_id in self._devices:
+      self._dut_id = dut_id
+    elif (short_id := dut_id.split(':')[0]) in self._devices:
+      self._dut_id = short_id
+    else:
+      raise errors.PassportConfigError(
+          f'Provided DUT ID "{dut_id}" does not exist in topology devices: '
+          f'{list(self._devices.keys())}'
+      )
+
   def _parse_topology(self):
     """Parses the topology and stores the devices and connections."""
     for device in self.topology.devices:

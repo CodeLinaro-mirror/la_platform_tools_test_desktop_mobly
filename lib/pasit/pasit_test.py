@@ -51,12 +51,16 @@ class PasitTestClass(base_test.BaseTestClass):
     AFTER_UNPLUG = 'after unplug'
     AFTER_REPLUG = 'after replug'
 
+  DEVICE_TYPE_DUT = pasit_host_pb2.PasitHost.Device.Type.DUT
   DEVICE_TYPE_STORAGE = pasit_host_pb2.PasitHost.Device.Type.STORAGE
   DEVICE_TYPE_CAMERA = pasit_host_pb2.PasitHost.Device.Type.CAMERA
   DEVICE_TYPE_MONITOR = pasit_host_pb2.PasitHost.Device.Type.MONITOR
   DEVICE_TYPE_HID = pasit_host_pb2.PasitHost.Device.Type.HID
   DEVICE_TYPE_DOCK = pasit_host_pb2.PasitHost.Device.Type.DOCKING_STATION
   DEVICE_TYPE_NETWORK = pasit_host_pb2.PasitHost.Device.Type.NETWORK
+  DEVICE_TYPE_VIDEO_TESTER = (
+      pasit_host_pb2.PasitHost.Device.Type.VIDEO_TESTER
+  )
 
   dut: pasit_device.PasitDevice
   requires_device_type: pasit_host_pb2.PasitHost.Device.Type = None
@@ -200,6 +204,8 @@ class PasitTestClass(base_test.BaseTestClass):
     self._apply_retry_and_repeat_to_all_tests()
 
     self.dut = pasit_device.create(self)
+    if self.passport_host.get_device_count_by_type(self.DEVICE_TYPE_DUT) > 1:
+      self.passport_host.set_active_dut_id(self.dut.id)
     self.passport_host.reset()
 
     self.passport_host.save_topology_diagram(self.log_path)

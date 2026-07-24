@@ -96,6 +96,12 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     self.controller = controller
     self._servo = servo
 
+  @property
+  @abc.abstractmethod
+  def id(self) -> str:
+    """Returns the unique identifier of the device."""
+    raise NotImplementedError
+
   @abc.abstractmethod
   def cleanup(self):
     """Cleans up the device after testing."""

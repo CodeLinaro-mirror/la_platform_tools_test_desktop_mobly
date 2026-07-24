@@ -440,6 +440,11 @@ class AndroidPasitDevice(base_pasit_device.BasePasitDevice):
     return self._user_tools
 
   @property
+  def id(self) -> str:
+    """Returns the unique identifier of the device controller."""
+    return self.controller.serial
+
+  @property
   def ui_tools(self) -> base_ui_tools.BaseUITools:
     return self._ui_tools
 
