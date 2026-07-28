@@ -181,7 +181,7 @@ class AdbCommandMonitor(process_monitor.ProcessMonitor):
     Raises:
       adb.AdbError: If any ADB command fails.
     """
-    self.log.info('Copying captured files to %s', host_output_path)
+    self.log.debug('Copying captured files to %s', host_output_path)
     # to avoid permission denied errors when copying the file
     self.controller.root_adb()
     self.log.debug('Captured files: %s', captured_files)
