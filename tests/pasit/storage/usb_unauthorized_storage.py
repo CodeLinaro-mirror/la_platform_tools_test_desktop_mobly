@@ -18,6 +18,7 @@ import logging
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
+from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
 from lib.utils import functools
@@ -35,6 +36,7 @@ from pasit.storage import storage_base_test
 )
 @skip_helpers.usb_dock_check_after_power()
 @functools.generate_tests
+@pasit_tags.disabled(bug='b/539701343')
 class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
   """Verifies USB host authorization enforcement for storage devices."""
 

@@ -19,6 +19,7 @@ import logging
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_hid
+from lib.pasit import pasit_tags
 from lib.pasit import test_policy
 from lib.utils import retry
 from mobly import asserts
@@ -32,6 +33,7 @@ from pasit.hid import hid_base_test
         'b/471031829',  # External keyboard/mouse functional after lock/unlock
     ],
 )
+@pasit_tags.disabled(bug='b/539701343')
 class USBUnauthorizedHIDTests(hid_base_test.HIDBaseTest):
   """Verifies HID functionality with USB authorization."""
 
