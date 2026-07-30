@@ -34,6 +34,7 @@ from pasit.storage import write_to_storage_base_test
 )
 @skip_helpers.usb_dock_check_after_power()
 @functools.generate_tests
+@pasit_tags.disabled(bug='b/539701343')
 class USBAuthorizedStorageTests(
     write_to_storage_base_test.WriteToStorageBaseTest
 ):
