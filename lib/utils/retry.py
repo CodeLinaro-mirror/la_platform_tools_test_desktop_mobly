@@ -25,7 +25,6 @@ import math
 import time
 from typing import Optional, Tuple, TypeVar
 
-
 _T = TypeVar('_T')
 
 
@@ -200,6 +199,8 @@ def wait_for_stable_value(
   stable_start_time = start_time
   logging.debug('Waiting for %s to stabilize...', value_name)
 
+  criteria_met = False
+
   while time.time() < end_time:
     time.sleep(delay_seconds)
     current_result = func()
@@ -210,7 +211,9 @@ def wait_for_stable_value(
         last_result,
     )
 
-    if criteria(current_result) and current_result == last_result:
+    criteria_met = criteria(current_result)
+    results_match = current_result == last_result
+    if criteria_met and results_match:
       time_since_last_change = time.time() - stable_start_time
       if (
           time_since_last_change > required_stable_duration_seconds
@@ -226,16 +229,14 @@ def wait_for_stable_value(
         )
         return current_result
     else:
-      logging.warning(
-          'The %s changed or criteria not met during stability check. Last: %s,'
-          ' Current: %s',
-          value_name,
-          last_result,
-          current_result,
-      )
+      # Save the current result and time for the next iteration.
       last_result = current_result
       stable_start_time = time.time()
-  raise StabilizationTimeoutError(
-      f'The {value_name} did not stabilize or meet the expected criteria within'
-      f' {timeout_seconds}s. Last seen result: {last_result}',
+  logging.warning(
+      'The %s did not %s within %ds. Last seen result: %s',
+      value_name,
+      'meet the expected criteria' if not criteria_met else 'stabilize',
+      timeout_seconds,
+      last_result,
   )
+  raise StabilizationTimeoutError
