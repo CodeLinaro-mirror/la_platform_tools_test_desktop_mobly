@@ -25,6 +25,7 @@ from lib.pasit import pasit_test_config
 from lib.pasit import test_policy
 from lib.utils import retry
 from mobly import asserts
+from mobly import signals
 
 
 class HIDBaseTest(pasit_test.PasitTestClass):
@@ -93,7 +94,8 @@ class HIDBaseTest(pasit_test.PasitTestClass):
 
   def initialize_and_verify_hid_emulator(self, hid: pasit_hid.PasitHID) -> None:
     """Initializes and verifies the HID emulator."""
-    self.helper.wait_for_hid_connected(hid)
+    if not self.helper.wait_for_hid_connected(hid):
+      raise signals.TestError('External HID device is not connected')
     self.helper.initialize_hid_emulator()
 
   def plug_in_hid_emulator_and_verify(self, hid: pasit_hid.PasitHID) -> None:

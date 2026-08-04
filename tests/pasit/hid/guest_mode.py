@@ -53,9 +53,7 @@ class GuestModeTest(hid_base_test.HIDBaseTest):
     self.dut.user_tools.guest_mode()
     # hid snippet needs to be loaded after guest mode is enabled
     self.hid = self.create(pasit_hid)
-    self.helper.wait_for_hid_connected(self.hid)
-    # initialize the HID emulator after the HID is stably connected.
-    self.helper.initialize_hid_emulator()
+    self.initialize_and_verify_hid_emulator(self.hid)
     self.verify_input(self.hid)
 
 
