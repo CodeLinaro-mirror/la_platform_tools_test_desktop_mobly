@@ -95,6 +95,10 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     """
     self.controller = controller
     self._servo = servo
+    logging.info(
+        'Servo serial number: %s',
+        self._servo.get_servo_serial() if self._servo else 'None',
+    )
 
   @property
   @abc.abstractmethod
