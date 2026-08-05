@@ -270,6 +270,10 @@ class PasitTestClass(base_test.BaseTestClass):
     """Setup steps before each test is executed."""
     super().setup_test()
     self._test_failed = False
+    asserts.abort_class_if(
+        not self.dut.is_device_online(),
+        'DUT is offline at start of test, aborting remaining tests.',
+    )
     if self.input_recording_policy.should_record():
       self.dut.start_input_recording()
     self.dut.start_dmesg_recording()
