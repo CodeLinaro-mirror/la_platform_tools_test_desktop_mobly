@@ -19,7 +19,6 @@ import logging
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_display
-from lib.pasit import pasit_tags
 from lib.pasit import pasit_test_config
 from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
@@ -40,7 +39,6 @@ AFTER_LID_OPEN = 'after lid open'
         'b/498337446',  # Internal display works with external displays
     ],
 )
-@pasit_tags.disabled(bug='b/491721954')
 @skip_helpers.two_displays()
 @functools.generate_tests
 class DockedModeExternalDisplayTest(display_base_test.DisplayBaseTest):
