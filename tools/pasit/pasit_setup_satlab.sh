@@ -48,6 +48,7 @@ PASSPORT_CONTAINER="passport-dev"
 SOCKET_BASE="/tmp/pasit_setup_satlab"
 SESSION_INFO_BASE="/tmp/pasit_session_info"
 LEASE_CACHE_FILE="/tmp/pasit_leases_cache_$$.txt"
+DOCKER_CMD=""
 
 trap "rm -f ${LEASE_CACHE_FILE}" EXIT
 
@@ -74,6 +75,8 @@ function usage() {
   echo "  --cros: Run the script to test CrOS devices (default is Android)."
   echo "  --sfp: Use this if the DUT is Satlab for Partners enrolled."
   echo "  -f|--force: Force start a session even if there is a port conflict."
+  echo "  -r|--recover: Force recovery (disconnect passport switches & EC reset) even if DUT is online.
+              (Note: Recovery is already triggered automatically whenever a DUT is offline)."
   echo ""
   echo "Session Management:"
   echo "  --query: List active sessions and their lease status."
@@ -380,7 +383,6 @@ function start_passport() {
   echo -e "\n\nStarting passport container..."
   # don't use the run_command_on_satlab function in this function because
   # there is too much quoting going on and it will mess up the command parsing
-  local DOCKER_CMD
   get_ssh_opts "${SATLAB_IP}"
   DOCKER_CMD="$(ssh "${SSH_OPTS[@]}" "${SATLAB_IP}" which docker)"
   if [[ -z "${DOCKER_CMD}" ]]; then
@@ -479,11 +481,84 @@ function crosfleet_dut_info() {
   fi
 }
 
+function recover_dut() {
+  echo -e "\n\n--- Starting DUT Recovery ---"
+  get_ssh_opts "${SATLAB_IP}"
+
+  if [[ -z "${DOCKER_CMD}" ]]; then
+    DOCKER_CMD="$(ssh "${SSH_OPTS[@]}" "${SATLAB_IP}" which docker 2>/dev/null || echo /usr/local/bin/docker)"
+  fi
+  local DOCKER_BIN="${DOCKER_CMD}"
+
+  if [[ "${SKIP_SETUP_SERVO}" == true ]]; then
+    echo "Servod setup was skipped; running servod setup for recovery..."
+    setup_servo
+  fi
+
+  echo "1. Disconnecting all Passport switches..."
+  if ! ssh "${SSH_OPTS[@]}" "${SATLAB_IP}" "${DOCKER_BIN} exec ${PASSPORT_CONTAINER} /usr/bin/cros-passport switches disable"; then
+    echo "WARNING: Disconnecting passport switches failed or passport container uninitialized."
+  fi
+
+  echo "2. Resetting DUT via Servo EC..."
+  local SERVO_CONTAINER_NAME="${DUT_HOSTNAME}-docker_servod"
+  if ! ssh "${SSH_OPTS[@]}" "${SATLAB_IP}" "${DOCKER_BIN} exec ${SERVO_CONTAINER_NAME} dut-control -- cold_reset:on" 2>/dev/null && \
+     ! ssh "${SSH_OPTS[@]}" "${SATLAB_IP}" "${DOCKER_BIN} exec ${SERVO_CONTAINER_NAME} dut-control cold_reset:on" 2>/dev/null; then
+    echo "WARNING: Failed to send cold_reset:on via servo."
+  fi
+
+  sleep 1
+
+  local reset_off_success=false
+  for attempt in {1..3}; do
+    if ssh "${SSH_OPTS[@]}" "${SATLAB_IP}" "${DOCKER_BIN} exec ${SERVO_CONTAINER_NAME} dut-control -- cold_reset:off" 2>/dev/null || \
+       ssh "${SSH_OPTS[@]}" "${SATLAB_IP}" "${DOCKER_BIN} exec ${SERVO_CONTAINER_NAME} dut-control cold_reset:off" 2>/dev/null; then
+      reset_off_success=true
+      break
+    fi
+    sleep 1
+  done
+
+  if [[ "${reset_off_success}" != true ]]; then
+    echo "WARNING: Failed to release cold_reset:off via servo after 3 attempts!"
+  fi
+
+  if [[ "${CROS_TESTING}" == true ]]; then
+    echo "3. Waiting for DUT to reboot and reconnect via SSH..."
+    for i in {1..30}; do
+      sleep 2
+      echo -e "Attempting SSH connection ($i/30)..."
+      if ssh -p "${DUT_SSH_TUNNEL_PORT}" -o BatchMode=yes -o StrictHostKeyChecking=no root@localhost "echo ALIVE" > /dev/null 2>&1; then
+        echo "CrOS DUT ${DUT_HOSTNAME} recovered successfully!"
+        return 0
+      fi
+    done
+  else
+    echo "3. Waiting for DUT to reboot and reconnect via ADB..."
+    for i in {1..30}; do
+      sleep 2
+      echo -e "Attempting ADB connection ($i/30)..."
+      adb disconnect "localhost:${DUT_ADB_TUNNEL_PORT}" > /dev/null 2>&1 || true
+      adb connect "localhost:${DUT_ADB_TUNNEL_PORT}" > /dev/null 2>&1 || true
+      if timeout 5 adb -s "localhost:${DUT_ADB_TUNNEL_PORT}" shell getprop ro.build.fingerprint > /dev/null 2>&1; then
+        echo "DUT ${DUT_HOSTNAME} recovered successfully!"
+        echo -e "\n\nReady to run Android tests on DUT with adb serial localhost:${DUT_ADB_TUNNEL_PORT}..."
+        echo "see go/write-pasit-test for more details."
+        return 0
+      fi
+    done
+  fi
+
+  echo "ERROR: Failed to recover DUT ${DUT_HOSTNAME} after EC reset."
+  exit 1
+}
+
 function adb_connect_and_dut_info() {
   echo -e "\n\nConnecting to DUT ${DUT_HOSTNAME} via ADB..."
   if ! adb connect "localhost:${DUT_ADB_TUNNEL_PORT}"; then
-    echo -e "\n\nFailed to connect to DUT ${DUT_HOSTNAME} via ADB"
-    exit 1
+    echo -e "\n\nFailed to connect to DUT ${DUT_HOSTNAME} via ADB, attempting recovery..."
+    recover_dut
+    return $?
   fi
   for i in {1..5}; do
     sleep 2
@@ -493,8 +568,9 @@ function adb_connect_and_dut_info() {
     fi
   done
   echo "Failed to get fingerprint for ${DUT_HOSTNAME} after 5 attempts."
-  echo "DUT may be offline or not running Android."
-  exit 1
+  echo "DUT appears offline, attempting recovery..."
+  recover_dut
+  return $?
 }
 
 function generate_config() {
@@ -640,6 +716,10 @@ while [[ $# -gt 0 ]]; do
       FORCE=true
       shift
       ;;
+    -r|--recover)
+      RECOVER=true
+      shift
+      ;;
     --query)
       QUERY_ONLY=true
       shift
@@ -711,6 +791,10 @@ if [[ "${SKIP_LEASE}" != true || "${PROVISION}" == true ]]; then
   echo "Setting up DUT board: ${BOARD}, model: ${MODEL}, pool: ${POOL}"
 fi
 
+if [[ "${RECOVER}" == true ]]; then
+  SKIP_SETUP_SERVO=false
+fi
+
 if [[ "${SKIP_LEASE}" != true ]]; then
   lease_dut
 fi
@@ -720,7 +804,15 @@ if [[ "${SKIP_SETUP_SERVO}" != true ]]; then
   setup_servo
 fi
 setup_tunnel
-if [[ "${CROS_TESTING}" == true ]]; then
+if [[ "${RECOVER}" == true ]]; then
+  echo "Force recovery requested via --recover flag..."
+  recover_dut
+elif [[ "${CROS_TESTING}" == true ]]; then
+  echo -e "\n\nChecking SSH connectivity for CrOS tests on DUT with ssh localhost:${DUT_SSH_TUNNEL_PORT}..."
+  if ! ssh -p "${DUT_SSH_TUNNEL_PORT}" -o BatchMode=yes -o StrictHostKeyChecking=no root@localhost "echo ALIVE" > /dev/null 2>&1; then
+    echo "CrOS DUT appears offline, attempting recovery..."
+    recover_dut
+  fi
   echo -e "\n\nReady to run CrOS tests on DUT with ssh localhost:${DUT_SSH_TUNNEL_PORT}..."
 else
   adb_connect_and_dut_info

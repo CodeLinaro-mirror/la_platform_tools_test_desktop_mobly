@@ -19,6 +19,7 @@ TESTBED_NAME="pasit-android-testbed"
 PORT_OFFSET=0
 FORCE=""
 QUERY_ONLY=false
+RECOVER_FLAG=""
 
 function usage() {
   echo "Usage: $0 -d <DUT_NAME> -t <TEST_TARGET> [options]"
@@ -29,6 +30,7 @@ function usage() {
   echo "  -i <ITERATIONS>  Number of iterations."
   echo "  -o <OFFSET>      Port offset for tunnels (for multiple DUTs)."
   echo "  -f               Force setup (ignore port conflicts)."
+  echo "  -r|--recover     Force recovery (disconnect passport switches & EC reset) even if DUT is online."
   echo "  -q               Query active sessions and exit."
   echo "  --include-tags <TAGS> Tags to include (e.g., tag1,tag2)."
   echo "  --exclude-tags <TAGS> Tags to exclude (e.g., tag1,tag2)."
@@ -45,6 +47,7 @@ while [[ $# -gt 0 ]]; do
     -i) ITERATIONS="$2"; shift 2 ;;
     -o|--port-offset) PORT_OFFSET="$2"; shift 2 ;;
     -f|--force) FORCE="-f"; shift ;;
+    -r|--recover) RECOVER_FLAG="--recover"; shift ;;
     -q|--query) QUERY_ONLY=true; shift ;;
     --include-tags) INCLUDE_TAGS="$2"; shift 2 ;;
     --exclude-tags) EXCLUDE_TAGS="$2"; shift 2 ;;
@@ -82,7 +85,7 @@ CONFIG_FILE="/tmp/mobly_config_${DUT_NAME}_${ADB_PORT}.yaml"
 
 
 # Automatic SKIP_SETUP detection
-if [[ "${SKIP_SETUP}" == false && -z "${FORCE}" ]]; then
+if [[ "${SKIP_SETUP}" == false && -z "${FORCE}" && -z "${RECOVER_FLAG}" ]]; then
   echo "Checking for active session for ${DUT_NAME}..."
   QUERY_OUT="$("${PASIT_SETUP_SCRIPT}" --query 2>&1 || true)"
   # Look for the block containing our DUT and check if it's ALIVE
@@ -106,11 +109,12 @@ if [[ "${SKIP_SETUP}" == false ]]; then
     -m "${LEASE_MINUTES}" \
     --port-offset "${PORT_OFFSET}" \
     ${FORCE} \
-    ${PROVISION}
+    ${PROVISION} \
+    ${RECOVER_FLAG}
 
   # Verify codename matches current lunch target if possible
   echo "Verifying DUT codename matches current lunch target..."
-  CODENAME="$(get_build_var PLATFORM_VERSION_CODENAME || echo "")"
+  CODENAME="$(get_build_var PLATFORM_VERSION_CODENAME 2>/dev/null || echo "")"
   DUT_CODENAME="$(adb -s localhost:${ADB_PORT} shell getprop ro.build.version.codename || echo "")"
   if [[ -n "${CODENAME}" && -n "${DUT_CODENAME}" && "${CODENAME}" != "${DUT_CODENAME}" && "${DUT_CODENAME}" != "REL" ]]; then
       echo "WARNING: DUT codename (${DUT_CODENAME}) does not match current target codename (${CODENAME})."
@@ -165,8 +169,14 @@ if ! adb -s localhost:${ADB_PORT} shell getprop ro.build.fingerprint > /dev/null
 fi
 
 if ! adb -s localhost:${ADB_PORT} shell getprop ro.build.fingerprint; then
-    echo "ERROR: Could not connect to DUT via ADB at localhost:${ADB_PORT}."
-    exit 1
+    echo "DUT appears offline. Triggering setup and automatic recovery..."
+    "${PASIT_SETUP_SCRIPT}" \
+      -d "${DUT_NAME}" \
+      -c "${CONFIG_FILE}" \
+      -m "${LEASE_MINUTES}" \
+      --port-offset "${PORT_OFFSET}" \
+      ${FORCE} \
+      ${PROVISION}
 fi
 
 # 3. Run Test
