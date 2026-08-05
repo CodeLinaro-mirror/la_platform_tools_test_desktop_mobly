@@ -10,6 +10,7 @@ Special testbeds consist of two UTC274 devices connected directly to each other 
 
 ## Tests
 
+*  `UnigrafTestSuite`: Combined suite running sanity, data role swap, power role swap, and VBUS charging tests sequentially on connected UTC274 testbeds.
 *  `DesktopUnigrafSanityTests`: Small sanity check to ensure that both UTCs are reachable and controllable self-contained.
 *  `DesktopUnigrafDataSwapTests`: Stability and rejection tests for USB Type-C PD data role swaps between the connected UTCs (b/527839858).
 *  `DesktopUnigrafPowerSwapTests`: Stability and rejection tests for USB Type-C PD power role swaps between the connected UTCs (b/527841167).

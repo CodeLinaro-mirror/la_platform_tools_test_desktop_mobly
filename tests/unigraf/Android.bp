@@ -104,3 +104,29 @@ python_test_host {
     ],
     pkg_path: "pasit/unigraf",
 }
+
+python_test_host {
+    name: "UnigrafTestSuite",
+    main: "unigraf_suite.py",
+    srcs: [
+        "unigraf_base_test.py",
+        "unigraf_charging_test.py",
+        "unigraf_data_swap_test.py",
+        "unigraf_power_swap_test.py",
+        "unigraf_sanity_test.py",
+        "unigraf_suite.py",
+    ],
+    defaults: ["PASIT-defaults"],
+    test_options: {
+        unit_test: false,
+        runner: "mobly",
+        tags: ["mobly"],
+    },
+    libs: [
+        "py-typec-base",
+        "py-typec-mobly-utils",
+        "py-pasit-test",
+        "mobly",
+    ],
+    pkg_path: "pasit/unigraf",
+}
