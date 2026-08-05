@@ -204,7 +204,38 @@ class CameraBaseTest(pasit_test.PasitTestClass):
       self, devices: Iterable[str]
   ) -> MutableSequence[str]:
     """Waits for the external camera devices to be detected."""
-    result = retry.wait_for_stable_value(
+    try:
+      result = self._wait_for_stable_external_camera_devices(devices)
+    except retry.StabilizationTimeoutError as e:
+      logging.exception(
+          'Timed out waiting for external camera devices to stabilize.'
+      )
+      raise signals.TestError(
+          'External camera devices are not detected.'
+      ) from e
+    logging.info(
+        'Internal camera devices: %s, External camera devices: %s',
+        devices,
+        result,
+    )
+    return result
+
+  def _wait_for_stable_external_camera_devices(
+      self, devices: Iterable[str]
+  ) -> MutableSequence[str]:
+    """Waits for the stable external camera devices to be detected.
+
+    Args:
+      devices: The list of internal camera devices.
+
+    Returns:
+      A list of external camera devices.
+
+    Raises:
+      retry.StabilizationTimeoutError: If the external camera devices are not
+      detected.
+    """
+    return retry.wait_for_stable_value(
         lambda: self._get_external_camera_devices(devices),
         timeout_seconds=test_policy.CameraTestPolicy.STABLE_TIMEOUT_SECONDS,
         delay_seconds=test_policy.CameraTestPolicy.STABLE_POLLING_INTERVAL_SECONDS,
@@ -212,12 +243,6 @@ class CameraBaseTest(pasit_test.PasitTestClass):
         criteria=lambda result: result,
         value_name='external camera devices',
     )
-    logging.info(
-        'Internal camera devices: %s, External camera devices: %s',
-        devices,
-        result,
-    )
-    return result
 
   def connect_external_camera(
       self,

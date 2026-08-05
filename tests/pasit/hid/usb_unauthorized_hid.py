@@ -121,7 +121,7 @@ class USBUnauthorizedHIDTests(hid_base_test.HIDBaseTest):
     asserts.assert_true(
         clicked, f'Expected Authorization prompt did not appear {msg}.'
     )
-    self.helper.wait_for_hid_connected(self.hid)
+    self.initialize_and_verify_hid_emulator(self.hid)
 
 
 if __name__ == '__main__':

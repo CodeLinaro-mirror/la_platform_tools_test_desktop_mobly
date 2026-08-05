@@ -59,7 +59,7 @@ class USBAuthorizedHIDTests(hid_base_test.HIDBaseTest):
   def test_authorized_hid_while_logged_in(self):
     """Verifies authorized HID works when the user is currently logged in."""
     self.plug_in_hid_emulator()
-    self.helper.wait_for_hid_connected(self.hid)
+    self.initialize_and_verify_hid_emulator(self.hid)
     self.verify_input(self.hid)
 
   def test_authorized_hid_at_login_screen(self):
@@ -71,7 +71,7 @@ class USBAuthorizedHIDTests(hid_base_test.HIDBaseTest):
     # Re-create the HID object after logout to ensure the HID snippet works at
     # the login screen.
     self.hid = self.create(pasit_hid)
-    self.helper.wait_for_hid_connected(self.hid)
+    self.initialize_and_verify_hid_emulator(self.hid)
 
   def test_authorized_hid_after_reboot(self):
     """Verifies authorized HID is functional after a full system reboot."""
@@ -82,14 +82,14 @@ class USBAuthorizedHIDTests(hid_base_test.HIDBaseTest):
         self.dut, dut_state_manager.PowerState.OFF, login_on_power_on=False
     ):
       self.plug_in_hid_emulator()
-    self.helper.wait_for_hid_connected(self.hid)
+    self.initialize_and_verify_hid_emulator(self.hid)
 
   def test_authorized_hid_functional_screen_locked(self):
     """Verifies authorized HID is functional when the screen is locked."""
     logging.info('Locking the DUT.')
     self.dut.user_tools.lock()
     self.plug_in_hid_emulator()
-    self.helper.wait_for_hid_connected(self.hid)
+    self.initialize_and_verify_hid_emulator(self.hid)
 
   def _pre_authorize_hid(self) -> None:
     """Authorizes the HID device and unplugs it before the state test begins."""
