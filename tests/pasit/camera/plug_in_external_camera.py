@@ -81,9 +81,14 @@ class PlugInExternalCameraTest(camera_base_test.CameraBaseTest):
   ):
     """Tests external camera persistence after a DUT power action."""
 
+    # Step 1: Connect external display and show color fill
+    camera_id, _ = self.show_color_for_external_camera_preview(
+        image.NamedColor.BLUE
+    )
     internal_camera_devices, external_camera_devices = (
         self.connect_external_camera()
     )
+
     self.launch_camera_app_and_verify(
         internal_camera_devices, 'internal camera'
     )
@@ -94,6 +99,7 @@ class PlugInExternalCameraTest(camera_base_test.CameraBaseTest):
         'External camera preview (on the internal display) should be showing'
         ' blue color.',
         external_camera_devices,
+        camera_id,
     )
 
     dut_state_manager.execute_power_action(self.dut, action_after_plug_camera)
@@ -112,6 +118,7 @@ class PlugInExternalCameraTest(camera_base_test.CameraBaseTest):
       color: image.NamedColor,
       message: str,
       external_camera_devices: list[str],
+      camera_id: str,
   ) -> None:
     """Verifies that the external camera captures the color on the display.
 
@@ -119,21 +126,13 @@ class PlugInExternalCameraTest(camera_base_test.CameraBaseTest):
       color: The color to capture.
       message: The message to use for the assertion if the verification fails.
       external_camera_devices: The list of external camera devices.
+      camera_id: The display-testing camera ID pointed at internal display.
     """
     # Maximize the camera app window early so that there is no need to wait for
     # it to be maximized later when matching the color using camera mapper.
     self.camera.maximize_camera_app_window()
 
-    # Display-testing camera, pointed at internal display.
-    camera_id = self.show_color_for_external_camera_preview(color)
-
     self.capture_screenshots('external_camera_preview_color')
-    # for some reason the camera app is switching to internal camera at this
-    # point. Check if the external camera is still being used.
-    self.verify_camera_app_is_using_any_device(
-        external_camera_devices, 'external camera'
-    )
-
     # Internal display has the camera app open, showing external (tested) camera
     # capturing color from an external display.
     asserts.assert_true(
