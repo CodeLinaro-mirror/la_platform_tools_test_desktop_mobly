@@ -189,7 +189,7 @@ class CameraBaseTest(pasit_test.PasitTestClass):
   def _is_camera_app_using_any_device(self, devices: Iterable[str]) -> bool:
     """Checks if the camera app is using any of the given devices."""
     return any(
-        [self.camera.is_camera_app_using_camera(device) for device in devices]
+        self.camera.is_camera_app_using_camera(device) for device in devices
     )
 
   def get_cameras_in_use(self) -> list[str]:
@@ -317,7 +317,7 @@ class CameraBaseTest(pasit_test.PasitTestClass):
 
   def show_color_for_external_camera_preview(
       self, color: image.NamedColor
-  ) -> str:
+  ) -> tuple[str, pasit_display.PasitDisplay.DisplayId]:
     """Show the color on the external display for external camera preview.
 
     Plug in external display and show the color on the external display for the
@@ -328,13 +328,14 @@ class CameraBaseTest(pasit_test.PasitTestClass):
       color: The color to show on the external display.
 
     Returns:
-      The camera id that is pointed at the internal display.
+      A tuple of (camera_id pointed at internal display, external_display_id).
     """
     internal_display_id = self.helper.get_internal_display_id()
     # Display-testing camera, pointed at internal display.
     internal_display_testing_camera_id = (
         self.camera_mapper.get_display_testing_camera_id(internal_display_id)
     )
+    # Connect external display and show color on it.
     external_display_id = self.connect_external_display()
     # Display-testing camera, pointed at external display.
     external_display_testing_camera_id = (
@@ -350,7 +351,7 @@ class CameraBaseTest(pasit_test.PasitTestClass):
     self._ensure_camera_captures_color(
         external_display_id, external_display_testing_camera_id, color
     )
-    return internal_display_testing_camera_id
+    return internal_display_testing_camera_id, external_display_id
 
   def connect_external_display(self) -> pasit_display.PasitDisplay.DisplayId:
     """Connects the external display.
