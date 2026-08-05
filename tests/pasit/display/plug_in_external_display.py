@@ -61,7 +61,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
       super().teardown_test()  # pylint: disable=attribute-error
 
   @pasit_tags.unstable(
-      bug='b/506997762', test_regex='(off|suspended).*two_displays'
+      bug='b/506997762', test_regex='off.*two_displays'
   )
   @functools.with_dimensions(
       on=(dut_state_manager.PowerState.ON,),
@@ -104,8 +104,12 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
         display_id_to_camera_id, display_ids, self.PasitEvents.AFTER_PLUG_IN
     )
 
-  @pasit_tags.unstable(bug='b/494328067', test_regex='one_display')
-  @pasit_tags.unstable(bug='b/506997762', test_regex='two_displays')
+  @pasit_tags.unstable(
+      bug='b/494328067', test_regex='shutdown.*one_display'
+  )
+  @pasit_tags.unstable(
+      bug='b/506997762', test_regex='shutdown.*two_displays'
+  )
   @functools.with_dimensions(
       reboot=dut_state_manager.PowerAction.REBOOT,
       suspend=dut_state_manager.PowerAction.SUSPEND,
