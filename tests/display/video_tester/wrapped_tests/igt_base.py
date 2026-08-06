@@ -54,13 +54,17 @@ class IgtTestBase(wrapped_display_base_test.WrappedDisplayBaseTest):
     if not self.igt_modules_map:
       asserts.abort_class('Subclass must define igt_modules_map.')
 
-    for display_count in range(1, self._ABSOLUTE_MAX_CONNECTED_DISPLAYS + 1):
+    for display_count in range(
+        1, self._ABSOLUTE_MAX_CONNECTED_DISPLAYS + 1
+    ):
       for module in self.igt_modules_map:
         self.generate_tests(
             test_logic=self.run_igt_module,
             name_func=self.generate_test_name,
             arg_sets=[(module, display_count)],
         )
+        test_name = self.generate_test_name(module, display_count)
+        self.test_display_counts[test_name] = display_count
 
   def generate_test_name(self, module: str, display_count: int) -> str:
     """Generates the test name."""

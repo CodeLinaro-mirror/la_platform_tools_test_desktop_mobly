@@ -260,7 +260,6 @@ python_test_host {
     main: "wrapped_igt_test.py",
     srcs: [
         "wrapped_igt_test.py",
-        "wrapped_dynamic_igt_test.py",
     ],
     defaults: ["PASIT-defaults"],
     test_options: {
@@ -289,10 +288,4 @@ python_test_host {
         },
     },
     pkg_path: "pasit/display/videotester",
-    // igt-gpu-tools is not currently built for riscv64.
-    arch: {
-        riscv64: {
-            enabled: false,
-        },
-    },
 }

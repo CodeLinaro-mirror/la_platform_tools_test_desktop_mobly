@@ -179,6 +179,28 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         self.DEVICE_TYPE_MONITOR, display_path_tag
     )
 
+  def unplug_external_displays(
+      self,
+      external_display_count: int,
+      connection_type: peripheral_connector.ConnectionType = peripheral_connector.ConnectionType.ANY,
+  ) -> None:
+    """Emulate multiple external display un-plug using passport.
+
+    Args:
+      external_display_count: The number of external displays to un-plug.
+      connection_type: The type of connection to use for the displays.
+    """
+    display_path_tag = self._get_display_path_tag(
+        connection_type, external_display_count
+    )
+    monitor_ids = self.peripheral_connector.get_peripheral_ids(
+        self.DEVICE_TYPE_MONITOR, display_path_tag
+    )
+
+    for monitor_id in monitor_ids[:external_display_count]:
+      logging.info('Unplugging external display %s', monitor_id)
+      self.passport_host.deactivate_device_by_id(monitor_id, display_path_tag)
+
   def verify_display_count(
       self,
       expected_count: int,
@@ -199,6 +221,11 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
     asserts.assert_true(
         is_display_setup_correct,
         f'The display setup is not correct {event_to_log}: {error_message}',
+    )
+    logging.info(
+        'The display count is %s and %s displays are OFF as expected.',
+        expected_count,
+        expected_off,
     )
 
   def verify_captured_color(
@@ -222,19 +249,16 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         fails.
     """
 
-    match_status = retry.retry(
-        lambda: self.camera_mapper.try_match_color(
-            camera_id,
-            expected_color,
-            f'{camera_capture_name}',
-        ),
-        until=lambda status: status,
-        policy=test_policy.DisplayTestPolicy.MATCH_COLOR_RETRY_POLICY,
+    match_status = self.is_color_captured(
+        camera_id, expected_color, camera_capture_name
     )
-    asserts.assert_true(
-        match_status,
-        failure_message,
-    )
+    if not match_status:
+      logging.error(
+          'Camera %s did not detect expected color %s',
+          camera_id,
+          expected_color.name,
+      )
+      asserts.fail(failure_message)
     logging.info(
         'Camera %s detected color %s as expected',
         camera_id,
@@ -261,39 +285,129 @@ class DisplayBaseTest(pasit_test.PasitTestClass):
         exceptions=(display_camera_mapper.MapDisplaysToCamerasError,),
     )
 
-  def verify_external_display_colors(
+  def verify_display_colors(
       self,
       display_id_to_camera_id: dict[pasit_display.PasitDisplay.DisplayId, str],
-      external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+      display_ids: list[pasit_display.PasitDisplay.DisplayId],
+      context: str,
   ) -> None:
-    """Verifies that external displays show the correct colors.
+    """Verifies that displays show the correct colors.
 
-    Displays a sequence of colors on the provided external
-    displays and uses the corresponding cameras to verify the output.
+    Displays a sequence of colors on the provided displays and uses the
+    corresponding cameras to verify the output.
 
     Args:
       display_id_to_camera_id: Mapping of display IDs to their camera IDs.
-      external_display_ids: List of external display IDs to be tested.
+      display_ids: List of display IDs to be tested.
+      context: Context string for assertion logging.
     """
 
-    logging.info('Verifying background color on external display')
+    logging.info('Verifying background colors on displays %s', context)
+
     colors = [
         image.NamedColor.RED,
         image.NamedColor.GREEN,
         image.NamedColor.BLUE,
     ]
 
-    display_id_to_color = dict(zip(external_display_ids, colors))
+    display_id_to_color = dict(zip(display_ids, colors))
     for display_id, color in display_id_to_color.items():
+      logging.info('Showing color %s on display %r', color.name, display_id)
       self.painter.show_color_on_display(color.value, display_id)
-      self.capture_screenshots(
-          f'external_display_{display_id}_shows_{color.name}_after_lid_close'
-      )
+      self.capture_screenshots(f'display_{display_id}_shows_{color.name}')
 
+    # Capture images from all cameras for better debugging
+    # (verify_captured_color captures images from the specified camera and may
+    # fail an assertion before capturing images from other cameras)
+    self.try_capture_images_from_all_cameras('color_verification')
+
+    failed_displays = []
     for display_id, color in display_id_to_color.items():
-      self.verify_captured_color(
+      color_matched = self.is_color_captured(
           display_id_to_camera_id[display_id],
           color,
-          f'{color.name}_on_external_{display_id}',
-          f'The color {color.name} is not detected by display {display_id!r}.',
+          f'{color.name}_on_display_{display_id}',
       )
+      if not color_matched:
+        failed_displays.append(display_id)
+        logging.error(
+            'Failed to detect %s on the display %r',
+            color.name,
+            display_id,
+        )
+
+    if not failed_displays:
+      logging.info('All displays showed the expected colors %s', context)
+      return
+
+    internal_display_id = self.helper.get_internal_display_id()
+    external_display_ids = [
+        d
+        for d in display_ids
+        if not d.is_same_physical_display(internal_display_id)
+    ]
+    has_internal_failed = any(
+        d.is_same_physical_display(internal_display_id) for d in failed_displays
+    )
+    failed_external_displays = [
+        d
+        for d in failed_displays
+        if not d.is_same_physical_display(internal_display_id)
+    ]
+    all_external_failed = len(failed_external_displays) == len(
+        external_display_ids
+    )
+    if len(failed_displays) == len(display_ids):
+      asserts.fail(
+          'None of the displays (internal or external) showed the expected'
+          ' color {context}'
+      )
+    elif has_internal_failed and len(failed_external_displays) == 0:
+      asserts.fail(f'Internal display did not show expected color {context}')
+    elif not has_internal_failed and all_external_failed:
+      asserts.fail(
+          f'None of the external displays showed expected color {context}'
+      )
+    else:
+      asserts.fail(f'Some displays did not show expected color {context}')
+
+  def verify_mirror_mode(self, mirror_mode_enabled: bool, context: str) -> None:
+    """Verifies mirror mode and logs status.
+
+    Args:
+      mirror_mode_enabled: Expected state of mirror mode.
+      context: The scenario or state (e.g., 'before reboot', 'after suspend').
+    """
+    mode_name = 'Mirror Mode' if mirror_mode_enabled else 'Extended Mode'
+    asserts.assert_equal(
+        mirror_mode_enabled,
+        self.display.get_mirror_mode(),
+        msg=f'{mode_name} mode is not detected {context}',
+    )
+    logging.info('%s detected %s as expected', mode_name, context)
+
+  def is_color_captured(
+      self,
+      camera_id: str,
+      expected_color: image.NamedColor,
+      camera_capture_name: str,
+  ) -> bool:
+    """Checks if a camera captured the expected color.
+
+    Args:
+      camera_id: ID of the camera validating the display.
+      expected_color: The color to match.
+      camera_capture_name: Prefix for the captured image filename.
+
+    Returns:
+      True if the color was successfully matched, False otherwise.
+    """
+    return retry.retry(
+        lambda: self.camera_mapper.try_match_color(
+            camera_id,
+            expected_color,
+            camera_capture_name,
+        ),
+        until=lambda status: status,
+        policy=test_policy.DisplayTestPolicy.MATCH_COLOR_RETRY_POLICY,
+    )

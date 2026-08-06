@@ -48,10 +48,24 @@ class WrappedDisplayBaseTest(
   display_manager: connected_display_manager.DisplayManager | None = None
   num_default_displays: int = 1
   max_tested_displays: int = 0
+  # Explicit mapping dictionary of test_name -> required display count.
+  # When wrapped tests run (such as IGT KMS atomic tests), they stop
+  # system UI services ('vendor.hwcomposer-3'). If a multi-display test
+  # skips *after* these services are stopped, background Mobly snippet
+  # listeners attempt to reconnect to the dead system server, causing
+  # severe 20 to 39-second socket deadlock hangs.
+  # Populating this dictionary allows setup_test() to inspect the
+  # requirement and skip unsupported multi-display tests early in the
+  # lifecycle, completely bypassing the framework deadlocks.
+  test_display_counts: dict[str, int] = {}
 
   apks: Sequence[str] = []
   native_modules: Sequence[str] = []
   stop_services: Sequence[str] = []
+
+  def __init__(self, *args, **kwargs):
+    super().__init__(*args, **kwargs)
+    self.test_display_counts = {}
 
   def setup_class(self):
     super().setup_class()
@@ -88,8 +102,13 @@ class WrappedDisplayBaseTest(
 
   def _check_display_count(self):
     max_crtc_on_dut = modetest_helper.get_crtcs_count(self.dut)
+    max_supported = (
+        self.display_manager.GetMaxDisplays()
+        if self.display_manager
+        else self.num_default_displays
+    )
     self.max_tested_displays = min(
-        self.display_manager.GetMaxDisplays(),
+        max_supported,
         max_crtc_on_dut - 1,  # 1 is used by eDP
     )
     logging.info('max_tested_displays: %d', self.max_tested_displays)
@@ -97,12 +116,11 @@ class WrappedDisplayBaseTest(
         self.max_tested_displays,
         0,
         'No displays are supported by the system: max_crtc_on_dut:'
-        f'{max_crtc_on_dut}, max_supported_displays:'
-        f'{self.display_manager.GetMaxDisplays()}',
+        f'{max_crtc_on_dut}, max_supported_displays:{max_supported}',
     )
 
   def skip_if_display_count_not_supported(self, display_count: int):
-    """Skips the test if the display count to test is greater than the maximum supported displays."""
+    """Skips test if display count is greater than max supported displays."""
     asserts.skip_if(
         display_count > self.max_tested_displays,
         f'{display_count} is greater than the maximum supported'
@@ -110,6 +128,24 @@ class WrappedDisplayBaseTest(
     )
 
   def setup_test(self):
+    if self.current_test_info and hasattr(self, 'max_tested_displays'):
+      if self.current_test_info.name not in self.test_display_counts:
+        asserts.abort_class(
+            f'Test {self.current_test_info.name} is missing from'
+            ' self.test_display_counts. Every wrapped display test must clearly'
+            ' register its display count requirement so early skipping is'
+            ' guaranteed.'
+        )
+      display_count = self.test_display_counts[self.current_test_info.name]
+      asserts.assert_greater(
+          display_count,
+          0,
+          f'Test {self.current_test_info.name} registered a display count of'
+          f' {display_count}. Every test must require at least 1 display.',
+      )
+      if display_count > self.max_tested_displays:
+        self.skip_if_display_count_not_supported(display_count)
+
     super().setup_test()
     if self.display_manager and self.num_default_displays > 0:
       logging.info('Connecting %d display(s).', self.num_default_displays)

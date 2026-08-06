@@ -61,18 +61,18 @@ class FailurePolicy(str, enum.Enum):
     return self == FailurePolicy.DROP_TO_INTERPRETER
 
 
-class ScreenRecordingPolicy(enum.Enum):
-  """Screen recording policy for the DUT."""
+class RecordingPolicy(enum.Enum):
+  """Recording policy for the DUT."""
 
   ENABLED = 1
   DISABLED = 0
 
   def should_record(self) -> bool:
-    """Returns whether the screen should be recorded."""
+    """Returns whether a recording should be captured."""
     match self:
-      case ScreenRecordingPolicy.ENABLED:
+      case RecordingPolicy.ENABLED:
         return True
-      case ScreenRecordingPolicy.DISABLED:
+      case RecordingPolicy.DISABLED:
         return False
 
 

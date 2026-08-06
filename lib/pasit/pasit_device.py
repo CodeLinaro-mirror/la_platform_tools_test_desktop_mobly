@@ -26,7 +26,6 @@ from lib.utils import servo_client
 from mobly import base_test
 from mobly.controllers import android_device
 
-
 PasitDevice: TypeAlias = base_pasit_device.BasePasitDevice
 PasitDeviceError: TypeAlias = base_pasit_device.PasitDeviceError
 SessionStatus: TypeAlias = base_user_tools.SessionStatus
@@ -77,4 +76,6 @@ def create(test_class: base_test.BaseTestClass) -> PasitDevice:
     # PASIT always wants to USE pasit peripherals and ensure that the servo
     # usb drive is not visible to the DUT.
     servo.set_servo_usbkey_power(False)
+    # Free up an additional USB device by disabling init_usb_keyboard.
+    servo.set_init_usb_keyboard(False)
   return android_pasit_device.AndroidPasitDevice(device, servo)

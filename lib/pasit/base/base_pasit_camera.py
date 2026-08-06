@@ -32,16 +32,27 @@ class BasePasitCamera(metaclass=abc.ABCMeta):
     VIDEO = 'video'
     PHOTO = 'photo'
 
+  class CameraDevice(enum.Enum):
+    """The camera device to use."""
+
+    INTERNAL = 'internal'
+    EXTERNAL = 'external'
+
   def __init__(self, controller: Any):
     """Initializes the PasitCamera."""
     self.controller = controller
 
   @abc.abstractmethod
-  def launch_camera_app(self, mode: Mode = Mode.PHOTO) -> bool:
+  def launch_camera_app(
+      self,
+      mode: Mode = Mode.PHOTO,
+      camera_device: CameraDevice = CameraDevice.INTERNAL,
+  ) -> bool:
     """Launches the camera app.
 
     Args:
       mode: The capture mode to launch the camera app in.
+      camera_device: The camera device to use.
 
     Returns:
       True if the camera app was launched successfully, False otherwise.

@@ -17,6 +17,7 @@
 import logging
 import os
 import sys
+import time
 from typing import List, TypeAlias
 
 from lib.pasit import hid_emulator
@@ -242,6 +243,9 @@ class AndroidPasitHID(base_pasit_hid.BasePasitHID):
     self.ui_tools.wait_app_open(
         android_ui_tools.AndroidUIApplication.HID_SNIPPET
     )
+    # Ensure the Capture Activity is fully initialized and focused before the
+    # test starts sending key events
+    time.sleep(1)
 
   def _stop_capture_activity(self) -> None:
     """Stops the capture activity using the Mobly snippet."""

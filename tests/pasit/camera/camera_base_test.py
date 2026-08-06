@@ -129,11 +129,19 @@ class CameraBaseTest(pasit_test.PasitTestClass):
         [self.camera.is_camera_app_using_camera(device) for device in devices]
     )
 
-  def _wait_for_external_camera_devices(
+  def get_cameras_in_use(self) -> list[str]:
+    """Returns the list of devices that the camera app is using."""
+    return [
+        device
+        for device in self.camera.get_connected_cameras()
+        if self.camera.is_camera_app_using_camera(device)
+    ]
+
+  def wait_for_external_camera_devices(
       self, devices: Iterable[str]
   ) -> MutableSequence[str]:
     """Waits for the external camera devices to be detected."""
-    return retry.wait_for_stable_value(
+    result = retry.wait_for_stable_value(
         lambda: self._get_external_camera_devices(devices),
         timeout_seconds=test_policy.CameraTestPolicy.STABLE_TIMEOUT_SECONDS,
         delay_seconds=test_policy.CameraTestPolicy.STABLE_POLLING_INTERVAL_SECONDS,
@@ -141,6 +149,12 @@ class CameraBaseTest(pasit_test.PasitTestClass):
         criteria=lambda result: result,
         value_name='external camera devices',
     )
+    logging.info(
+        'Internal camera devices: %s, External camera devices: %s',
+        devices,
+        result,
+    )
+    return result
 
   def connect_external_camera(
       self,
@@ -152,7 +166,7 @@ class CameraBaseTest(pasit_test.PasitTestClass):
     """
     internal_camera_devices = self.camera.get_connected_cameras()
     self.plug_in_external_camera()
-    external_camera_devices = self._wait_for_external_camera_devices(
+    external_camera_devices = self.wait_for_external_camera_devices(
         internal_camera_devices
     )
     return internal_camera_devices, external_camera_devices
@@ -167,17 +181,24 @@ class CameraBaseTest(pasit_test.PasitTestClass):
     Asserts that the camera app is using any of the given devices.
 
     Args:
-      devices: The list of camera devices to check.
-      device_name: The name of the device to use in the error message.
+      devices: The list of internal or external camera devices to check.
+      device_name: The name of the camera type (e.g. 'internal camera' or
+        'external camera') to use in logging and error messages.
     """
-    asserts.assert_true(
-        retry.retry(
-            lambda: self._is_camera_app_using_any_device(devices),
-            until=lambda result: result,
-            policy=test_policy.CameraTestPolicy.CAMERA_APP_IS_USING_DEVICE_RETRY_POLICY,
-        ),
-        f'Camera app is not using any of {device_name}.',
+    is_camera_app_using_any_device = retry.retry(
+        lambda: self._is_camera_app_using_any_device(devices),
+        until=lambda result: result,
+        policy=test_policy.CameraTestPolicy.CAMERA_APP_IS_USING_DEVICE_RETRY_POLICY,
     )
+    if not is_camera_app_using_any_device:
+      logging.error(
+          'Camera app is not using any of %s. Devices camera app is using: %s',
+          device_name,
+          self.get_cameras_in_use(),
+      )
+      asserts.fail(f'Camera app is not using any of {device_name}')
+    else:
+      logging.info('Camera app is using %s', device_name)
 
   def show_color_for_external_camera_preview(
       self, color: image.NamedColor
@@ -196,13 +217,25 @@ class CameraBaseTest(pasit_test.PasitTestClass):
     """
     internal_display_id = self.helper.get_internal_display_id()
     # Display-testing camera, pointed at internal display.
-    camera_id = self.camera_mapper.get_display_testing_camera_id(
-        internal_display_id
+    internal_display_testing_camera_id = (
+        self.camera_mapper.get_display_testing_camera_id(internal_display_id)
     )
     external_display_id = self.connect_external_display()
+    # Display-testing camera, pointed at external display.
+    external_display_testing_camera_id = (
+        self.camera_mapper.get_display_testing_camera_id(external_display_id)
+    )
+    # Make sure that that internal display is still functioning.
+    self._ensure_display_can_show_color(
+        internal_display_id, internal_display_testing_camera_id
+    )
     # Show color on external display to validate external camera captures it.
     self.painter.show_color_on_display(color.value, external_display_id)
-    return camera_id
+    # Check that the external display is showing the color.
+    self._ensure_camera_captures_color(
+        external_display_id, external_display_testing_camera_id, color
+    )
+    return internal_display_testing_camera_id
 
   def connect_external_display(self) -> pasit_display.PasitDisplay.DisplayId:
     """Connects the external display.
@@ -232,3 +265,44 @@ class CameraBaseTest(pasit_test.PasitTestClass):
       )
     external_display_ids = self.helper.get_external_display_ids(1)
     return external_display_ids[0]
+
+  def _ensure_display_can_show_color(
+      self,
+      display_id: pasit_display.PasitDisplay.DisplayId,
+      camera_id: str,
+  ) -> None:
+    """Verifies that the display can show the color."""
+    color = image.NamedColor.BLUE
+    self.painter.show_color_on_display(color.value, display_id)
+    self._ensure_camera_captures_color(display_id, camera_id, color)
+    self.painter.clean_color_on_display()
+
+  def _ensure_camera_captures_color(
+      self,
+      display_id: pasit_display.PasitDisplay.DisplayId,
+      camera_id: str,
+      color: image.NamedColor,
+  ) -> None:
+    """Checks if the display shows the color.
+
+    Args:
+      display_id: The display id to check.
+      camera_id: The camera id to use to check the display.
+      color: The color to check.
+
+    Raises:
+      signals.TestError: If the display does not show the color.
+    """
+    color_matched = retry.retry(
+        lambda: self.camera_mapper.try_match_color(
+            camera_id,
+            color,
+            f'display_{display_id}_color_{color.name}',
+        ),
+        until=lambda status: status,
+        policy=test_policy.DisplayTestPolicy.MATCH_COLOR_RETRY_POLICY,
+    )
+    if not color_matched:
+      raise signals.TestError(
+          f'Display {display_id} did not show expected color {color.name}'
+      )

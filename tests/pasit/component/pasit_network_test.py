@@ -27,7 +27,7 @@ from mobly import test_runner
 class PasitNetworkTest(pasit_test.PasitTestClass):
   """A test that exercises PASIT Network functionality."""
 
-  screen_recording_policy = pasit_test_config.ScreenRecordingPolicy.DISABLED
+  screen_recording_policy = pasit_test_config.RecordingPolicy.DISABLED
   bugreport_policy = pasit_test_config.BugReportPolicy.NONE
   requires_device_type = pasit_test.PasitTestClass.DEVICE_TYPE_NETWORK
 

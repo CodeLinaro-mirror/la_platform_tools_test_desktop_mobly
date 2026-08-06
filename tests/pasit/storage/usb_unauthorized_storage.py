@@ -18,7 +18,6 @@ import logging
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
-from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.pasit import test_policy
 from lib.utils import functools
@@ -34,7 +33,6 @@ from pasit.storage import storage_base_test
     ],
 )
 @functools.generate_tests
-@pasit_tags.unstable(bug='b/504890463')
 class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
   """Verifies USB host authorization enforcement for storage devices."""
 
@@ -42,6 +40,12 @@ class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
     super().setup_test()  # pylint: disable=attribute-error
     self.dut.clear_usb_device_authorization_history()
     self.dut.reset_ui_watchers()
+
+  def teardown_test(self):
+    try:
+      self.dut.resume_usb_device_authorization_watcher()
+    finally:
+      super().teardown_test()  # pylint: disable=attribute-error
 
   @functools.with_variants(
       dock=(peripheral_connector.ConnectionType.DOCK,),
@@ -64,7 +68,7 @@ class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
     # Log in and check that the storage is mounted. This is to ensure that the
     # test is passing not because the storage was not functioning.
     self.dut.user_tools.login()
-    self.verify_external_storage_mounted('Storage failed to mount after login.')
+    self.verify_external_storage_mounted('after login')
 
   @functools.with_variants(
       dock=(peripheral_connector.ConnectionType.DOCK,),
@@ -94,7 +98,7 @@ class USBUnauthorizedStorageTests(storage_base_test.StorageBaseTest):
         'Expected Authorization prompt did not appear.',
     )
     self.verify_external_storage_mounted(
-        'Storage failed to mount after approval.'
+        'after usb device authorization prompt was approved'
     )
 
   @functools.with_variants(

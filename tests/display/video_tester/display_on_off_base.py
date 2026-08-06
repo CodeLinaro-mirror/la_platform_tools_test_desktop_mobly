@@ -20,6 +20,8 @@ import logging
 import time
 from typing import Generator
 
+from display.utils import board_capabilities
+from display.utils import platform_info_helper
 from display.utils import ucd_test_base
 from mobly import asserts
 from mobly import config_parser
@@ -116,6 +118,15 @@ class DisplayOnOffBase(ucd_test_base.UcdTestBase, metaclass=abc.ABCMeta):
             ],
         )
 
+        self.generate_tests(
+            test_logic=self._display_rapid_unplug_replug_during_power_off_stress,
+            name_func=self.generate_test_name_display_rapid_unplug_replug_during_power_off_stress,
+            arg_sets=[
+                (i + 1, display_count)
+                for i in range(self._MAX_OFF_TIME_EXPONENT)
+            ],
+        )
+
   def generate_test_name_display_on_off_with_plugs(
       self, exp: int, stage: PlugInStage, display_count: int
   ):
@@ -154,11 +165,19 @@ class DisplayOnOffBase(ucd_test_base.UcdTestBase, metaclass=abc.ABCMeta):
 
   def generate_test_name_display_on_off_with_unplug_during_power_off(
       self, exp: int, display_count: int
-  ):
+  ) -> str:
     """Generates the test name for display on/off with displays unplugging during power off."""
     off_time = self._generate_off_time(exp)
     display_str = f"{display_count}_display{'s' if display_count > 1 else ''}"
     return f'test_plug_{display_str}_then_{self.power_off_verb}_{off_time}s_then_unplug_then_{self.power_on_verb}'
+
+  def generate_test_name_display_rapid_unplug_replug_during_power_off_stress(
+      self, exp: int, display_count: int
+  ) -> str:
+    """Generates the test name for rapid unplug/replug during power off stress test."""
+    off_time = self._generate_off_time(exp)
+    display_str = f"{display_count}_display{'s' if display_count > 1 else ''}"
+    return f'test_{self.power_off_verb}_{off_time}s_with_rapid_unplug_replug_stress_{self._STRESS_ITERATION_COUNT}_times_with_{display_str}'
 
   def _display_on_off_with_plug(
       self, exp: int, stage: PlugInStage, display_count: int
@@ -242,6 +261,66 @@ class DisplayOnOffBase(ucd_test_base.UcdTestBase, metaclass=abc.ABCMeta):
     )
 
     self._plug_in_and_verify_displays(display_count)
+
+  def _display_rapid_unplug_replug_during_power_off_stress(
+      self, exp: int, display_count: int
+  ):
+    """Stress tests rapid unplug/replug during display power off.
+
+    This deliberately triggers the EC race condition (b/529371859) to ensure
+    the DUT firmware handles rapid CC line toggles during suspend gracefully.
+
+    Args:
+        exp: The exponent used to calculate the display off time.
+        display_count: The number of displays to test.
+    """
+    model_name = platform_info_helper.get_current_model_name(self.dut)
+    known_issues = board_capabilities.get_model_known_issues(model_name)
+    if known_issues and known_issues.fails_rapid_unplug_replug:
+      asserts.skip(
+          f'Model {model_name} is known to fail rapid unplug/replug during'
+          ' power off '
+          f"due to issues: {', '.join(known_issues.bug_ids)}"
+      )
+
+    off_time = self._generate_off_time(exp)
+    for i in range(self._STRESS_ITERATION_COUNT):
+      logging.debug(
+          'Stress test iteration %d/%d.', i + 1, self._STRESS_ITERATION_COUNT
+      )
+      self._ucd_manager.replug_displays(
+          display_count=display_count, wait_for_active=True
+      )
+
+      try:
+        with self.power_cycle_displays():
+          # Wait for the displays to remain in the powered-off state for the
+          # configured duration (simulating suspend) before we trigger the
+          # unplug.
+          time.sleep(off_time)
+          logging.info(
+              'Rapidly unplugging and replugging displays to trigger EC race'
+              ' condition.'
+          )
+          self._ucd_manager.unplug_all_displays(wait_for_active=False)
+          self._ucd_manager.replug_displays(
+              display_count=display_count, wait_for_active=False
+          )
+      except Exception as e:  # pylint: disable=broad-exception-caught
+        if (
+            'EC: No data was sent from the pty' in str(e)
+            or 'DeadlineExceeded' in str(e)
+            or 'context deadline exceeded' in str(e)
+        ):
+          asserts.fail(
+              'EC crashed or hung during rapid detach/attach stress test!'
+              f' Underlying error: {e}'
+          )
+        else:
+          raise
+
+      self._check_for_displays_on(display_count, off_time)
+      self.rotate_event_capture()
 
   def _generate_off_time(self, exp: int) -> float:
     """Generates the off time for the test."""

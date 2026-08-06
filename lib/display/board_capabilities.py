@@ -44,6 +44,7 @@ class ModelKnownIssues:
       self,
       bug_ids: list[str],
       disable_dsc: bool = False,
+      fails_rapid_unplug_replug: bool = False,
   ):
     asserts.assert_true(
         bug_ids,
@@ -51,6 +52,7 @@ class ModelKnownIssues:
     )
     self.bug_ids = bug_ids
     self.disable_dsc = disable_dsc
+    self.fails_rapid_unplug_replug = fails_rapid_unplug_replug
 
 
 model_display_capabilities: Dict[str, ModelDisplayCapabilities] = {
@@ -85,6 +87,14 @@ model_known_issues: Dict[str, ModelKnownIssues] = {
     'fatcat': ModelKnownIssues(
         bug_ids=['b/491484276'],
         disable_dsc=True,
+    ),
+    'sapphire': ModelKnownIssues(
+        bug_ids=['b/486151435', 'b/529371859'],
+        fails_rapid_unplug_replug=True,
+    ),
+    'ruby': ModelKnownIssues(
+        bug_ids=['b/486151435', 'b/529371859'],
+        fails_rapid_unplug_replug=True,
     ),
 }
 

@@ -13,7 +13,6 @@
 # limitations under the License.
 """Test that to verify file exists on HMR."""
 
-import multiprocessing
 import time
 from lib.input_robot import hmr_base_test
 from mobly import asserts
@@ -23,14 +22,17 @@ from mobly import test_runner
 class TestEvemuRecord(hmr_base_test.HmrTestClass):
   """HMR evemu test."""
 
-  _TEST_ARGUMENTS: tuple[tuple[int, str],
-                         ...] = ((5, '/data/local/tmp/test-evemu.log'),)
+  _TEST_ARGUMENTS: tuple[tuple[int, str], ...] = (
+      (5, '/data/local/tmp/test-evemu.log'),
+  )
 
   def pre_run(self):
     """Generate tests for each test case."""
-    self.generate_tests(test_logic=self.hmr_test_logic,
-                        name_func=self.hmr_test_name,
-                        arg_sets=self._TEST_ARGUMENTS)
+    self.generate_tests(
+        test_logic=self.hmr_test_logic,
+        name_func=self.hmr_test_name,
+        arg_sets=self._TEST_ARGUMENTS,
+    )
 
   def hmr_test_name(self, input_dev: int, logging_path: str) -> str:
     """Get the test name for the given test args."""
@@ -38,18 +40,14 @@ class TestEvemuRecord(hmr_base_test.HmrTestClass):
 
   def hmr_test_logic(self, input_dev: int, logging_path: str) -> None:
     """Log in the background on HMR."""
-    evemu_logging = multiprocessing.Process(target=self.start_evemu_record,
-                                            args=(input_dev, logging_path),
-                                            daemon=True)
-
     print('== Start logging evemu ==')
-    evemu_logging.start()
+    self.start_evemu_record(input_dev, logging_path)
 
     print('== Sleep for 15 seconds to simulate actual test ==')
     time.sleep(15)
 
-    print('== Terminiate the logging process ==')
-    evemu_logging.terminate()
+    print('== Stop the logging process ==')
+    self.stop_evemu_record(logging_path)
 
     print('== Pull the file from the DUT ==')
     self.dut.adb.pull([logging_path, './test-evemu.log'])

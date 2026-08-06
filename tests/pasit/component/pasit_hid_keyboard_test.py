@@ -14,15 +14,19 @@
 
 """A test that exercises PASIT HID keyboard functionality."""
 
+import enum
 import logging
 
 from lib.pasit import hid_keys
+from lib.pasit import pasit_tags
+from lib.utils import functools
 from mobly import asserts
 from mobly import signals
 from mobly import test_runner
 from pasit.component import pasit_hid_base_test
 
 
+@functools.generate_tests
 class PasitHIDKeyboardTest(pasit_hid_base_test.PasitHIDBaseTest):
   """A test that exercises PASIT HID keyboard functionality."""
 
@@ -36,23 +40,19 @@ class PasitHIDKeyboardTest(pasit_hid_base_test.PasitHIDBaseTest):
     self.hid.stop_key_capture()
     super().teardown_test()
 
-  def test_capture_alphanumeric_keys(self) -> None:
-    self._verify_all_keys_captured([key for key in hid_keys.Alphanumeric])
-
-  def test_capture_function_keys(self) -> None:
-    self._verify_all_keys_captured([key for key in hid_keys.Function])
-
-  def test_capture_arrow_pad_keys(self) -> None:
-    self._verify_all_keys_captured([key for key in hid_keys.ArrowPad])
-
-  def test_capture_control_pad_keys(self) -> None:
-    self._verify_all_keys_captured([key for key in hid_keys.ControlPad])
-
-  def test_capture_numpad_keys(self) -> None:
-    self._verify_all_keys_captured([key for key in hid_keys.Numpad])
-
-  def test_capture_media_keys(self) -> None:
-    self._verify_all_keys_captured([key for key in hid_keys.Media])
+  @pasit_tags.unstable(
+      bug='b/522494682', test_regex=r'control_pad_keys|arrow_pad_keys'
+  )
+  @functools.with_variants(
+      alphanumeric_keys=(hid_keys.Alphanumeric,),
+      function_keys=(hid_keys.Function,),
+      arrow_pad_keys=(hid_keys.ArrowPad,),
+      control_pad_keys=(hid_keys.ControlPad,),
+      numpad_keys=(hid_keys.Numpad,),
+      media_keys=(hid_keys.Media,),
+  )
+  def test_capture(self, keys: type[enum.StrEnum]) -> None:
+    self._verify_all_keys_captured([key for key in keys])
 
   def _verify_all_keys_captured(self, keys: list[str]) -> None:
     """Verifies that all keys are captured correctly.

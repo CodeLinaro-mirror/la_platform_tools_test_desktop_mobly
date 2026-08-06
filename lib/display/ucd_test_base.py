@@ -54,7 +54,7 @@ class UcdTestBase(pasit_test.PasitTestClass):
   helper: display_helper.DisplayHelper
   reboot_policy = pasit_test_config.RebootPolicy.ON_TEARDOWN_TEST
 
-  screen_recording_policy = pasit_test_config.ScreenRecordingPolicy.DISABLED
+  screen_recording_policy = pasit_test_config.RecordingPolicy.DISABLED
 
   _UCD_ABSOLUTE_MAX_CONNECTED_DISPLAYS = 4  # UCD-500 Ultimate max displays.
   _CROP_RATIO_FOR_COLOR_CHECK = 0.5
@@ -133,7 +133,7 @@ class UcdTestBase(pasit_test.PasitTestClass):
 
   def teardown_test(self):
     try:
-      self._ucd_manager.unplug_all_displays(wait_for_active=False)
+      self._ucd_manager.unplug_all_displays(wait_for_active=True)
     except Exception:  # pylint: disable=broad-except
       pass
 

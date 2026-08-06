@@ -18,9 +18,13 @@ import logging
 
 from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
+from lib.pasit import pasit_display
 from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
+from lib.utils import image
+from mobly import asserts
+from mobly import signals
 from mobly import test_runner
 from pasit.display import display_base_test
 
@@ -34,6 +38,7 @@ from pasit.display import display_base_test
         'b/498337446',  # Internal display works with external displays
         'b/498337466',  # Connect to an external display
         'b/498338005',  # Connect external displays via dock
+        'b/498336015',  # Settings persist after reconnect or state change
     ],
     manual=[
         'al_connect_disconnect_scenarios.boot_al_device_with_new_display_connected',
@@ -46,7 +51,16 @@ from pasit.display import display_base_test
 class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that plugs in external displays when DUT is in different states."""
 
-  @pasit_tags.unstable(bug='b/506997762', test_regex='two_displays')
+  def teardown_test(self):
+    """Cleans up the display state after each test case execution."""
+    try:
+      self.display.set_mirror_mode(enabled=False)
+    finally:
+      super().teardown_test()  # pylint: disable=attribute-error
+
+  @pasit_tags.unstable(
+      bug='b/506997762', test_regex='(off|suspended).*two_displays'
+  )
   @functools.with_dimensions(
       on=(dut_state_manager.PowerState.ON,),
       off=(dut_state_manager.PowerState.OFF,),
@@ -81,13 +95,11 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     )
 
     display_id_to_camera_id = self.map_displays_to_cameras_with_retries()
-    logging.info('Open red background on external display')
-    external_display_ids = self.helper.get_external_display_ids(
-        external_display_count
-    )
-
-    self.verify_external_display_colors(
-        display_id_to_camera_id, external_display_ids
+    display_ids = [
+        self.helper.get_internal_display_id()
+    ] + self.helper.get_external_display_ids(external_display_count)
+    self.verify_display_colors(
+        display_id_to_camera_id, display_ids, 'after plug-in'
     )
 
   @pasit_tags.unstable(bug='b/494328067', test_regex='one_display')
@@ -106,27 +118,142 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
           peripheral_connector.ConnectionType.DAISY_CHAIN,
       ),
   )
+  @functools.with_dimensions(
+      mirror_on=True,
+      mirror_off=False,
+  )
   def test_plug_in_display_then(
       self,
       target_action: dut_state_manager.PowerAction,
       external_display_count: int,
       connection_type: peripheral_connector.ConnectionType,
+      mirror_mode_enabled: bool,
   ):
     """Tests display persistence across different power actions."""
     self.skip_if_servo_needed_and_not_configured(target_action)
 
     self.plug_in_external_displays(external_display_count, connection_type)
+    self.verify_display_count(external_display_count + 1, 'after plug-in')
+    display_map = self.map_displays_to_cameras_with_retries()
+    original_display_ids = self.display.get_display_ids()
+    self.display.set_mirror_mode(enabled=mirror_mode_enabled)
+    self.verify_mirror_mode(
+        mirror_mode_enabled,
+        f'before {target_action.name}',
+    )
     dut_state_manager.execute_power_action(self.dut, target_action)
 
     self.verify_display_count(
         external_display_count + 1, f'after {target_action.name}'
     )
-    display_map = self.map_displays_to_cameras_with_retries()
+    updated_display_map = self._verify_and_update_display_mappings(
+        original_display_ids,
+        display_map,
+        f'after {target_action.name}',
+    )
     external_display_ids = self.helper.get_external_display_ids(
         external_display_count
     )
+    self.verify_mirror_mode(
+        mirror_mode_enabled,
+        f'after {target_action.name}',
+    )
+    if mirror_mode_enabled:
+      self._verify_external_display_colors_in_mirror_mode(
+          updated_display_map,
+          external_display_ids,
+          f'after {target_action.name}',
+      )
+    else:
+      display_ids = [
+          self.helper.get_internal_display_id()
+      ] + external_display_ids
 
-    self.verify_external_display_colors(display_map, external_display_ids)
+      self.verify_display_colors(
+          updated_display_map, display_ids, f'after {target_action.name}'
+      )
+
+  def _verify_external_display_colors_in_mirror_mode(
+      self,
+      display_map: dict[pasit_display.PasitDisplay.DisplayId, str],
+      external_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+      context: str,
+  ) -> None:
+
+    internal_display_id = self.helper.get_internal_display_id()
+    color = image.NamedColor.RED
+    self.painter.show_color_on_display(color.value, internal_display_id)
+
+    if not self.is_color_captured(
+        display_map[internal_display_id],
+        color,
+        f'mirror_mode_{internal_display_id}',
+    ):
+      logging.warning(
+          'Internal display did not show expected color %s',
+          context,
+      )
+
+    any_displays_failed = False
+    for display_id in external_display_ids:
+      color_matched = self.is_color_captured(
+          display_map[display_id], color, f'mirror_mode_{display_id}'
+      )
+      if not color_matched:
+        any_displays_failed = True
+        logging.error(
+            'Failed to detect %s on the external display %r',
+            color.name,
+            display_id,
+        )
+
+    asserts.assert_false(
+        any_displays_failed,
+        f'External display is not mirroring the internal display: {context}',
+    )
+
+  def _verify_and_update_display_mappings(
+      self,
+      original_display_ids: list[pasit_display.PasitDisplay.DisplayId],
+      old_display_map: dict[pasit_display.PasitDisplay.DisplayId, str],
+      action_context: str,
+  ) -> dict[pasit_display.PasitDisplay.DisplayId, str]:
+    """Fetches new display IDs and updates the display map and external IDs.
+
+    Args:
+      original_display_ids: All DisplayIds captured before the action.
+      old_display_map: The original mapping of DisplayId to Camera ID.
+      action_context: Context string for assertion logging.
+
+    Returns:
+      A dictionary mapping PasitDisplay.DisplayId to camera.
+    """
+    # Fetch the new display IDs after the reboot/power action
+    current_display_ids = self.display.get_display_ids()
+    original_to_current_map = {}
+
+    for current_id in current_display_ids:
+      original_id = next(
+          (
+              orig_id
+              for orig_id in original_display_ids
+              if current_id.is_same_physical_display(orig_id)
+          ),
+          None,
+      )
+      if original_id is None:
+        raise signals.TestError(
+            f'Failed to match the display IDs: {action_context}'
+        )
+      original_to_current_map[original_id] = current_id
+
+    # Update the display map with the new Display IDs
+    updated_display_map = {
+        original_to_current_map[orig_id]: camera_id
+        for orig_id, camera_id in old_display_map.items()
+    }
+
+    return updated_display_map
 
 
 if __name__ == '__main__':

@@ -254,12 +254,30 @@ class HSVMatchInfoIterator:
     )
     self.exposure_tracker = ExposureStabilityTracker()
     self.exposure_feedback = None
+    self._warmed_up = False
 
   def __iter__(self):
     return self
 
   def __next__(self):
     """Returns the next exposure time and HSV match info."""
+    if not self._warmed_up:
+      # Perform a single capture with auto-exposure to allow the camera daemon
+      # to settle its auto-gain/exposure settings. This prevents the manual
+      # exposure sweep from locking onto stale, extremely high gain values
+      # (e.g. from looking at a dark box during boot) which can lead to
+      # very short exposure times and OLED PWM scanline artifacts.
+      logging.debug('Warming up camera %s with auto-exposure', self.camera_id)
+      try:
+        self.passport.analyze_hsv(
+            camera_id=self.camera_id,
+            masks=self.masks,
+            exposure_time_us=0,
+        )
+      except Exception as e:  # pylint: disable=broad-except
+        logging.warning('Failed to warm up camera %s: %s', self.camera_id, e)
+      self._warmed_up = True
+
     exposure_time_us = self.exposure_times_generator.send(
         self.exposure_feedback
     )
@@ -323,7 +341,7 @@ class MatchedColorIterator(HSVMatchInfoIterator):
   # end to make it pass on sample set of images in passport unit tests.
   _HSV_MASKS_PASIT = {
       image.NamedColor.RED.name: image.HSVMask(
-          image.HSV(h=330, s=0.45, v=0.55),
+          image.HSV(h=330, s=0.40, v=0.55),
           image.HSV(h=30, s=1.0, v=1.0),
       ),
       image.NamedColor.GREEN.name: image.HSVMask(

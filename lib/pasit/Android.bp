@@ -111,6 +111,7 @@ python_library_host {
         "py-desktop-utils",
         "py-snippet-uiautomator",
         "py-test-policy",
+        "py-pasit-display",
     ],
     pkg_path: "lib/pasit",
 }
@@ -179,6 +180,19 @@ python_library_host {
     srcs: [
         "*/*storage.py",
         "*storage.py",
+    ],
+    exclude_srcs: ["passport/*"],
+    libs: [
+        "mobly",
+    ],
+    pkg_path: "lib/pasit",
+}
+
+python_library_host {
+    name: "py-pasit-fwupd",
+    srcs: [
+        "*/*fwupd.py",
+        "*fwupd.py",
     ],
     exclude_srcs: ["passport/*"],
     libs: [
@@ -273,6 +287,7 @@ python_test_host {
         "py-pasit-test",
         "py-passport",
         "py-pasit-wifi",
+        "py-pasit-fwupd",
     ],
 }
 
@@ -308,6 +323,7 @@ python_test_host {
         "android/testdata/dumpsys_surfaceflinger_internal.txt",
         "android/testdata/dumpsys_surfaceflinger_external.txt",
         "android/testdata/dumpsys_surfaceflinger_negative_id.txt",
+        "android/testdata/dumpsys_surfaceflinger_timeout.txt",
     ],
     test_options: {
         unit_test: true,
@@ -364,6 +380,22 @@ python_test_host {
     libs: [
         "py-display-camera-mapper",
         "py-desktop-utils",
+    ],
+}
+
+python_test_host {
+    name: "display_camera_mapper_test",
+    team: "trendy_team_desktop_peripherals",
+    srcs: [
+        "display_camera_mapper_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "py-display-camera-mapper",
+        "py-desktop-utils",
+        "py-pasit-device",
     ],
 }
 
@@ -461,5 +493,23 @@ python_test_host {
         "mobly",
         "py-desktop-utils",
         "py-pasit-device",
+    ],
+}
+
+python_test_host {
+    name: "android_pasit_fwupd_test",
+    team: "trendy_team_desktop_peripherals",
+    main: "android/android_pasit_fwupd_test.py",
+    srcs: [
+        "android/android_pasit_fwupd_test.py",
+    ],
+    data: [
+        "android/testdata/fwupmgr_devices.json",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "py-pasit-fwupd",
     ],
 }

@@ -15,7 +15,6 @@
 """Test that verifies HID detection and functionality."""
 
 from android.platform.test.annotations import DesktopTest
-from lib.pasit import hid_keys
 from lib.pasit import pasit_hid
 from lib.pasit import pasit_tags
 from mobly import test_runner
@@ -28,6 +27,7 @@ from pasit.hid import hid_base_test
     ],
 )
 @pasit_tags.unstable(bug='b/430647548')
+@pasit_tags.unstable(bug='b/509968190')
 class GuestModeTest(hid_base_test.HIDBaseTest):
   """Test for HID detection and basic functionality in Guest Mode."""
 
@@ -39,7 +39,6 @@ class GuestModeTest(hid_base_test.HIDBaseTest):
     """
     super().setup_test()  # pylint: disable=attribute-error
     self.plug_in_hid_emulator()
-    self.helper.initialize_hid_emulator()
 
   def teardown_test(self):
     """Unplugs the HID emulator and unloads the HID snippet."""
@@ -52,13 +51,11 @@ class GuestModeTest(hid_base_test.HIDBaseTest):
   def test_hid_in_guest_mode(self) -> None:
     """Verifies top row and character keys in Guest Mode."""
     self.dut.user_tools.guest_mode()
-    # when a guest mode is entered, there is popup window "Touch & hold the
-    # action key to search..." that may be taking the key events. Sending an ESC
-    # key to dismiss it.
-    self.emulator.keypress([hid_keys.Function.ESCAPE])
     # hid snippet needs to be loaded after guest mode is enabled
     self.hid = self.create(pasit_hid)
     self.helper.wait_for_hid_connected(self.hid)
+    # initialize the HID emulator after the HID is stably connected.
+    self.helper.initialize_hid_emulator()
     self.verify_input(self.hid)
 
 

@@ -1,0 +1,90 @@
+TestBeds:
+- Name: pasit-android-testbed
+  TestParams:
+    servo_host: localhost
+    servo_port: 9999
+  Controllers:
+    AndroidDevice: '*'
+    PassportHost:
+    - service_host: localhost
+      service_port: 8300
+      host_topology:
+        hostname: satlab-0wgatfqi22388020-cc-rack1-usb4-redrix
+        devices:
+        - id: satlab-0wgatfqi22388020-cc-rack1-usb4-redrix
+          type: DUT
+        - id: '2209502'
+          type: SWITCH_FIXTURE
+        - id: tbt3_dock_wd19tb
+          model: WD19TB
+          type: DOCKING_STATION
+        - id: usb4_dock_wd22tb4
+          model: WD22TB4
+          type: DOCKING_STATION
+        - id: usb3_storage_tbt3
+          type: STORAGE
+        - id: fake_display_tbt3_1
+          type: MONITOR
+        - id: fake_display_tbt3_2
+          type: MONITOR
+        - id: usb3_storage_usb4
+          type: STORAGE
+        - id: pci_storage_usb4
+          type: STORAGE
+        - id: fake_display_usb4_1
+          type: MONITOR
+        - id: fake_display_usb4_2
+          type: MONITOR
+        connections:
+        - parentId: satlab-0wgatfqi22388020-cc-rack1-usb4-redrix
+          childId: '2209502'
+          type: USBC
+          tags:
+          - DOCK
+        - parentPort: B
+          parentId: '2209502'
+          childId: tbt3_dock_wd19tb
+          type: USBC
+          tags:
+          - DOCK
+        - parentPort: A
+          parentId: '2209502'
+          childId: usb4_dock_wd22tb4
+          type: USBC
+          tags:
+          - DOCK
+        - parentId: tbt3_dock_wd19tb
+          childId: usb3_storage_tbt3
+          type: USBC
+          tags:
+          - DOCK
+        - parentId: tbt3_dock_wd19tb
+          childId: fake_display_tbt3_1
+          type: HDMI
+          tags:
+          - DOCK
+        - parentId: tbt3_dock_wd19tb
+          childId: fake_display_tbt3_2
+          type: HDMI
+          tags:
+          - DOCK
+        - parentId: usb4_dock_wd22tb4
+          childId: usb3_storage_usb4
+          type: USBC
+          tags:
+          - DOCK
+        - parentId: usb4_dock_wd22tb4
+          childId: fake_display_usb4_1
+          type: HDMI
+          tags:
+          - DOCK
+        - parentId: usb4_dock_wd22tb4
+          childId: fake_display_usb4_2
+          type: HDMI
+          tags:
+          - DOCK
+        - parentId: usb4_dock_wd22tb4
+          childId: pci_storage_usb4
+          type: USBC
+          tags:
+          - DOCK

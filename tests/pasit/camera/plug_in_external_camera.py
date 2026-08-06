@@ -63,7 +63,7 @@ class PlugInExternalCameraTest(camera_base_test.CameraBaseTest):
       self.plug_in_external_camera()
 
     self.capture_screenshots('after_plug_in_external_camera')
-    external_camera_devices = self._wait_for_external_camera_devices(
+    external_camera_devices = self.wait_for_external_camera_devices(
         internal_camera_devices
     )
     self.launch_camera_app()
