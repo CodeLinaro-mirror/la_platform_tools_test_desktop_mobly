@@ -50,7 +50,7 @@ class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
 
   def setup_class(self):
     """Handle the setup for the test."""
-    super().setup_class()
+    super().setup_class()  # pylint: disable=attribute-error
     self.file = self.create(pasit_file)
     self._cleanup_files()
 
@@ -59,7 +59,7 @@ class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
     try:
       self._cleanup_files()
     finally:
-      super().teardown_test()
+      super().teardown_test()  # pylint: disable=attribute-error
 
   @functools.with_variants(
       photo=(pasit_camera.PasitCamera.Mode.PHOTO,),
@@ -69,16 +69,19 @@ class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
       self, camera_mode: pasit_camera.PasitCamera.Mode
   ):
     """Test recording from an external camera."""
-    _, external_camera_devices = self.connect_external_camera()
-    self.launch_camera_app()
-    self.switch_camera()
-    self.verify_camera_app_is_using_any_device(
-        external_camera_devices, 'external camera'
+    # Step 1: Connect external display and show initial color fill
+    _, external_display_id = (
+        self.show_color_for_external_camera_preview(image.NamedColor.BLUE)
     )
+    internal_camera_devices, external_camera_devices = (
+        self.connect_external_camera()
+    )
+    self.launch_camera_app_and_verify(
+        internal_camera_devices, 'internal camera'
+    )
+    self.switch_camera_and_verify(external_camera_devices, 'external camera')
 
-    external_display_id = self.connect_external_display()
     self.switch_mode(camera_mode)
-    self.capture_screenshots(f'{camera_mode.value}_mode')
 
     self._capture_from_external_camera(camera_mode, external_display_id)
     self._verify_captured_files_exist()
@@ -89,16 +92,13 @@ class CaptureFromExternalCameraTest(camera_base_test.CameraBaseTest):
   ):
     match mode:
       case pasit_camera.PasitCamera.Mode.PHOTO:
-        self._capture_photo(external_display_id)
+        self._capture_photo()
       case pasit_camera.PasitCamera.Mode.VIDEO:
         self._capture_video(external_display_id)
       case _:
         raise ValueError(f'Unsupported camera mode: {mode}')
 
-  def _capture_photo(self, external_display_id: str):
-    self.painter.show_color_on_display(
-        image.NamedColor.BLUE.value, external_display_id
-    )
+  def _capture_photo(self):
     logging.info('Take photo')
     self.camera.take_photo()
     self.capture_screenshots('photo_taken')

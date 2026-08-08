@@ -23,6 +23,7 @@ from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
 from lib.utils import image
+from lib.utils import skip_helpers
 from mobly import asserts
 from mobly import signals
 from mobly import test_runner
@@ -47,6 +48,7 @@ from pasit.display import display_base_test
         'al_dock_and_display.usb_typec_docking_station_testing',
     ],
 )
+@skip_helpers.two_displays()
 @functools.generate_tests
 class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that plugs in external displays when DUT is in different states."""
@@ -59,7 +61,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
       super().teardown_test()  # pylint: disable=attribute-error
 
   @pasit_tags.unstable(
-      bug='b/506997762', test_regex='(off|suspended).*two_displays'
+      bug='b/506997762', test_regex='off.*two_displays'
   )
   @functools.with_dimensions(
       on=(dut_state_manager.PowerState.ON,),
@@ -91,7 +93,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
 
     self.verify_display_count(
         external_display_count + 1,
-        f'after {external_display_count} external display(s) plug in',
+        self.PasitEvents.AFTER_PLUG_IN,
     )
 
     display_id_to_camera_id = self.map_displays_to_cameras_with_retries()
@@ -99,11 +101,15 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
         self.helper.get_internal_display_id()
     ] + self.helper.get_external_display_ids(external_display_count)
     self.verify_display_colors(
-        display_id_to_camera_id, display_ids, 'after plug-in'
+        display_id_to_camera_id, display_ids, self.PasitEvents.AFTER_PLUG_IN
     )
 
-  @pasit_tags.unstable(bug='b/494328067', test_regex='one_display')
-  @pasit_tags.unstable(bug='b/506997762', test_regex='two_displays')
+  @pasit_tags.unstable(
+      bug='b/494328067', test_regex='shutdown.*one_display'
+  )
+  @pasit_tags.unstable(
+      bug='b/506997762', test_regex='shutdown.*two_displays'
+  )
   @functools.with_dimensions(
       reboot=dut_state_manager.PowerAction.REBOOT,
       suspend=dut_state_manager.PowerAction.SUSPEND,
@@ -133,7 +139,10 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     self.skip_if_servo_needed_and_not_configured(target_action)
 
     self.plug_in_external_displays(external_display_count, connection_type)
-    self.verify_display_count(external_display_count + 1, 'after plug-in')
+    self.verify_display_count(
+        external_display_count + 1,
+        self.PasitEvents.AFTER_PLUG_IN,
+    )
     display_map = self.map_displays_to_cameras_with_retries()
     original_display_ids = self.display.get_display_ids()
     self.display.set_mirror_mode(enabled=mirror_mode_enabled)
@@ -144,25 +153,26 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
     dut_state_manager.execute_power_action(self.dut, target_action)
 
     self.verify_display_count(
-        external_display_count + 1, f'after {target_action.name}'
+        external_display_count + 1,
+        target_action.after_event,
     )
     updated_display_map = self._verify_and_update_display_mappings(
         original_display_ids,
         display_map,
-        f'after {target_action.name}',
+        target_action.after_event,
     )
     external_display_ids = self.helper.get_external_display_ids(
         external_display_count
     )
     self.verify_mirror_mode(
         mirror_mode_enabled,
-        f'after {target_action.name}',
+        target_action.after_event,
     )
     if mirror_mode_enabled:
       self._verify_external_display_colors_in_mirror_mode(
           updated_display_map,
           external_display_ids,
-          f'after {target_action.name}',
+          target_action.after_event,
       )
     else:
       display_ids = [
@@ -170,7 +180,7 @@ class PlugInExternalDisplayTest(display_base_test.DisplayBaseTest):
       ] + external_display_ids
 
       self.verify_display_colors(
-          updated_display_map, display_ids, f'after {target_action.name}'
+          updated_display_map, display_ids, target_action.after_event
       )
 
   def _verify_external_display_colors_in_mirror_mode(

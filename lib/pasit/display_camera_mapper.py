@@ -161,47 +161,9 @@ class DisplayCameraMapper:
     duplicate_models = set()
 
     for device_id, camera_id in observing_cameras.items():
-      device = self.passport.get_device_by_id(device_id)
-      logging.debug(
-          'Topology device inspect: id=%s, type=%s (type_str=%r), model=%s,'
-          ' camera=%s',
-          device.id,
-          device.type,
-          str(device.type),
-          device.model,
-          camera_id,
+      self._process_observing_camera(
+          device_id, camera_id, monitor_models, duplicate_models
       )
-
-      if device.type == pasit_host_pb2.PasitHost.Device.Type.DUT:
-        model = 'Built-in Screen'
-      elif device.type == pasit_host_pb2.PasitHost.Device.Type.MONITOR:
-        model = device.model
-        if not model:
-          raise ValueError(
-              f'Monitor device {device.id} has observing camera {camera_id} '
-              'but has no model name'
-          )
-      else:
-        raise ValueError(
-            f'Device {device.id} has observing camera {camera_id} but is '
-            f'neither DUT nor MONITOR (type: {device.type})'
-        )
-
-      if model:
-        norm_model = model.lower()
-        if norm_model in duplicate_models:
-          continue
-        if norm_model in monitor_models:
-          duplicate_models.add(norm_model)
-          del monitor_models[norm_model]
-          logging.info(
-              'Duplicate display model detected in topology: %s (%s). '
-              'Excluding from fixed mapping.',
-              norm_model,
-              model,
-          )
-        else:
-          monitor_models[norm_model] = camera_id
 
     for display_id in display_ids:
       hr_id = getattr(display_id, 'human_readable_id', '')
@@ -222,6 +184,63 @@ class DisplayCameraMapper:
               camera_id,
           )
     return fixed_mapping
+
+  def _process_observing_camera(
+      self,
+      device_id: str,
+      camera_id: str,
+      monitor_models: dict[str, str],
+      duplicate_models: set[str],
+  ):
+    """Processes a single observing camera and updates monitor models.
+
+    Args:
+      device_id: The ID of the device being observed.
+      camera_id: The camera ID observing the device.
+      monitor_models: Dictionary to store the mapping of model to camera_id.
+      duplicate_models: Set of duplicate model strings observed so far.
+    """
+    device = self.passport.get_device_by_id(device_id)
+    logging.debug(
+        'Topology device inspect: id=%s, type=%s (type_str=%r), model=%s,'
+        ' camera=%s',
+        device.id,
+        device.type,
+        str(device.type),
+        device.model,
+        camera_id,
+    )
+
+    if device.type == pasit_host_pb2.PasitHost.Device.Type.DUT:
+      models = ['Built-in Screen', 'Internal Display']
+    elif device.type == pasit_host_pb2.PasitHost.Device.Type.MONITOR:
+      if not device.model:
+        raise ValueError(
+            f'Monitor device {device.id} has observing camera {camera_id} '
+            'but has no model name'
+        )
+      models = [device.model]
+    else:
+      raise ValueError(
+          f'Device {device.id} has observing camera {camera_id} but is '
+          f'neither DUT nor MONITOR (type: {device.type})'
+      )
+
+    for model in models:
+      norm_model = model.lower()
+      if norm_model in duplicate_models:
+        continue
+      if norm_model in monitor_models:
+        duplicate_models.add(norm_model)
+        del monitor_models[norm_model]
+        logging.info(
+            'Duplicate display model detected in topology: %s (%s). '
+            'Excluding from fixed mapping.',
+            norm_model,
+            model,
+        )
+      else:
+        monitor_models[norm_model] = camera_id
 
   def map_displays_to_cameras(
       self,

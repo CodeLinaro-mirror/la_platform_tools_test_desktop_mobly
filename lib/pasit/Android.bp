@@ -104,11 +104,13 @@ python_library_host {
         "*/process_monitor_group.py",
         "*/ui_watcher.py",
         "*/device_state_parser.py",
+        "*/device_specific_policy.py",
     ],
     exclude_srcs: ["passport/*"],
     libs: [
         "mobly",
         "py-desktop-utils",
+        "py-pasit-file",
         "py-snippet-uiautomator",
         "py-test-policy",
         "py-pasit-display",
@@ -511,5 +513,21 @@ python_test_host {
     },
     libs: [
         "py-pasit-fwupd",
+    ],
+}
+
+python_test_host {
+    name: "device_specific_policy_test",
+    team: "trendy_team_desktop_peripherals",
+    main: "android/device_specific_policy_test.py",
+    srcs: [
+        "android/device_specific_policy_test.py",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    libs: [
+        "mobly",
+        "py-pasit-device",
     ],
 }

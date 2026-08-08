@@ -14,6 +14,7 @@
 
 """Base test class for PASIT Mobly tests."""
 
+import enum
 import logging
 import re
 import time
@@ -43,12 +44,23 @@ def get_device_type_name(
 class PasitTestClass(base_test.BaseTestClass):
   """Base test class for PASIT Mobly tests."""
 
+  class PasitEvents(enum.StrEnum):
+    """Enum for PASIT events."""
+
+    AFTER_PLUG_IN = 'after plug in'
+    AFTER_UNPLUG = 'after unplug'
+    AFTER_REPLUG = 'after replug'
+
+  DEVICE_TYPE_DUT = pasit_host_pb2.PasitHost.Device.Type.DUT
   DEVICE_TYPE_STORAGE = pasit_host_pb2.PasitHost.Device.Type.STORAGE
   DEVICE_TYPE_CAMERA = pasit_host_pb2.PasitHost.Device.Type.CAMERA
   DEVICE_TYPE_MONITOR = pasit_host_pb2.PasitHost.Device.Type.MONITOR
   DEVICE_TYPE_HID = pasit_host_pb2.PasitHost.Device.Type.HID
   DEVICE_TYPE_DOCK = pasit_host_pb2.PasitHost.Device.Type.DOCKING_STATION
   DEVICE_TYPE_NETWORK = pasit_host_pb2.PasitHost.Device.Type.NETWORK
+  DEVICE_TYPE_VIDEO_TESTER = (
+      pasit_host_pb2.PasitHost.Device.Type.VIDEO_TESTER
+  )
 
   dut: pasit_device.PasitDevice
   requires_device_type: pasit_host_pb2.PasitHost.Device.Type = None
@@ -104,8 +116,17 @@ class PasitTestClass(base_test.BaseTestClass):
 
     filtered_methods = []
     for test_name, method in test_methods:
-      tags = getattr(method, 'tags', [])
-      all_tags = list(tags) + list(class_tags)
+      tags = list(getattr(method, 'tags', []))
+      matching_class_tags = []
+      for ct in class_tags:
+        regex = ct.get('test_regex')
+        if not regex or re.search(regex, test_name):
+          matching_class_tags.append({
+              'tag_name': ct['tag_name'],
+              'bug': ct.get('bug'),
+              'test_regex': None,
+          })
+      all_tags = tags + matching_class_tags
 
       # Check for invalid test_regex on single test methods
       for t in tags:
@@ -183,6 +204,8 @@ class PasitTestClass(base_test.BaseTestClass):
     self._apply_retry_and_repeat_to_all_tests()
 
     self.dut = pasit_device.create(self)
+    if self.passport_host.get_device_count_by_type(self.DEVICE_TYPE_DUT) > 1:
+      self.passport_host.set_active_dut_id(self.dut.id)
     self.passport_host.reset()
 
     self.passport_host.save_topology_diagram(self.log_path)
@@ -247,6 +270,10 @@ class PasitTestClass(base_test.BaseTestClass):
     """Setup steps before each test is executed."""
     super().setup_test()
     self._test_failed = False
+    asserts.abort_class_if(
+        not self.dut.is_device_online(),
+        'DUT is offline at start of test, aborting remaining tests.',
+    )
     if self.input_recording_policy.should_record():
       self.dut.start_input_recording()
     self.dut.start_dmesg_recording()

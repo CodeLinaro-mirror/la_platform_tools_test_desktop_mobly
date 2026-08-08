@@ -43,28 +43,24 @@ class HIDHelper:
         exceptions=(hid_emulator.HIDEmulator.Error,),
     )
 
-  def wait_for_hid_connected(self, hid: pasit_hid.PasitHID) -> None:
+  def wait_for_hid_connected(self, hid: pasit_hid.PasitHID) -> bool:
     """Waits for the HID emulator to be connected to the DUT.
 
     Args:
       hid: The PasitHID object to use for verifying the HID emulator devices.
 
-    Raises:
-      retry.StabilizationTimeoutError: If the HID emulator does not connect to
-        the DUT within the timeout.
+    Returns:
+      True if the HID emulator is connected to the DUT, False otherwise.
     """
-    # TODO: b/491864518 - Replace this with retry with
-    # DETECT_EXTERNAL_HID_DEVICES_RETRY_POLICY once the bug is fixed.
-    hid_emulator_devices = retry.wait_for_stable_value(
-        lambda: self._get_hid_emulator_devices(hid),
-        timeout_seconds=test_policy.HIDTestPolicy.STABLE_TIMEOUT_SECONDS,
-        delay_seconds=test_policy.HIDTestPolicy.STABLE_POLLING_INTERVAL_SECONDS,
-        required_stable_duration_seconds=test_policy.HIDTestPolicy.STABLE_REQUIRED_DURATION_SECONDS,
-        criteria=lambda devices: len(devices)
-        == test_policy.HIDTestPolicy.NUM_HID_DEVICES_EXPECTED,
-        value_name='HID emulator devices',
-    )
+    try:
+      hid_emulator_devices = self._wait_for_stable_hid_emulator_devices(hid)
+    except retry.StabilizationTimeoutError:
+      logging.exception(
+          'Timed out waiting for HID emulator devices to stabilize.'
+      )
+      return False
     logging.info('HID emulator devices seen by DUT: %s', hid_emulator_devices)
+    return True
 
   def wait_for_captured_events(
       self,
@@ -87,6 +83,22 @@ class HIDHelper:
         policy=retry.RetryPolicy(max_tries=2, delay_seconds=1),
     )
     return captured
+
+  def _wait_for_stable_hid_emulator_devices(
+      self, hid: pasit_hid.PasitHID
+  ) -> list[pasit_hid.PasitHID.DeviceInfo]:
+    """Waits for the HID emulator devices to be stable."""
+    # TODO: b/491864518 - Replace this with retry with
+    # DETECT_EXTERNAL_HID_DEVICES_RETRY_POLICY once the bug is fixed.
+    return retry.wait_for_stable_value(
+        lambda: self._get_hid_emulator_devices(hid),
+        timeout_seconds=test_policy.HIDTestPolicy.STABLE_TIMEOUT_SECONDS,
+        delay_seconds=test_policy.HIDTestPolicy.STABLE_POLLING_INTERVAL_SECONDS,
+        required_stable_duration_seconds=test_policy.HIDTestPolicy.STABLE_REQUIRED_DURATION_SECONDS,
+        criteria=lambda devices: len(devices)
+        == test_policy.HIDTestPolicy.NUM_HID_DEVICES_EXPECTED,
+        value_name='HID emulator devices',
+    )
 
   def _get_hid_emulator_devices(
       self, hid: pasit_hid.PasitHID

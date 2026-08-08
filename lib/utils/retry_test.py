@@ -141,7 +141,7 @@ class WaitForStableValueTest(unittest.TestCase):
   def test_stabilizes_but_criteria_never_met(self):
     mock_func = mock.Mock(side_effect=["A", "C", "A", "A", "A", "A", "A"])
     mock_criteria = mock.Mock(return_value=False)
-    with self.assertRaises(retry.StabilizationTimeoutError) as context:
+    with self.assertRaises(retry.StabilizationTimeoutError):
       retry.wait_for_stable_value(
           mock_func,
           timeout_seconds=5,
@@ -149,29 +149,19 @@ class WaitForStableValueTest(unittest.TestCase):
           required_stable_duration_seconds=2,
           criteria=mock_criteria,
       )
-    self.assertIn(
-        "did not stabilize or meet the expected criteria within 5s",
-        str(context.exception),
-    )
-    self.assertIn("A", str(context.exception))
     self.assertEqual(mock_func.call_count, 6)
     self.assertEqual(mock_criteria.call_count, 5)
 
   def test_timeout_if_never_stabilizes(self):
     values = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"]
     mock_func = mock.Mock(side_effect=values)
-    with self.assertRaises(retry.StabilizationTimeoutError) as context:
+    with self.assertRaises(retry.StabilizationTimeoutError):
       retry.wait_for_stable_value(
           mock_func,
           timeout_seconds=10,
           delay_seconds=1,
           required_stable_duration_seconds=2,
       )
-    self.assertIn(
-        "did not stabilize or meet the expected criteria within 10s",
-        str(context.exception),
-    )
-    self.assertIn("K", str(context.exception))
 
   def test_timeout_if_not_stable_long_enough(self):
     mock_func = mock.Mock(

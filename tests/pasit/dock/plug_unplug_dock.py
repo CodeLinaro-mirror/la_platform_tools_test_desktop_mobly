@@ -28,6 +28,7 @@ from lib.pasit import pasit_test
 from lib.pasit import test_policy
 from lib.utils import functools
 from lib.utils import retry
+from lib.utils import skip_helpers
 from mobly import asserts
 from mobly import test_runner
 from pasit.dock import dock_base_test
@@ -45,6 +46,7 @@ from pasit.dock import dock_base_test
         'b/352601207',  # All the peripherals connected to my basic USB hub
     ],
 )
+@skip_helpers.multi_peripheral_dock()
 @functools.generate_tests
 @pasit_tags.unstable(bug='b/394361219')
 class PlugUnplugDockTest(dock_base_test.DockBaseTest):

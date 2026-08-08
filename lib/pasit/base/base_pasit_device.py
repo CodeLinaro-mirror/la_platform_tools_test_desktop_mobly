@@ -95,6 +95,16 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
     """
     self.controller = controller
     self._servo = servo
+    logging.info(
+        'Servo serial number: %s',
+        self._servo.get_servo_serial() if self._servo else 'None',
+    )
+
+  @property
+  @abc.abstractmethod
+  def id(self) -> str:
+    """Returns the unique identifier of the device."""
+    raise NotImplementedError
 
   @abc.abstractmethod
   def cleanup(self):
@@ -300,6 +310,12 @@ class BasePasitDevice(metaclass=abc.ABCMeta):
   @abc.abstractmethod
   def ui_tools(self) -> base_ui_tools.BaseUITools:
     """Returns the UI tools instance for the device."""
+    raise NotImplementedError
+
+  @property
+  @abc.abstractmethod
+  def model(self) -> str:
+    """Returns the model name of the device."""
     raise NotImplementedError
 
   @abc.abstractmethod

@@ -20,6 +20,7 @@ from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import pasit_hid
 from lib.utils import functools
+from lib.utils import skip_helpers
 from mobly import test_runner
 from pasit.hid import hid_base_test
 
@@ -29,6 +30,7 @@ from pasit.hid import hid_base_test
         'b/471032468',  # HID continue working after unplug and replug
     ],
 )
+@skip_helpers.usb_check_after_power()
 @functools.generate_tests
 class UnplugHIDTest(hid_base_test.HIDBaseTest):
   """Test HID operability after unplugging and plugging in."""

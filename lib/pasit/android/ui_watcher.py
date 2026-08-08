@@ -48,6 +48,16 @@ class UIWatcher:
     self._polling_thread = None
     self._stop_event = threading.Event()
 
+  def _has_ui(self) -> bool:
+    return hasattr(self.controller, "ui") and self.controller.ui is not None
+
+  def _check_ui(self) -> None:
+    if not self._has_ui():
+      raise AttributeError(
+          "AndroidDevice has no 'ui' attribute (snippet unloaded or device"
+          " offline)."
+      )
+
   def _poll_watchers(self) -> None:
     """Polls the UI watchers in a background thread."""
     logging.debug("Starting UI watcher polling thread.")
@@ -55,7 +65,13 @@ class UIWatcher:
       try:
         # Calling run() triggers all registered watchers.
         logging.debug("Polling UI watchers...")
-        self.controller.ui.watchers.run()
+        if self._has_ui():
+          self.controller.ui.watchers.run()
+        else:
+          logging.warning(
+              "Skipping UI watcher polling: AndroidDevice has no 'ui'"
+              " attribute."
+          )
       except Exception as e:  # pylint: disable=broad-except
         # Ignore errors during polling to prevent thread from dying.
         logging.debug("Error polling UI watchers: %s", e)
@@ -75,6 +91,8 @@ class UIWatcher:
     Returns:
       True if the window was detected and closed, False otherwise.
     """
+    self._check_ui()
+
     if self._polling_thread is None:
       self._stop_event.clear()
       self._polling_thread = threading.Thread(
@@ -125,6 +143,7 @@ class UIWatcher:
     Returns:
       True if the watcher was triggered, False otherwise.
     """
+    self._check_ui()
     triggered = self.controller.ui.watcher(watcher_name).triggered
     if triggered:
       logging.warning(
@@ -142,6 +161,7 @@ class UIWatcher:
     Returns:
       True if the watcher was triggered, False otherwise.
     """
+    self._check_ui()
     return self.controller.ui.watcher(watcher_name).triggered
 
   def reset(self) -> None:
@@ -149,4 +169,5 @@ class UIWatcher:
 
     This will clear the triggered state of all watchers.
     """
+    self._check_ui()
     self.controller.ui.watchers.reset()
