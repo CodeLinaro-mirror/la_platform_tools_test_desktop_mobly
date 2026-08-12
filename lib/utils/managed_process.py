@@ -125,7 +125,7 @@ class ManagedProcess:
     Returns:
       A subprocess.Popen object representing the started process.
     """
-    self.log.info('Starting the process...')
+    self.log.debug('Starting the process...')
     return mobly_utils.start_standing_subprocess(
         self._command(),
         stdout=subprocess.PIPE,
@@ -137,6 +137,6 @@ class ManagedProcess:
     if not self._process:
       self.log.debug('Process is not running.')
       return
-    self.log.info('Terminating the process...')
+    self.log.debug('Terminating the process...')
     mobly_utils.stop_standing_subprocess(self._process)
     self._process = None

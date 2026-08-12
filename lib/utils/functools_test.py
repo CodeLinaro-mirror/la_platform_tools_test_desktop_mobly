@@ -510,18 +510,16 @@ class TaggingTest(unittest.TestCase):
     method4 = getattr(TestClass, 'test_method_suspend_dockless')
     self.assertFalse(hasattr(method4, 'tags'))
 
-  def test_tag_class_with_regex_raises_error(self):
-    """Verify that applying @tag with test_regex to a class raises ValueError."""
-    with self.assertRaises(ValueError) as cm:
+  def test_tag_class_with_regex_supported(self):
+    """Verify that applying @tag with test_regex to a class appends tags cleanly."""
 
-      @functools.tag('generic_tag', test_regex='dock')
-      class TestClass:
-        pass
-
-      _ = TestClass
+    @functools.tag('generic_tag', test_regex='dock')
+    class TestClass:
+      pass
 
     self.assertEqual(
-        str(cm.exception), 'test_regex cannot be used on class-level tags.'
+        TestClass.tags,
+        [{'tag_name': 'generic_tag', 'bug': None, 'test_regex': 'dock'}],
     )
 
   def test_tag_single_method_with_regex_raises_error(self):

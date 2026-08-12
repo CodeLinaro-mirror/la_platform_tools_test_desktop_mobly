@@ -84,9 +84,13 @@ class DisplayCameraMapperCacheTest(unittest.TestCase):
   def test_fixed_mapping_resolves_cleanly(self):
     """Tests mapping internal and external display directly from static topology."""
     display_internal = FakeAndroidDisplayId('0', 'local:0', 'Built-in Screen')
+    display_internal_new = FakeAndroidDisplayId(
+        '2', 'local:2', 'Internal Display'
+    )
     display_external = FakeAndroidDisplayId('1', 'local:1', 'DELL P2725DE')
     self.mock_display.get_display_ids.return_value = [
         display_internal,
+        display_internal_new,
         display_external,
     ]
 
@@ -120,6 +124,7 @@ class DisplayCameraMapperCacheTest(unittest.TestCase):
           result,
           {
               display_internal: 'camera-serial-number-internal',
+              display_internal_new: 'camera-serial-number-internal',
               display_external: 'camera-serial-number-external',
           },
       )
@@ -128,6 +133,7 @@ class DisplayCameraMapperCacheTest(unittest.TestCase):
           display_camera_mapper._display_to_camera_cache,
           {
               'Built-in Screen': 'camera-serial-number-internal',
+              'Internal Display': 'camera-serial-number-internal',
               'DELL P2725DE': 'camera-serial-number-external',
           },
       )
@@ -381,6 +387,63 @@ class DisplayCameraMapperCacheTest(unittest.TestCase):
 
     with self.assertRaisesRegex(ValueError, 'has no model name'):
       mapper.map_displays_to_cameras()
+
+  def test_process_observing_camera_dut(self):
+    """Tests that _process_observing_camera correctly handles DUT devices."""
+    self._setup_mock_passport([
+        (
+            'dut_id',
+            pasit_host_pb2.PasitHost.Device.Type.DUT,
+            None,
+            'camera-1',
+        ),
+    ])
+    mapper = display_camera_mapper.DisplayCameraMapper(
+        self.mock_passport, self.mock_display, self.mock_painter, '/tmp'
+    )
+    monitor_models = {}
+    duplicate_models = set()
+    mapper._process_observing_camera(
+        'dut_id', 'camera-1', monitor_models, duplicate_models
+    )
+    self.assertEqual(
+        monitor_models,
+        {
+            'built-in screen': 'camera-1',
+            'internal display': 'camera-1',
+        },
+    )
+    self.assertEqual(duplicate_models, set())
+
+  def test_process_observing_camera_duplicate_monitor(self):
+    """Tests that duplicate models are correctly tracked."""
+    self._setup_mock_passport([
+        (
+            'monitor_1',
+            pasit_host_pb2.PasitHost.Device.Type.MONITOR,
+            'DELL P2725DE',
+            'camera-1',
+        ),
+        (
+            'monitor_2',
+            pasit_host_pb2.PasitHost.Device.Type.MONITOR,
+            'DELL P2725DE',
+            'camera-2',
+        ),
+    ])
+    mapper = display_camera_mapper.DisplayCameraMapper(
+        self.mock_passport, self.mock_display, self.mock_painter, '/tmp'
+    )
+    monitor_models = {}
+    duplicate_models = set()
+    mapper._process_observing_camera(
+        'monitor_1', 'camera-1', monitor_models, duplicate_models
+    )
+    mapper._process_observing_camera(
+        'monitor_2', 'camera-2', monitor_models, duplicate_models
+    )
+    self.assertEqual(monitor_models, {})
+    self.assertEqual(duplicate_models, {'dell p2725de'})
 
 
 if __name__ == '__main__':

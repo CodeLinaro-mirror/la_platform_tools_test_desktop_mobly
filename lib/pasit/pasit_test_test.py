@@ -189,6 +189,39 @@ class PasitTestFilteringTest(unittest.TestCase):
     methods = inst._get_test_methods(['test_c'])
     self.assertEqual(methods, [])
 
+  def test_class_level_tagging_with_regex(self):
+    class TaggedRegexClass(pasit_test.PasitTestClass):
+      tags = [{
+          'tag_name': 'usb_check_after_power',
+          'bug': None,
+          'test_regex': r'(_off|_reboot|_shutdown)_dock$',
+      }]
+
+    inst = TaggedRegexClass(mock.MagicMock())
+    inst.user_params = {'exclude_tags': ['usb_check_after_power']}
+
+    def test_off_dock():
+      pass
+
+    def test_on_dock():
+      pass
+
+    def test_off_dockless():
+      pass
+
+    inst.test_off_dock = test_off_dock
+    inst.test_on_dock = test_on_dock
+    inst.test_off_dockless = test_off_dockless
+    inst.get_existing_test_names = mock.MagicMock(
+        return_value=['test_off_dock', 'test_on_dock', 'test_off_dockless']
+    )
+    methods = inst._get_test_methods(
+        ['test_off_dock', 'test_on_dock', 'test_off_dockless']
+    )
+    self.assertEqual(
+        [m[0] for m in methods], ['test_on_dock', 'test_off_dockless']
+    )
+
   def test_single_method_with_regex_raises_error_at_runtime(self):
     self.test_instance.test_a.tags = [
         {'tag_name': 'generic_tag', 'bug': None, 'test_regex': 'dock'}

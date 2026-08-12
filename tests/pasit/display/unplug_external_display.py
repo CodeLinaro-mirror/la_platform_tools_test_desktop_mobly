@@ -23,6 +23,7 @@ from lib.pasit import pasit_tags
 from lib.pasit import peripheral_connector
 from lib.utils import functools
 from lib.utils import image
+from lib.utils import skip_helpers
 from mobly import test_runner
 from pasit.display import display_base_test
 
@@ -43,6 +44,7 @@ _EXTERNAL_DISPLAY_COLOR = image.NamedColor.GREEN
         'al_persistence_of_settings.resume_suspended_al_device_with_display_connected',
     ],
 )
+@skip_helpers.two_displays()
 @functools.generate_tests
 class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
   """Test that unplugs an external display when DUT is in different states."""
@@ -52,7 +54,7 @@ class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
     try:
       self.display.set_mirror_mode(enabled=False)
     finally:
-      super().teardown_test()
+      super().teardown_test()  # pylint: disable=attribute-error
 
   @pasit_tags.unstable(bug='b/514647957')
   @functools.with_dimensions(
@@ -83,7 +85,8 @@ class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
     self.skip_if_servo_needed_and_not_configured(target_state)
     self.plug_in_external_displays(external_display_count, connection_type)
     self.verify_display_count(
-        external_display_count + 1, 'after initial plug-in'
+        external_display_count + 1,
+        self.PasitEvents.AFTER_PLUG_IN,
     )
     display_map = self.map_displays_to_cameras_with_retries()
     external_display_ids = self.helper.get_external_display_ids(
@@ -99,14 +102,12 @@ class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
         mirror_mode_enabled, internal_display_id, external_display_ids
     )
 
-    # Unplug External Display(s) during ON or SUSPEND state
     with dut_state_manager.EnterStateAndReturnToPowerOn(self.dut, target_state):
       self.unplug_external_displays(
           external_display_count, connection_type=connection_type
       )
 
-    # Verify Unplugged (Intermittent) State
-    self.verify_display_count(1, 'after external display unplug')
+    self.verify_display_count(1, self.PasitEvents.AFTER_UNPLUG)
     logging.info(
         'Verifying intermediate state: windows moved to internal display.'
     )
@@ -115,7 +116,8 @@ class UnplugExternalDisplayTest(display_base_test.DisplayBaseTest):
     )
     self.plug_in_external_displays(external_display_count, connection_type)
     self.verify_display_count(
-        external_display_count + 1, 'after external display replug'
+        external_display_count + 1,
+        self.PasitEvents.AFTER_REPLUG,
     )
     self.verify_mirror_mode(
         mirror_mode_enabled,

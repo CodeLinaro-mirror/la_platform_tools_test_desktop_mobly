@@ -40,6 +40,7 @@ Use the `run_pasit_test.sh` script to automate setup, and test execution:
     -   `-i <N>`: Run the test N times.
     -   `-o <OFFSET>`: Port offset for tunnels (use for multiple DUTs).
     -   `-f`: Force setup (take over port if offset is in use).
+    -   `-r|--recover`: Force recovery (disconnect passport switches & EC reset) even if DUT is online (recovery is already automatic when DUT is offline).
     -   `-q`: Query active sessions and exit.
 
 ## Reference

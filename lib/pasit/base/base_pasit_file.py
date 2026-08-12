@@ -79,5 +79,17 @@ class BasePasitFile(metaclass=abc.ABCMeta):
     """
     raise NotImplementedError
 
+  @abc.abstractmethod
+  def exists(self, file_path: str) -> bool:
+    """Checks if a file exists on the device.
+
+    Args:
+      file_path: The path of the file on the device to check.
+
+    Returns:
+      True if the file exists, False otherwise.
+    """
+    raise NotImplementedError
+
   def __init__(self, controller: Any):
     self.controller = controller

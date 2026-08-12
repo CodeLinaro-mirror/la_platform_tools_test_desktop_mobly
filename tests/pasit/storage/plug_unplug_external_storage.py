@@ -18,6 +18,7 @@ from android.platform.test.annotations import DesktopTest
 from lib.pasit import dut_state_manager
 from lib.pasit import peripheral_connector
 from lib.utils import functools
+from lib.utils import skip_helpers
 from mobly import test_runner
 from pasit.storage import write_to_storage_base_test
 
@@ -37,6 +38,7 @@ from pasit.storage import write_to_storage_base_test
         'al_external_storage.transfer_and_delete_files',
     ],
 )
+@skip_helpers.usb_dock_check_after_power()
 @functools.generate_tests
 class PlugUnplugExternalStorageTest(
     write_to_storage_base_test.WriteToStorageBaseTest

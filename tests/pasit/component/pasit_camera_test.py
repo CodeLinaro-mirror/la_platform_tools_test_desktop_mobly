@@ -20,9 +20,11 @@ from lib.pasit import pasit_camera
 from lib.pasit import pasit_device
 from lib.pasit import pasit_test
 from lib.utils import functools
+from lib.utils import skip_helpers
 from mobly import asserts
 
 
+@skip_helpers.usb_check_after_power()
 @functools.generate_tests
 class PasitCameraTest(pasit_test.PasitTestClass):
   """Test for PASIT camera component."""
